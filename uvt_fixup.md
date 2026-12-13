@@ -1,0 +1,175 @@
+# UVT Fixup Plan — getting to company-ready
+
+Assessment date: 2026-12-13, against v2.24.0 (`1830db4`).
+Method: ran the Docker stack with seeded demo data and screenshotted every page
+(desktop 1440px + mobile 390px); parallel code reviews of backend, frontend, and
+ops/deploy; critical claims re-verified by hand. Backend suite: 436 pass / 2 fail
+(both test bugs), 86% coverage. Frontend: 43/43 pass.
+
+**Verdict:** not yet. The security plumbing (scopes, sessions, MFA, CSP, schema
+guard) is solid, but several core workflows are broken today, team isolation is
+largely nominal, and there's an open domain-model decision that should precede
+UI polish.
+
+Status legend: `[ ]` todo · `[x]` done · `[~]` partial / deferred with note
+
+---
+
+## Phase A — Stabilization (v2.25.0)
+
+Broken-today defects and cross-team data leaks. No design decisions required.
+
+### A1. Dependencies & build
+- [ ] **Celery worker crash-loops on fresh build.** `kombu` floated to 5.7, which
+  requires `redis>=6.1`; `requirements.txt` caps `redis<6`. Plugins, scans, async
+  PDFs, retention purge all dead; `/api/health` still green.
+- [ ] **No lockfile** — every dep is a range, which is how A1 happened. Generate a
+  hashed lock (`uv pip compile`) and install from it in the Dockerfile.
+- [ ] Pin `nginx`, `postgres`, `redis` images to a minor version.
+
+### A2. File storage in Docker
+- [ ] Container user `app` can't create `/app/instance` (root-owned `/app`), so report
+  exports, branding uploads, attachments fail.
+- [ ] No shared volume: async PDFs written by the worker can't be served by the backend.
+- [ ] `REPORT_ARTIFACT_DIR` / `BRANDING_DIR` read from `app.config` but never loaded
+  from env (`config.py`).
+
+### A3. OIDC / SSO
+- [ ] Nonce stored in state but never sent in the authorize URL, then required back
+  (`services/oidc.py:49-55,141`) — every real IdP login fails.
+- [ ] `FRONTEND_LOGIN_SUCCESS_URL` never loaded from env → redirects to
+  `127.0.0.1:5173` (`auth_routes.py:457`).
+- [ ] Account linking by email *or* `preferred_username`/`name` with no
+  `email_verified` check — takeover path (`oidc.py:89-95`).
+- [ ] Every OIDC login re-activates admin-disabled users (`oidc.py:107`).
+- [ ] `OIDC_ROLE_MAPPING` example in `.env.example` isn't valid JSON → silently Viewer.
+
+### A4. Frontend workflow bugs
+- [ ] Editing a vuln/product **wipes its description** — `el("textarea", {value})`
+  uses `setAttribute`, which textareas ignore (`vulnCard.js:111`,
+  `productCard.js:451`, `vulnVersions.js:20`).
+- [ ] Bulk "Assign to" picker is populated inside the *Save filter* click handler
+  (`vulnListView.js:353`) — empty until a filter is saved, duplicates after.
+- [ ] Vulnerability list hard-capped at 25 with no pagination or sorting; products at 50.
+- [ ] One failing `refreshSavedFilters()` blanks the whole vuln page (`vulnListView.js:601`).
+
+### A5. Cross-team data leaks (team scoping)
+- [ ] `PATCH /api/vulnerabilities/bulk` + `/batch` load by raw ID, unscoped, uncapped
+  (`vuln_bulk.py:267`).
+- [ ] Report-schedule "run" exports every team's vulns to caller-chosen recipients
+  (`report_schedules.py:489`).
+- [ ] `/api/dashboard/summary` unscoped and its cache key ignores user/team
+  (`reporting_service.py:106`, `report_exports.py:942`).
+- [ ] `/api/reports/risk-trends` unscoped (`reporting_service.py:301`).
+- [ ] Merge candidates list every vuln system-wide and load the full table per
+  request (`services/dedup.py:98-103`).
+- [ ] Component compare unscoped (`api/components.py:207`).
+- [ ] Analysts can edit org-wide plugin config / `config_override`; feed URLs use raw
+  `urlopen` (no `url_guard`, `file://` works) (`plugins.py:269,381`,
+  `vuln_feed_plugins.py:199`, `controls_import_plugins.py:169`).
+
+### A6. Insecure defaults
+- [ ] `.env.example` ships `FLASK_ENV=development`, which skips the secret check;
+  the placeholder `CHANGE-ME-…` secrets pass the production check anyway
+  (`config.py:305-307`). Reject short / placeholder secrets.
+- [ ] Compose publishes Postgres (`uvt_pass`) and Redis (no auth) on all interfaces.
+- [ ] `/api/health` doesn't reflect Celery worker liveness.
+
+### A7. Tests & CI
+- [ ] CI runs only 28/43 frontend tests — `**` glob without globstar
+  (`repo-hygiene.yml:57`, `package.json`).
+- [ ] Two time-bombed / environment-dependent backend tests (hard-coded
+  `2026-12-01`; attachment test writes into repo `instance/`).
+- [ ] CI never builds/boots the Docker image and never runs against Postgres —
+  either would have caught A1/A2.
+
+---
+
+## Phase B — Decisions needed (blocks Phase C data-model work)
+
+### B1. Finding model: one record per CVE vs one finding per (CVE × asset)
+Today `cve_id` is globally unique and status/assignee/SLA/team live on that one
+record; ingest matches by CVE then **by title alone** (`vuln_ingest.py:119-125`).
+Consequences: a scanner import from team A overwrites team B's record; you can't
+say "fixed in product A, open in product B"; scanner host/asset data is dropped
+(`scanner_imports.py:83`). Enterprise VM tools track findings per asset.
+**Recommendation:** introduce a `Finding` (vuln × product-version/asset) carrying
+status/assignee/SLA/risk-acceptance/team; keep `Vulnerability` as the shared
+CVE knowledge record. Interim (Phase A-safe) fix: stop title-only matching.
+
+### B2. Team isolation semantics
+Every user is force-enrolled in Default on every boot, can't be removed, and new
+records default to Default — so isolation is nominal (`team_scope.py:44-52,179-200`,
+`teams.py:214`). Decide: single security team (simplify teams) vs real multi-team
+(Default becomes opt-in, per-user default team, OIDC group→team mapping).
+
+---
+
+## Phase C — Analyst workflow & UI (v3.x)
+
+- [ ] Vulnerability list → dense sortable/paged **table** (shared `dataTable` exists);
+  collapse filter/saved-filter/bulk toolbars; filters in the URL.
+- [ ] Vulnerability detail: action bar (status, assignee, severity, SLA, accept risk);
+  cap merge candidates (top 5, min score) in a collapsible section; render history
+  as a readable timeline instead of raw JSON; confirm comment delete.
+- [ ] Single-item edit form gains assignee; real `<label>`s on all edit forms.
+- [ ] Import UI: SBOM upload per product version; scanner import (Nessus/Qualys/Trivy).
+- [ ] UIs for webhooks and SLA policy.
+- [ ] Dashboard: data first; move layout/preset controls behind an "Edit layout" toggle;
+  wider widgets / 2–3 column grid.
+- [ ] Navigation: grouped sections (Work / Inventory / Reports / Admin) with icons;
+  fix ≤1024px first-letter collapse; real `href`s + `aria-current`.
+- [ ] Products list: fix "Components: –", add open-vuln counts by severity; remove
+  "Write access granted" debug text.
+- [ ] Reports available to Analysts (scoped), not admin-only.
+- [ ] Session expiry → redirect to login and return to the original route.
+- [ ] Header re-render on live events wipes global search input (`main.js:131`).
+- [ ] Toasts: error styling, dismiss button, longer timeout for errors.
+- [ ] Router: drop stale view renders on rapid navigation; show a loading state.
+- [ ] Risk acceptance as a workflow: approver, mandatory expiry, expiry job, SLA
+  exclusion, list filter.
+- [ ] Vuln list filters: product, risk-accepted, SLA state, EPSS, date ranges; escape
+  LIKE wildcards in search.
+- [ ] Jira: store issue key, update/close instead of creating a new issue per event.
+
+---
+
+## Phase D — Operations hardening
+
+- [ ] Live notifications via Redis pub/sub (today in-process only — events from Celery
+  or other gunicorn workers never reach browsers).
+- [ ] Beat schedule for report schedules (stored daily/weekly but never run).
+- [ ] Audit: login success/failure, API token create/revoke, SBOM import, report
+  schedules; IP + user-agent columns; `(table_name, record_id)` index; review the
+  365-day default retention.
+- [ ] API tokens: default expiry.
+- [ ] `RATE_LIMIT_TRUSTED_PROXIES` documented; default matches the documented
+  Caddy→nginx (2-hop) topology.
+- [ ] nginx `Cache-Control: no-cache` for JS/CSS/HTML (repeat security headers in the
+  location block); stop shipping `frontend/tests` + `package.json` in the web root.
+- [ ] Scale: streaming/async exports, SQL aggregates for dashboard, batch commits in
+  scanner import, composite indexes (`team_id, status, severity`).
+- [ ] Real Kubernetes/Helm manifests (worker, beat singleton, migration Job, pinned tags).
+- [ ] Lint/format (ruff, eslint), container scan (trivy), SHA-pinned actions.
+- [ ] Docs: fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
+  env-var table (Celery, CACHE, RETENTION, METRICS_TOKEN, SMTP…), fix
+  `setup-dev.sh` dev.env path, README dev setup; archive stale root planning docs;
+  add LICENSE / SECURITY.md; tag releases.
+- [ ] Demo-data seeder (`flask seed-demo`).
+
+---
+
+## What's solid (keep)
+
+Deny-by-default route→scope map with boot audit; DB-fresh roles each request;
+token revocation; hashed/rotating refresh tokens; HttpOnly cookies + double-submit
+CSRF; lockout with constant-time dummy hashing; TOTP + hashed recovery codes;
+Alembic + fail-closed schema guard + drift test; SSRF guard on deliveries; zero
+raw-HTML rendering in the frontend; strict CSP; EPSS/KEV/SLA/MTTR/SBOM graph/dedup
+already implemented.
+
+---
+
+## Progress log
+
+_(updated as items land)_
