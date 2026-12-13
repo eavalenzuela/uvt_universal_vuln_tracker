@@ -15,6 +15,8 @@ import { AdminApiTokensView } from "../views/admin/adminApiTokensView.js";
 import { ReportsView } from "../views/reports/reportsView.js";
 import { AdminTeamsView } from "../views/admin/adminTeamsView.js";
 import { AdminBrandingView } from "../views/admin/adminBrandingView.js";
+import { AdminSlaPolicyView } from "../views/admin/adminSlaPolicyView.js";
+import { AdminWebhooksView } from "../views/admin/adminWebhooksView.js";
 import { ProductsView } from "../views/products/productsView.js";
 import { ProductComponentDiffView } from "../views/products/productComponentDiffView.js";
 import { ProductDetailView } from "../views/products/productDetailView.js";
@@ -58,4 +60,6 @@ export const ROUTES = [
   { path: "/admin/reports", view: () => { window.location.replace("#/reports"); return null; }, guard: () => requireAuth() },
   { path: "/admin/teams", view: AdminTeamsView, guard: () => requireAuth() && requireRole("Admin") },
   { path: "/admin/branding", view: AdminBrandingView, guard: () => requireAuth() && requireRole("Admin") },
+  { path: "/admin/sla-policy", view: AdminSlaPolicyView, guard: () => requireAuth() && requireRole("Admin") },
+  { path: "/admin/webhooks", view: AdminWebhooksView, guard: () => requireAuth() && requireRole("Admin") },
 ];

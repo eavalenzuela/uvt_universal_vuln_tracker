@@ -59,3 +59,32 @@ def test_failure_reason_is_the_message_not_json(app, client, user_factory, auth_
     assert body["schedule"]["last_failure_reason"] == "SMTP is not configured"
     with app.app_context():
         assert db.session.get(ReportSchedule, schedule["id"]).last_run_status == "retrying"
+
+
+def test_sla_policy_change_can_recompute_open_findings(app, client, admin_user, user_factory, auth_header, sample_vulnerabilities):
+    from datetime import timedelta
+    from backend.models import Vulnerability
+
+    with app.app_context():
+        before = {v.id: (v.sla_due_at, v.updated_at) for v in Vulnerability.query.all()}
+    h = auth_header(admin_user)
+    policy = {"global": {"Critical": 3, "High": 10, "Medium": 30, "Low": 60, "None": 90}, "overrides": [], "due_soon_days": 5}
+
+    res = client.put("/api/sla_policy", json=policy, headers=h)
+    assert res.status_code == 200 and "recomputed_count" not in res.get_json()
+
+    res = client.put("/api/sla_policy", json={**policy, "recompute_open": True}, headers=h)
+    body = res.get_json()
+    assert body["recomputed_count"] == 2  # Open + In Progress; the Resolved one is left alone
+    assert "recompute_open" not in body
+    with app.app_context():
+        crit = db.session.get(Vulnerability, sample_vulnerabilities[0].id)
+        def utc(d):
+            from datetime import timezone
+            return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        assert utc(crit.sla_due_at) - utc(crit.created_at) == timedelta(days=3)
+        assert utc(crit.updated_at) == utc(before[crit.id][1])  # not an edit
+        resolved = db.session.get(Vulnerability, sample_vulnerabilities[2].id)
+        assert resolved.sla_due_at == before[resolved.id][0]
+    analyst = user_factory(role="Analyst")
+    assert client.put("/api/sla_policy", json=policy, headers=auth_header(analyst)).status_code == 403

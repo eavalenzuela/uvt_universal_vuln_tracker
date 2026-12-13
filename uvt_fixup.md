@@ -127,7 +127,8 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
   accepted — belongs to the risk-acceptance workflow item below.)_
 - [ ] Single-item edit form gains assignee; real `<label>`s on all edit forms.
 - [ ] Import UI: SBOM upload per product version; scanner import (Nessus/Qualys/Trivy).
-- [ ] UIs for webhooks and SLA policy.
+- [x] UIs for webhooks and SLA policy. _(saving the policy can also re-date open
+  findings; before, a policy change only affected new ones)_
 - [ ] Dashboard: data first; move layout/preset controls behind an "Edit layout" toggle;
   wider widgets / 2–3 column grid.
 - [x] Navigation: grouped sections (Work / Inventory / Reports / Admin) with icons;
@@ -298,3 +299,13 @@ _(updated as items land)_
   (labels kept for screen readers). `formModal` gained select fields; export
   download shared by the list and the reports page. Browser-verified as Admin
   and Viewer; backend 495, frontend 57.
+- **2026-12-13 — batch 10** (admin screens). `/admin/sla-policy`: days per
+  severity, due-soon window, product overrides, and an option (on by default) to
+  recalculate due dates of open/in-progress findings — `PUT /api/sla_policy`
+  accepts `recompute_open` and returns `recomputed_count`; it updates with
+  `updated_at` left alone, so a policy change does not float every finding to
+  the top of "Last updated". `/admin/webhooks`: list with delivery counts,
+  create (secret and ingest URL shown once, with a signing example that was run
+  verbatim against the endpoint and accepted), edit target version,
+  enable/disable, rotate secret, delivery log, delete. New `infoModal`;
+  clipboard helper shared with API tokens. Backend 496, frontend 57.

@@ -1,4 +1,5 @@
 import { el } from "../../ui/dom/el.js";
+import { copyText } from "../../ui/dom/clipboard.js";
 import { toast } from "../../ui/components/toast.js";
 import { confirmModal } from "../../ui/components/modal.js";
 import { createMyApiToken, listMyApiTokens, revokeMyApiToken } from "../../api/users.js";
@@ -57,19 +58,6 @@ function formatDate(value) {
   return date.toLocaleString();
 }
 
-function copyText(text) {
-  if (!text) return Promise.reject(new Error("Missing text"));
-  if (navigator.clipboard?.writeText) {
-    return navigator.clipboard.writeText(text);
-  }
-  const tmp = el("textarea", { style: "position:fixed; left:-9999px;" });
-  tmp.value = text;
-  document.body.appendChild(tmp);
-  tmp.select();
-  document.execCommand("copy");
-  tmp.remove();
-  return Promise.resolve();
-}
 
 function tokenCard(token, onRevoke) {
   const revoked = Boolean(token.revoked_at);

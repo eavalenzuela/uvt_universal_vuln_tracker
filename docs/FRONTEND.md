@@ -65,6 +65,8 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 | `/admin/notification-rules` | AdminNotificationRulesView | Notification rule CRUD, test-send, delivery logs |
 | `/admin/notification-delivery` | AdminNotificationDeliveryView | Delivery attempt table with retry/replay |
 | `/admin/teams` | AdminTeamsView | Team CRUD + memberships (F15 Phase 2) |
+| `/admin/sla-policy` | AdminSlaPolicyView | Days-to-fix per severity, product overrides, due-soon window; optionally re-date open findings |
+| `/admin/webhooks` | AdminWebhooksView | Inbound scanner webhooks: create (secret shown once, with signing example), enable/disable, rotate secret, delivery log |
 | `/admin/branding` | AdminBrandingView | PDF report branding: primary color, footer text, logo upload (F17 Slice 3) |
 
 ### Catch-all

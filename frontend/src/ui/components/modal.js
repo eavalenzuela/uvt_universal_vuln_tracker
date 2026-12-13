@@ -340,3 +340,34 @@ export function formModal({ title, message = "", fields = [], confirmText = "Sav
     inputs[fields[0]?.name]?.focus();
   });
 }
+
+/**
+ * A dialog that only shows content (a one-time secret, a log) with a single
+ * close button. `body` is a node or an array of nodes.
+ */
+export function infoModal({ title, body, closeText = "Close", wide = false } = {}) {
+  return new Promise((resolve) => {
+    const backdrop = el("div", { class: "modal-backdrop", role: "dialog", "aria-modal": "true", "aria-label": title });
+    const previouslyFocused = document.activeElement;
+    function close() {
+      backdrop.remove();
+      document.removeEventListener("keydown", onKey);
+      if (previouslyFocused && typeof previouslyFocused.focus === "function") previouslyFocused.focus();
+      resolve();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") close();
+    }
+    const closeBtn = el("button", { class: "btn primary", type: "button", onClick: close }, closeText);
+    const panel = el("div", { class: `modal-panel ${wide ? "modal-lg" : "modal-sm"}` },
+      el("h3", { class: "m-0" }, title),
+      ...(Array.isArray(body) ? body : [body]).filter(Boolean),
+      el("div", { class: "row flex-end gap-8" }, closeBtn),
+    );
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+    backdrop.appendChild(panel);
+    document.body.appendChild(backdrop);
+    document.addEventListener("keydown", onKey);
+    closeBtn.focus();
+  });
+}

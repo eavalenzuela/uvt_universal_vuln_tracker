@@ -42,6 +42,8 @@ PAGES = [
     ("13-admin-api-tokens",            "/admin/api-tokens",            True),
     ("14-admin-teams",                 "/admin/teams",                 True),
     ("15-admin-branding",              "/admin/branding",              True),
+    ("16-admin-sla-policy",            "/admin/sla-policy",            True),
+    ("17-admin-webhooks",              "/admin/webhooks",              True),
 ]
 
 

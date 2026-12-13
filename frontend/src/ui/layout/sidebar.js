@@ -22,6 +22,8 @@ const ICONS = {
   zap: "M13 2L3 14h9l-1 8 10-12h-9l1-8z",
   filter: "M22 3H2l8 9.5V19l4 2v-8.5L22 3z",
   send: "M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z",
+  clock: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2",
+  link: "M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7",
   image: "M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zM8.5 10a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM21 15l-5-5L5 21",
 };
 
@@ -75,7 +77,9 @@ export const NAV_GROUPS = [
       { label: "Users", path: "/admin/users", icon: "users" },
       { label: "Teams", path: "/admin/teams", icon: "layers" },
       { label: "Audit log", path: "/admin/logs", icon: "list" },
+      { label: "SLA policy", path: "/admin/sla-policy", icon: "clock" },
       { label: "Plugins", path: "/admin/plugins", icon: "zap" },
+      { label: "Webhooks", path: "/admin/webhooks", icon: "link" },
       { label: "Notification rules", path: "/admin/notification-rules", icon: "filter" },
       { label: "Notification delivery", path: "/admin/notification-delivery", icon: "send" },
       { label: "PDF branding", path: "/admin/branding", icon: "image" },
