@@ -1,9 +1,10 @@
-"""Bulk scanner import adapters (F19).
+"""Bulk scanner import adapters (F19, v4).
 
-Accepts scanner output files (Nessus .nessus XML, Qualys CSV, Trivy JSON) and
-normalizes each row into a NormalizedVuln fed through the standard upsert
-pipeline. Trivy JSON reuses the parser from ``webhook_ingest`` to avoid
-divergence.
+Accepts scanner output files (Nessus .nessus XML, Qualys CSV, Trivy JSON, and
+AWS Security Hub / GuardDuty / Inspector / ECR scan JSON) and normalizes each
+result into a NormalizedVuln with the asset it was seen on. ``finding_ingest``
+turns those into vulnerabilities, systems and findings. Trivy JSON reuses the
+parser from ``webhook_ingest`` to avoid divergence.
 """
 
 from __future__ import annotations
@@ -15,7 +16,9 @@ from datetime import date
 from typing import Any, Iterable
 
 from backend.database import db
-from backend.services.vuln_ingest import NormalizedVuln, attach_finding, upsert_vulnerability
+from backend.services.aws_findings import AWS_PARSERS, AwsPayloadError, parse_aws_bytes
+from backend.services.finding_ingest import IngestResult, ingest_results
+from backend.services.vuln_ingest import AssetRef, NormalizedVuln
 from backend.services.webhook_ingest import WebhookPayloadError, _parse_trivy
 
 
@@ -71,39 +74,47 @@ def _float_or_none(value: Any) -> float | None:
 # Nessus (.nessus XML)
 # ---------------------------------------------------------------------------
 
-def parse_nessus(xml_bytes: bytes) -> Iterable[NormalizedVuln]:
-    """Parse a Tenable Nessus .nessus v2 report.
+def _nessus_host_asset(host) -> AssetRef:
+    props = {tag.attrib.get("name"): (tag.text or "").strip() for tag in host.findall("HostProperties/tag")}
+    name = (host.attrib.get("name") or "").strip()
+    ip = props.get("host-ip") or (name if _looks_like_ip(name) else None)
+    fqdn = props.get("host-fqdn") or None
+    hostname = props.get("hostname") or props.get("netbios-name") or (name if name and not _looks_like_ip(name) else None)
+    return AssetRef(
+        system_type="host",
+        name=fqdn or hostname or name or ip,
+        hostname=hostname,
+        fqdn=fqdn,
+        ip_addresses=(ip,) if ip else (),
+        operating_system=props.get("operating-system") or None,
+    )
 
-    Each <ReportItem> element describes one finding on one host.
-    """
+
+def _looks_like_ip(value: str) -> bool:
+    import ipaddress
+
     try:
-        root = ET.fromstring(xml_bytes)
-    except ET.ParseError as exc:
-        raise ScannerImportError(f"invalid Nessus XML: {exc}") from exc
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
 
-    for report_item in root.iter("ReportItem"):
-        plugin_name = report_item.attrib.get("pluginName") or report_item.findtext("plugin_name")
-        if not plugin_name:
-            continue
 
-        cve_elem = report_item.find("cve")
-        cve_id = cve_elem.text.strip() if cve_elem is not None and cve_elem.text else None
-
-        severity = _normalize_severity(
-            report_item.attrib.get("severity")
-            or report_item.findtext("risk_factor"),
-        )
-
-        cvss_score = _float_or_none(
-            report_item.findtext("cvss3_base_score")
-            or report_item.findtext("cvss_base_score"),
-        )
-
-        description = (
-            report_item.findtext("description")
-            or report_item.findtext("synopsis")
-        )
-
+def _nessus_items(report_item, asset: AssetRef | None) -> Iterable[NormalizedVuln]:
+    plugin_name = report_item.attrib.get("pluginName") or report_item.findtext("plugin_name")
+    if not plugin_name:
+        return
+    cves = [c.text.strip() for c in report_item.findall("cve") if c.text and c.text.strip()]
+    severity = _normalize_severity(report_item.attrib.get("severity") or report_item.findtext("risk_factor"))
+    if not cves and severity == "None":
+        return  # informational plugin output (OS detection, open ports...): not a finding
+    cvss_score = _float_or_none(report_item.findtext("cvss3_base_score") or report_item.findtext("cvss_base_score"))
+    description = report_item.findtext("description") or report_item.findtext("synopsis")
+    port = report_item.attrib.get("port")
+    protocol = report_item.attrib.get("protocol")
+    location = f"{protocol}/{port}" if port and port != "0" else None
+    plugin_id = report_item.attrib.get("pluginID")
+    for cve_id in cves or [None]:
         yield NormalizedVuln(
             cve_id=cve_id,
             title=plugin_name.strip(),
@@ -113,11 +124,38 @@ def parse_nessus(xml_bytes: bytes) -> Iterable[NormalizedVuln]:
             published_date=_parse_date(report_item.findtext("plugin_publication_date")),
             last_modified_date=_parse_date(report_item.findtext("plugin_modification_date")),
             raw_payload={
-                "plugin_id": report_item.attrib.get("pluginID"),
+                "plugin_id": plugin_id,
                 "plugin_family": report_item.attrib.get("pluginFamily"),
-                "port": report_item.attrib.get("port"),
+                "port": port,
             },
+            asset=asset,
+            location=location,
+            source_ref=f"nessus-plugin:{plugin_id}" if plugin_id else None,
+            details=(report_item.findtext("plugin_output") or "").strip()[:4000] or None,
         )
+
+
+def parse_nessus(xml_bytes: bytes) -> Iterable[NormalizedVuln]:
+    """Parse a Tenable Nessus .nessus v2 report.
+
+    Each <ReportHost> is a system; each <ReportItem> one result on it, expanded
+    to one finding per CVE it lists. Informational items without a CVE are
+    skipped.
+    """
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        raise ScannerImportError(f"invalid Nessus XML: {exc}") from exc
+
+    hosts = list(root.iter("ReportHost"))
+    if not hosts:
+        for report_item in root.iter("ReportItem"):
+            yield from _nessus_items(report_item, None)
+        return
+    for host in hosts:
+        asset = _nessus_host_asset(host)
+        for report_item in host.findall("ReportItem"):
+            yield from _nessus_items(report_item, asset)
 
 
 # ---------------------------------------------------------------------------
@@ -133,6 +171,14 @@ _QUALYS_ALIASES = {
     "description": ("Description", "Threat"),
     "first_seen": ("First Detected", "First Found"),
     "last_seen": ("Last Detected", "Last Found", "Last Updated"),
+    "ip": ("IP", "IP Address"),
+    "dns": ("DNS", "DNS Name", "FQDN"),
+    "netbios": ("NetBIOS", "NetBIOS Name"),
+    "os": ("OS", "Operating System"),
+    "port": ("Port",),
+    "protocol": ("Protocol",),
+    "status": ("Vuln Status", "Status"),
+    "results": ("Results",),
 }
 
 
@@ -167,19 +213,42 @@ def parse_qualys_csv(csv_bytes: bytes) -> Iterable[NormalizedVuln]:
             continue
 
         cve_raw = _pick(row, _QUALYS_ALIASES["cve"])
-        # Qualys can list multiple CVEs comma-separated; take the first.
-        cve_id = cve_raw.split(",")[0].strip() if cve_raw else None
+        # Qualys lists several CVEs comma-separated: one finding each.
+        cves = [c.strip() for c in (cve_raw or "").split(",") if c.strip()]
 
-        yield NormalizedVuln(
-            cve_id=cve_id or None,
-            title=title.strip(),
-            description=_pick(row, _QUALYS_ALIASES["description"]),
-            severity=_normalize_severity(_pick(row, _QUALYS_ALIASES["severity"])),
-            cvss_score=_float_or_none(_pick(row, _QUALYS_ALIASES["cvss"])),
-            published_date=_parse_date(_pick(row, _QUALYS_ALIASES["first_seen"])),
-            last_modified_date=_parse_date(_pick(row, _QUALYS_ALIASES["last_seen"])),
-            raw_payload={"qid": qid, "qualys_row": row},
-        )
+        ip = _pick(row, _QUALYS_ALIASES["ip"])
+        dns = _pick(row, _QUALYS_ALIASES["dns"])
+        netbios = _pick(row, _QUALYS_ALIASES["netbios"])
+        asset = None
+        if ip or dns or netbios:
+            asset = AssetRef(
+                system_type="host",
+                name=dns or netbios or ip,
+                hostname=netbios or None,
+                fqdn=dns or None,
+                ip_addresses=(ip.strip(),) if ip else (),
+                operating_system=_pick(row, _QUALYS_ALIASES["os"]),
+            )
+        port = _pick(row, _QUALYS_ALIASES["port"])
+        protocol = _pick(row, _QUALYS_ALIASES["protocol"])
+        status = (_pick(row, _QUALYS_ALIASES["status"]) or "").strip().lower()
+
+        for cve_id in cves or [None]:
+            yield NormalizedVuln(
+                cve_id=cve_id,
+                title=title.strip(),
+                description=_pick(row, _QUALYS_ALIASES["description"]),
+                severity=_normalize_severity(_pick(row, _QUALYS_ALIASES["severity"])),
+                cvss_score=_float_or_none(_pick(row, _QUALYS_ALIASES["cvss"])),
+                published_date=_parse_date(_pick(row, _QUALYS_ALIASES["first_seen"])),
+                last_modified_date=_parse_date(_pick(row, _QUALYS_ALIASES["last_seen"])),
+                raw_payload={"qid": qid, "qualys_row": row},
+                asset=asset,
+                location=f"{protocol}/{port}".strip("/") if port else None,
+                source_ref=f"qualys-qid:{qid}" if qid else None,
+                details=(_pick(row, _QUALYS_ALIASES["results"]) or "")[:4000] or None,
+                state="resolved" if status == "fixed" else "open",
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -212,6 +281,19 @@ PARSERS = {
 }
 
 
+def _aws_parser(kind: str):
+    def parse(file_bytes: bytes) -> Iterable[NormalizedVuln]:
+        try:
+            yield from parse_aws_bytes(kind, file_bytes)
+        except AwsPayloadError as exc:
+            raise ScannerImportError(str(exc)) from exc
+    return parse
+
+
+for _kind in AWS_PARSERS:
+    PARSERS[_kind] = _aws_parser(_kind)
+
+
 def import_scanner_file(
     *,
     scanner: str,
@@ -219,15 +301,25 @@ def import_scanner_file(
     source_label: str,
     team_id: int | None = None,
     product_version_id: int | None = None,
-) -> int:
+    target_system=None,
+    resolve_missing: bool = False,
+    actor_id: int | None = None,
+) -> IngestResult:
+    """Import a scanner file: vulnerabilities, plus systems and findings for
+    results that name an asset (or all of them with ``target_system``)."""
     parser = PARSERS.get(scanner)
     if parser is None:
         raise ScannerImportError(f"unsupported scanner: {scanner}")
 
-    ingested = 0
-    for normalized in parser(file_bytes):
-        vuln = upsert_vulnerability(normalized, source=source_label, team_id=team_id)
-        attach_finding(vuln, product_version_id=product_version_id)
-        ingested += 1
+    result = ingest_results(
+        parser(file_bytes),
+        source_label=source_label,
+        source=f"scanner:{scanner}",
+        team_id=team_id,
+        product_version_id=product_version_id,
+        target_system=target_system,
+        resolve_missing=resolve_missing,
+        actor_id=actor_id,
+    )
     db.session.commit()
-    return ingested
+    return result

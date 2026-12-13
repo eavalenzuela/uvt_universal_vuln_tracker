@@ -24,7 +24,7 @@ from sqlalchemy import desc
 
 from ..auth import admin_required
 from ..database import db
-from ..models import ProductVersion, WebhookDeliveryLog, WebhookEndpoint
+from ..models import ProductVersion, System, WebhookDeliveryLog, WebhookEndpoint
 from ..rate_limiter import get_client_ip, rate_limit
 from ..services.audit import record_audit as _audit
 from ..services.team_scope import team_scope, user_can_access_team, current_team_id
@@ -60,6 +60,27 @@ def _hash_secret(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+# nessus/qualys are allowed by the column constraint but were never parseable
+# from a JSON webhook (their exports are XML/CSV): use /api/imports instead.
+WEBHOOK_SOURCE_TYPES = frozenset({
+    "generic", "github", "dependabot", "trivy",
+    "aws_securityhub", "aws_guardduty", "aws_inspector", "aws_ecr",
+})
+
+
+def _parse_system_id(data: dict, team_id):
+    """The endpoint's target system: must exist and belong to the endpoint's team."""
+    system_id = data.get("system_id")
+    if system_id is None:
+        return None, None
+    if not isinstance(system_id, int) or isinstance(system_id, bool):
+        return None, error_response("system_id must be an integer or null", field="system_id")
+    system = db.session.get(System, system_id)
+    if system is None or system.team_id != team_id:
+        return None, error_response("system not found in this endpoint's team", field="system_id")
+    return system_id, None
+
+
 def _generate_secret() -> str:
     return f"uvtwh_{secrets.token_urlsafe(32)}"
 
@@ -71,6 +92,8 @@ def _endpoint_json(endpoint: WebhookEndpoint, *, include_secret: str | None = No
         "source_type": endpoint.source_type,
         "is_enabled": endpoint.is_enabled,
         "product_version_id": endpoint.product_version_id,
+        "system_id": endpoint.system_id,
+        "team_id": endpoint.team_id,
         "owner_id": endpoint.owner_id,
         "last_delivery_at": endpoint.last_delivery_at.isoformat() if endpoint.last_delivery_at else None,
         "delivery_count": endpoint.delivery_count,
@@ -139,8 +162,10 @@ def create_webhook():
         return error_response(str(exc), field="name")
 
     source_type = (data.get("source_type") or "generic").strip().lower()
-    if source_type not in {"generic", "github", "dependabot", "trivy", "nessus", "qualys"}:
-        return error_response("unsupported source_type", field="source_type")
+    if source_type not in WEBHOOK_SOURCE_TYPES:
+        return error_response(
+            "unsupported source_type", field="source_type", details={"supported": sorted(WEBHOOK_SOURCE_TYPES)},
+        )
 
     product_version_id = data.get("product_version_id")
     if product_version_id is not None and not isinstance(product_version_id, int):
@@ -159,12 +184,17 @@ def create_webhook():
     if not user_can_access_team(user, req_team):
         return error_response("you are not a member of this team", field="team_id", status_code=403)
 
+    system_id, err = _parse_system_id(data, req_team)
+    if err is not None:
+        return err
+
     raw_secret = _generate_secret()
     endpoint = WebhookEndpoint(
         name=name,
         source_type=source_type,
         secret_hash=_hash_secret(raw_secret),
         product_version_id=product_version_id,
+        system_id=system_id,
         owner_id=getattr(request.user, "id", None),
         team_id=req_team,
     )
@@ -201,13 +231,18 @@ def update_webhook(endpoint_id: int):
         if pvid is not None and db.session.get(ProductVersion, pvid) is None:
             return error_response("product version not found", field="product_version_id")
         endpoint.product_version_id = pvid
+    if "system_id" in data:
+        system_id, err = _parse_system_id(data, endpoint.team_id)
+        if err is not None:
+            return err
+        endpoint.system_id = system_id
 
     db.session.commit()
     _audit(
         "webhook.update",
         "webhook_endpoints",
         endpoint.id,
-        new_values={"name": endpoint.name, "is_enabled": endpoint.is_enabled},
+        new_values={"name": endpoint.name, "is_enabled": endpoint.is_enabled, "system_id": endpoint.system_id},
     )
     db.session.commit()
     return jsonify(_endpoint_json(endpoint))
@@ -361,14 +396,20 @@ def ingest_webhook(endpoint_id: int):
         return error_response("payload must be a JSON object", status_code=400)
 
     try:
-        ingested = ingest_webhook_payload(
+        target = endpoint.system
+        if target is not None and target.team_id != endpoint.team_id:
+            target = None  # moved to another team since; fall back to per-result assets
+        result = ingest_webhook_payload(
             source_type=endpoint.source_type,
             payload=payload,
             source_label=f"webhook:{endpoint.source_type}:{endpoint.id}",
             team_id=endpoint.team_id,
             product_version_id=endpoint.product_version_id,
+            target_system=target,
         )
+        ingested = result.vulnerabilities
     except WebhookPayloadError as exc:
+        db.session.rollback()
         endpoint.failure_count += 1
         _log_delivery(
             endpoint_id,
@@ -380,6 +421,7 @@ def ingest_webhook(endpoint_id: int):
         db.session.commit()
         return error_response(str(exc), status_code=422)
     except Exception as exc:
+        db.session.rollback()
         current_app.logger.exception("webhook ingest failed: %s", exc)
         endpoint.failure_count += 1
         _log_delivery(
@@ -403,4 +445,4 @@ def ingest_webhook(endpoint_id: int):
     )
     db.session.commit()
 
-    return jsonify({"accepted": True, "vulnerabilities_ingested": ingested}), 202
+    return jsonify({"accepted": True, **result.as_dict()}), 202

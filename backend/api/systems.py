@@ -57,6 +57,8 @@ def list_systems():
       parameters:
         - {in: query, name: search, schema: {type: string}}
         - {in: query, name: system_type, schema: {type: string}, description: Comma-separated}
+        - {in: query, name: cloud_provider, schema: {type: string}, description: Comma-separated (e.g. aws)}
+        - {in: query, name: cloud_account_id, schema: {type: string}, description: Comma-separated}
         - {in: query, name: environment, schema: {type: string}, description: Comma-separated}
         - {in: query, name: team_id, schema: {type: integer}}
         - {in: query, name: is_active, schema: {type: boolean}}
@@ -79,7 +81,12 @@ def list_systems():
             System.identifier.ilike(like, escape="\\"),
             System.hostname.ilike(like, escape="\\"),
             System.image_ref.ilike(like, escape="\\"),
+            System.cloud_resource_id.ilike(like, escape="\\"),
         ))
+    for key, column in (("cloud_provider", System.cloud_provider), ("cloud_account_id", System.cloud_account_id)):
+        values = [v.strip() for v in (args.get(key) or "").split(",") if v.strip()]
+        if values:
+            q = q.filter(column.in_(values))
     for key, column, options in (("system_type", System.system_type, SYSTEM_TYPES), ("environment", System.environment, ENVIRONMENTS)):
         values = [v.strip() for v in (args.get(key) or "").split(",") if v.strip()]
         if any(v not in options for v in values):

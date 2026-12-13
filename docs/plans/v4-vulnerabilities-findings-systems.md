@@ -47,13 +47,35 @@ team, merge) and the tables that hang off the old instance model.
 |---|---|
 | NVD / KEV / EPSS feeds | Vulnerabilities only |
 | SBOM import | Product version components; matched vulnerabilities link to the version (app level) |
-| Scanner import (Nessus, Qualys) | Matches or creates a **system** per host (by hostname/IP, within the importer's team) and upserts **findings** |
-| Scanner import (Trivy) | System per scanned image/container (by image reference) + findings |
+| Scanner import (Nessus, Qualys) | Matches or creates a **system** per host (by FQDN/hostname, else IP, within the importer's team) and upserts **findings**, one per CVE |
+| Scanner import (Trivy) | System per scanned image (ECR images get the AWS identity) + findings with package/installed/fixed |
+| AWS (Security Hub, Inspector, ECR scan, GuardDuty) | Systems per AWS resource (by ARN; ECR images by digest) + findings; see below |
 | Webhooks | Endpoint targets a system (or creates systems from the payload, per format) + findings |
 | Manual | Analysts add a finding to a system from the system or the vulnerability page |
 
 Re-imports update `last_seen_at`; a finding absent from a full re-scan of its
-system can be auto-resolved (per-import option, later step).
+system can be auto-resolved (per-import option).
+
+### AWS is first-class (requested 2026-12-13)
+
+AWS resources are systems and AWS security findings are findings, not an
+afterthought:
+
+| AWS source | Format accepted | Systems | Findings |
+|---|---|---|---|
+| ECR image scanning, basic | `describe-image-scan-findings` JSON | ECR image (repository:tag) | One per CVE, with package/version |
+| ECR enhanced scanning / Amazon Inspector | Inspector v2 findings (`list-findings`, EventBridge "Inspector2 Finding") | ECR image, EC2 instance, Lambda function | One per CVE, package, fixed version |
+| AWS Security Hub | ASFF (`get-findings`, EventBridge "Security Hub Findings - Imported") | Every resource type in the finding (ECS cluster/service/task, EC2, ECR image, Lambda, S3, IAM, ...) | CVEs from Inspector; non-CVE findings (GuardDuty threats, CSPM controls) as advisories keyed by type/control |
+| Amazon GuardDuty | GuardDuty finding JSON (`get-findings`, EventBridge "GuardDuty Finding") | The affected resource (EC2, ECS cluster/task, EKS, S3, access key...) | One per finding type per resource |
+
+Systems carry `cloud_provider`, `cloud_account_id`, `cloud_region`,
+`cloud_resource_type` and the ARN (`cloud_resource_id`), and match on the ARN
+(ECR images on repository:tag, so a re-pushed tag is the same system). When AWS
+reports a finding archived/resolved/passed, the finding is resolved here too.
+Next: a pull connector (Security Hub `GetFindings`, Inspector `ListFindings`
+via an assumed role) and EventBridge-friendly webhook auth (API destinations
+send a static header, not an HMAC; today an EventBridge rule needs a small
+Lambda relay that signs).
 
 ## Steps (each a v4.x minor, shipped working)
 
@@ -65,8 +87,10 @@ system can be auto-resolved (per-import option, later step).
    workflow keeps working alongside.
 2. ✅ **Services on findings** (v4.1.0, v4.1.1). SLA (effective severity), risk expiry job,
    notification rules and overdue scan, dashboard, reports and exports, search.
-3. **Ingest.** Scanner imports and webhooks create systems and findings;
-   import UI gains a target system.
+3. ✅ **Ingest** (v4.2.0). Scanner imports and webhooks create systems and findings;
+   import UI gains a target system and "resolve what the scan no longer
+   reports". AWS resources and findings are first-class (Security Hub,
+   Inspector/ECR enhanced, ECR basic, GuardDuty; files and EventBridge events).
 4. **Frontend.** Systems inventory (list, detail with its findings); Findings
    list (dense table, filters in URL) and detail (triage bar, sign-off);
    Vulnerabilities page becomes the CVE catalog (facts, affected app versions,

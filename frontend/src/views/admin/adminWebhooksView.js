@@ -13,14 +13,21 @@ import {
   updateWebhook,
 } from "../../api/webhooks.js";
 import { listProductVersions } from "../../api/vulnerabilities.js";
+import { listSystems } from "../../api/systems.js";
 
 const SOURCE_TYPES = [
   { value: "generic", label: "Generic JSON" },
   { value: "github", label: "GitHub code scanning" },
   { value: "dependabot", label: "Dependabot" },
   { value: "trivy", label: "Trivy" },
-  { value: "nessus", label: "Nessus" },
-  { value: "qualys", label: "Qualys" },
+  { value: "aws_securityhub", label: "AWS Security Hub (ASFF / EventBridge)" },
+  { value: "aws_inspector", label: "Amazon Inspector / ECR enhanced scan" },
+  { value: "aws_ecr", label: "Amazon ECR basic scan" },
+  { value: "aws_guardduty", label: "Amazon GuardDuty (EventBridge)" },
+  // Kept for endpoints created before v4.2.0; no longer offered (their
+  // exports are XML/CSV, so use Import scan results instead).
+  { value: "nessus", label: "Nessus (unsupported)", legacy: true },
+  { value: "qualys", label: "Qualys (unsupported)", legacy: true },
 ];
 const labelOf = (value) => SOURCE_TYPES.find((s) => s.value === value)?.label || value;
 
@@ -130,6 +137,13 @@ export async function AdminWebhooksView() {
     return v ? `${v.product_name} ${v.version}` : id ? `Version #${id}` : "Not set";
   };
   const versionOptions = [{ value: "", label: "Not set (payload decides)" }, ...versions.map((v) => ({ value: v.id, label: `${v.product_name} ${v.version}` }))];
+  let systems = [];
+  try {
+    systems = (await listSystems())?.items || [];
+  } catch {
+    // Non-fatal: without a target system each result's own asset decides.
+  }
+  const systemLabel = (id) => systems.find((s) => s.id === id)?.name || (id ? `System #${id}` : null);
 
   const tableWrap = el("div", { class: "mt-8" });
 
@@ -137,9 +151,24 @@ export async function AdminWebhooksView() {
     const fields = [
       { name: "name", label: "Name", required: true, value: endpoint?.name || "", placeholder: "e.g. CI Trivy scan" },
     ];
-    if (!endpoint) fields.push({ name: "source_type", label: "Sender format", type: "select", options: SOURCE_TYPES, value: "generic" });
+    if (!endpoint) {
+      fields.push({
+        name: "source_type", label: "Sender format", type: "select", value: "generic",
+        options: SOURCE_TYPES.filter((s) => !s.legacy),
+      });
+    }
+    // An endpoint's findings stay in its team, so only that team's systems.
+    const teamSystems = endpoint ? systems.filter((s) => s.team_id === endpoint.team_id) : systems;
     fields.push({
-      name: "product_version_id", label: "Attach findings to", type: "select", options: versionOptions,
+      name: "system_id", label: "Systems", type: "select", value: endpoint?.system_id ?? "",
+      options: [
+        { value: "", label: "From each payload (match or create)" },
+        ...teamSystems.map((s) => ({ value: s.id, label: `All findings on: ${s.name}${s.team_name ? ` (${s.team_name})` : ""}` })),
+      ],
+      help: "Hosts, images and AWS resources named in the payload become systems in the endpoint's team.",
+    });
+    fields.push({
+      name: "product_version_id", label: "Also list vulnerabilities on", type: "select", options: versionOptions,
       value: endpoint?.product_version_id ?? "",
     });
     const values = await formModal({
@@ -152,7 +181,12 @@ export async function AdminWebhooksView() {
     const payload = {
       name: values.name.trim(),
       product_version_id: values.product_version_id ? Number(values.product_version_id) : null,
+      system_id: values.system_id ? Number(values.system_id) : null,
     };
+    if (!endpoint && payload.system_id) {
+      // A new endpoint belongs to the chosen system's team.
+      payload.team_id = systems.find((s) => s.id === payload.system_id)?.team_id ?? undefined;
+    }
     try {
       if (endpoint) {
         await updateWebhook(endpoint.id, payload);
@@ -223,7 +257,12 @@ export async function AdminWebhooksView() {
       columns: [
         { key: "name", label: "Name", sortable: false, render: (w) => el("strong", { text: w.name }) },
         { key: "source_type", label: "Format", sortable: false, render: (w) => labelOf(w.source_type) },
-        { key: "product_version_id", label: "Findings go to", sortable: false, render: (w) => versionLabel(w.product_version_id) },
+        {
+          key: "system_id", label: "Findings go to", sortable: false,
+          render: (w) => el("div", { class: "flex-col-4" },
+            el("span", { text: systemLabel(w.system_id) || "Systems in the payload" }),
+            w.product_version_id ? el("span", { class: "muted", text: `Version: ${versionLabel(w.product_version_id)}` }) : null),
+        },
         {
           key: "is_enabled", label: "Status", sortable: false,
           render: (w) => el("span", { class: `badge ${w.is_enabled ? "badge-low" : "badge-none"}` }, w.is_enabled ? "Enabled" : "Disabled"),

@@ -7,7 +7,8 @@ class WebhookEndpoint(db.Model):
     __tablename__ = "webhook_endpoints"
     __table_args__ = (
         db.CheckConstraint(
-            "source_type IN ('generic', 'github', 'dependabot', 'trivy', 'nessus', 'qualys')",
+            "source_type IN ('generic', 'github', 'dependabot', 'trivy', 'nessus', 'qualys', "
+            "'aws_securityhub', 'aws_guardduty', 'aws_inspector', 'aws_ecr')",
             name="ck_webhook_endpoints_source_type",
         ),
     )
@@ -32,6 +33,11 @@ class WebhookEndpoint(db.Model):
         db.ForeignKey("product_versions.id", ondelete="SET NULL"),
         index=True,
     )
+
+    # v4: findings from this endpoint go to this system. Without it, each
+    # result's own asset (host, image, ARN) decides, within the endpoint's team.
+    system_id = db.Column(db.Integer, db.ForeignKey("systems.id", ondelete="SET NULL"), index=True)
+    system = db.relationship("System", foreign_keys=[system_id])
 
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     owner = db.relationship("User", foreign_keys=[owner_id])

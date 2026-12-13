@@ -42,6 +42,13 @@ class System(db.Model):
     criticality = db.Column(db.String(16))
     description = db.Column(db.Text)
     tags = db.Column(db.JSON, default=list, nullable=False)
+    # Cloud identity (AWS first-class): account, region, resource type
+    # (e.g. AwsEcsService, AwsEcrContainerImage) and the ARN.
+    cloud_provider = db.Column(db.String(32), index=True)
+    cloud_account_id = db.Column(db.String(64), index=True)
+    cloud_region = db.Column(db.String(32))
+    cloud_resource_type = db.Column(db.String(120))
+    cloud_resource_id = db.Column(db.String(1024))
     is_active = db.Column(db.Boolean, default=True, server_default=db.true(), nullable=False, index=True)
     last_seen_at = db.Column(TZDateTime)
 

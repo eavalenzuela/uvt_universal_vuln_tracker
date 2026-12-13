@@ -75,7 +75,7 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | `report_schedules.py` | `/api/reports/schedules` | Report schedule CRUD + manual run |
 | `dashboard_layout_presets.py` | `/api/dashboard/layout-presets` | Dashboard layout preset CRUD |
 | `webhooks.py` | `/api/webhooks` | Inbound webhook receiver + endpoint CRUD (F14) |
-| `scanner_imports.py` | `/api/scanner-imports` | Nessus / Qualys / Trivy bulk import (F19) |
+| `scanner_imports.py` | `/api/imports` | Scanner file import (Nessus / Qualys / Trivy / AWS Security Hub, Inspector, ECR scan, GuardDuty) into systems and findings; optional target system and resolve-missing (F19, v4.2.0) |
 | `teams.py` | `/api/teams`, `/api/me/teams` | Team CRUD + memberships, current-user team list (F15) |
 | `branding.py` | `/api/admin/branding` | PDF report branding settings + logo upload (F17 Slice 3, admin-only) |
 | `tasks.py` | `/api/tasks` | Background Celery task status |
@@ -115,8 +115,10 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `pdf_renderer.py` | F17 Slice 1: WeasyPrint + Jinja2 renderer. Auto-loads `OrganizationBranding` row, exposes `render_pdf(layout_name, context) -> bytes` |
 | `pdf_charts.py` | F17 Slice 2: Matplotlib (`Agg` backend) chart helpers — `severity_donut()`, `sla_bar()` returning base64 PNG data URIs |
 | `team_scope.py` | F15: `team_scope(query, model, user, allow_null_team=False)` filters every query site to the user's team membership; Admin and Default-team posture handled centrally |
-| `webhook_ingest.py` | F14: dispatches inbound webhook payloads to format adapters and into the normalized vulnerability model |
-| `scanner_imports.py` | F19: parses Nessus `.nessus` XML, Qualys CSV/XML, and Trivy JSON into vulnerability records (CVE-deduped) |
+| `webhook_ingest.py` | F14: dispatches inbound webhook payloads (generic, GitHub/Dependabot, Trivy, AWS) to format adapters; results carry the asset (`system` object in generic payloads) |
+| `scanner_imports.py` | F19: parses Nessus `.nessus` XML (per ReportHost), Qualys CSV, Trivy JSON and AWS JSON into normalized results with their asset, one per CVE |
+| `aws_findings.py` | v4.2.0: AWS Security Hub (ASFF), GuardDuty, Inspector v2 (incl. ECR enhanced) and ECR basic scan parsers; CLI output, EventBridge events, lists or single findings. AWS resources keyed by ARN (ECR images by `ecr:<account>/<repo>@<digest>`; GuardDuty ECS tasks recorded on their service); archived/resolved/passed findings resolve ours; suppressed ones are ignored |
+| `finding_ingest.py` | v4.2.0: matches or creates systems within the importing team, upserts findings (new / seen again / reopened if Resolved; Closed and accepted risks untouched), observation row per sighting, optional resolve of findings a re-scan no longer reports; one transaction, no per-finding notifications |
 
 ### Models (`models/`)
 
@@ -159,7 +161,7 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 **Systems and findings** (`models/systems.py`, `models/findings.py`, v4; see
 [the v4 plan](plans/v4-vulnerabilities-findings-systems.md)). A vulnerability is
 the CVE; a finding is that vulnerability in one system and carries the workflow:
-- `System` — host / vm / container / image / cloud_resource / service / other; `identifier` (import matching key, unique per team and type), hostname, FQDN, IPs, image ref, environment, criticality; always owned by one team
+- `System` — host / vm / container / image / cloud_resource / service / other; `identifier` (import matching key, unique per team and type), hostname, FQDN, IPs, image ref, cloud identity (`cloud_provider`, account, region, resource type, ARN in `cloud_resource_id`), environment, criticality; always owned by one team
 - `SystemDeployment` — a system runs a product version
 - `Finding` — unique per (vulnerability, system); status, SLA, `severity_override` + reason (effective severity drives SLA and filters), package/version/location, first/last seen, risk acceptance (in effect immediately) and a separate Admin sign-off (`risk_signoff_by/at/note`, cleared when the acceptance is replaced or revoked); `team_id` follows the system
 - `FindingComment`, `FindingAttachment`, `FindingObservation`
@@ -187,7 +189,7 @@ the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `OrganizationBranding` — singleton row with `primary_color`, `footer_text`, `logo_path`. `logo_data_uri()` helper inlines the logo as base64 so WeasyPrint never needs filesystem access from templates.
 
 **Webhooks** (`models/webhooks.py`, F14):
-- `WebhookEndpoint` — token-authenticated inbound endpoint (scoped per format)
+- `WebhookEndpoint` — token-authenticated inbound endpoint (scoped per format); `team_id` owns what it creates, optional `system_id` sends every finding to one system (must be in the endpoint's team)
 - `WebhookDeliveryLog` — per-payload ingest results
 
 **User Preferences** (`models/user_preferences.py`, F16):

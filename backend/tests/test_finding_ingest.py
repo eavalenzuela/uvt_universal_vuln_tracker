@@ -1,0 +1,521 @@
+"""v4 step 3: imports and webhooks create systems and findings.
+
+Scanner results name the asset they were seen on; that asset is matched to a
+system in the importing team (or created), and the finding for (CVE, system)
+is created, refreshed, or reopened. AWS resources (ECR images, ECS services,
+EC2 instances, ...) and AWS security findings (Security Hub, GuardDuty,
+Inspector, ECR scans) are first-class.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import io
+import json
+import time
+
+import pytest
+
+from backend.database import db
+from backend.models import AuditLog, Finding, FindingObservation, System, Team, UserTeam, Vulnerability
+from backend.services.aws_findings import parse_ecr_scan, parse_guardduty, parse_inspector, parse_securityhub
+from backend.services.scanner_imports import parse_nessus, parse_qualys_csv
+from backend.services.webhook_ingest import _parse_trivy
+
+
+
+def _signed_headers(secret: str, body: bytes) -> dict:
+    ts = str(int(time.time()))
+    key = hashlib.sha256(secret.encode()).hexdigest().encode()
+    sig = hmac.new(key, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return {"Content-Type": "application/json", "X-UVT-Timestamp": ts, "X-UVT-Signature": f"sha256={sig}"}
+
+ACCOUNT = "123456789012"
+REGION = "us-east-1"
+DIGEST = "sha256:" + "ab" * 32
+
+NESSUS = b"""<?xml version="1.0"?>
+<NessusClientData_v2><Report name="weekly">
+  <ReportHost name="10.0.0.5">
+    <HostProperties>
+      <tag name="host-ip">10.0.0.5</tag>
+      <tag name="host-fqdn">Web-01.corp.example</tag>
+      <tag name="operating-system">Ubuntu 22.04</tag>
+    </HostProperties>
+    <ReportItem port="443" protocol="tcp" severity="3" pluginID="1001" pluginName="OpenSSL multiple vulns">
+      <cve>CVE-2099-0001</cve><cve>CVE-2099-0002</cve>
+      <description>Two bugs.</description>
+    </ReportItem>
+    <ReportItem port="0" protocol="tcp" severity="0" pluginID="19506" pluginName="Nessus Scan Information"/>
+  </ReportHost>
+  <ReportHost name="db-01">
+    <HostProperties><tag name="host-ip">10.0.0.9</tag></HostProperties>
+    <ReportItem port="5432" protocol="tcp" severity="4" pluginID="1002" pluginName="PostgreSQL RCE">
+      <cve>CVE-2099-0003</cve>
+    </ReportItem>
+  </ReportHost>
+</Report></NessusClientData_v2>
+"""
+
+NESSUS_RESCAN = b"""<?xml version="1.0"?>
+<NessusClientData_v2><Report name="weekly">
+  <ReportHost name="10.0.0.5">
+    <HostProperties><tag name="host-ip">10.0.0.5</tag><tag name="host-fqdn">web-01.corp.example</tag></HostProperties>
+    <ReportItem port="443" protocol="tcp" severity="3" pluginID="1001" pluginName="OpenSSL multiple vulns">
+      <cve>CVE-2099-0001</cve>
+    </ReportItem>
+  </ReportHost>
+</Report></NessusClientData_v2>
+"""
+
+QUALYS = (
+    "IP,DNS,NetBIOS,OS,QID,Title,Severity,CVE ID,Port,Protocol,Vuln Status\n"
+    "10.1.1.1,app-01.corp.example,APP01,Windows,9001,Thing broken,5,\"CVE-2099-0101, CVE-2099-0102\",3389,tcp,Active\n"
+    "10.1.1.1,app-01.corp.example,APP01,Windows,9002,Old bug,3,CVE-2099-0103,445,tcp,Fixed\n"
+).encode()
+
+TRIVY_ECR = {
+    "ArtifactName": f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/payments:1.4.2",
+    "ArtifactType": "container_image",
+    "Metadata": {"RepoDigests": [f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/payments@{DIGEST}"]},
+    "Results": [{
+        "Target": "app/requirements.txt",
+        "Vulnerabilities": [{
+            "VulnerabilityID": "CVE-2099-0201", "PkgName": "requests", "InstalledVersion": "2.0.0",
+            "FixedVersion": "2.31.0", "Severity": "HIGH", "Title": "requests leaks headers",
+        }],
+    }],
+}
+
+
+def _asff_inspector_ecr():
+    return {
+        "SchemaVersion": "2018-10-08",
+        "Id": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/abc",
+        "ProductArn": f"arn:aws:securityhub:{REGION}::product/aws/inspector",
+        "ProductName": "Inspector",
+        "AwsAccountId": ACCOUNT, "Region": REGION,
+        "Title": "CVE-2099-0201 - requests",
+        "Description": "requests leaks headers",
+        "Severity": {"Label": "HIGH"},
+        "RecordState": "ACTIVE", "Workflow": {"Status": "NEW"},
+        "Resources": [{
+            "Type": "AwsEcrContainerImage",
+            "Id": f"arn:aws:ecr:{REGION}:{ACCOUNT}:repository/payments/{DIGEST}",
+            "Region": REGION,
+            "Details": {"AwsEcrContainerImage": {
+                "RegistryId": ACCOUNT, "RepositoryName": "payments", "ImageDigest": DIGEST, "ImageTags": ["1.4.2"],
+            }},
+        }],
+        "Vulnerabilities": [{
+            "Id": "CVE-2099-0201",
+            "VulnerablePackages": [{"Name": "requests", "Version": "2.0.0", "FixedInVersion": "2.31.0"}],
+            "Cvss": [{"Version": "3.1", "BaseScore": 7.5, "BaseVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}],
+        }],
+    }
+
+
+def _asff_control_on_ecs_service(compliance="FAILED"):
+    return {
+        "SchemaVersion": "2018-10-08",
+        "Id": f"arn:aws:securityhub:{REGION}:{ACCOUNT}:security-control/ECS.2/finding/xyz",
+        "ProductName": "Security Hub",
+        "AwsAccountId": ACCOUNT, "Region": REGION,
+        "Title": "ECS services should not have public IP addresses assigned to them automatically",
+        "Severity": {"Label": "HIGH"},
+        "Compliance": {"Status": compliance, "SecurityControlId": "ECS.2"},
+        "RecordState": "ACTIVE", "Workflow": {"Status": "NEW"},
+        "Resources": [{"Type": "AwsEcsService", "Id": f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/prod/payments-api"}],
+    }
+
+
+def _guardduty_ecs(archived=False):
+    """EventBridge 'GuardDuty Finding' event (camelCase detail)."""
+    return {
+        "version": "0", "source": "aws.guardduty", "detail-type": "GuardDuty Finding",
+        "detail": {
+            "schemaVersion": "2.0", "accountId": ACCOUNT, "region": REGION,
+            "id": "gd-1", "arn": f"arn:aws:guardduty:{REGION}:{ACCOUNT}:detector/d/finding/gd-1",
+            "type": "CryptoCurrency:Runtime/BitcoinTool.B", "severity": 8,
+            "title": "Bitcoin-related process detected in task",
+            "description": "A container in payments-api ran a crypto miner.",
+            "resource": {
+                "resourceType": "ECSCluster",
+                "ecsClusterDetails": {
+                    "name": "prod", "arn": f"arn:aws:ecs:{REGION}:{ACCOUNT}:cluster/prod",
+                    "taskDetails": {"arn": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task/prod/0f1", "group": "service:payments-api"},
+                },
+            },
+            "service": {"archived": archived, "count": 3},
+        },
+    }
+
+
+def _inspector_ec2():
+    return {"findings": [{
+        "findingArn": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/ec2-1",
+        "awsAccountId": ACCOUNT, "type": "PACKAGE_VULNERABILITY", "severity": "CRITICAL", "status": "ACTIVE",
+        "title": "CVE-2099-0301 - openssl", "description": "openssl bug",
+        "resources": [{"type": "AWS_EC2_INSTANCE", "id": "i-0abc", "region": REGION,
+                       "details": {"awsEc2Instance": {"ipV4Addresses": ["172.31.0.10"], "platform": "AMAZON_LINUX_2"}}}],
+        "packageVulnerabilityDetails": {
+            "vulnerabilityId": "CVE-2099-0301",
+            "vulnerablePackages": [{"name": "openssl", "version": "1.0.2k", "fixedInVersion": "1.0.2zk"}],
+            "cvss": [{"baseScore": 9.8, "scoringVector": "CVSS:3.1/AV:N", "version": "3.1"}],
+        },
+    }]}
+
+
+def _ecr_basic():
+    return {
+        "registryId": ACCOUNT, "repositoryName": "payments",
+        "imageId": {"imageDigest": DIGEST, "imageTag": "1.4.2"},
+        "imageScanStatus": {"status": "COMPLETE"},
+        "imageScanFindings": {"findings": [{
+            "name": "CVE-2099-0202", "severity": "MEDIUM", "uri": "https://example.invalid/CVE-2099-0202",
+            "attributes": [{"key": "package_name", "value": "zlib"}, {"key": "package_version", "value": "1.2.11"},
+                           {"key": "CVSS3_SCORE", "value": "5.3"}],
+        }]},
+    }
+
+
+@pytest.fixture()
+def teams(app, user_factory, admin_user):
+    with app.app_context():
+        team_a = Team(name="Alpha", slug="alpha", is_default=False)
+        team_b = Team(name="Bravo", slug="bravo", is_default=False)
+        db.session.add_all([team_a, team_b])
+        db.session.commit()
+        ids = {"a": team_a.id, "b": team_b.id}
+    analyst_a = user_factory(role="Analyst")
+    analyst_b = user_factory(role="Analyst")
+    with app.app_context():
+        for user, team in ((analyst_a, ids["a"]), (analyst_b, ids["b"]), (admin_user, ids["a"])):
+            UserTeam.query.filter_by(user_id=user.id).delete()
+            db.session.add(UserTeam(user_id=user.id, team_id=team, is_default=True))
+        db.session.commit()
+    ids.update(analyst_a=analyst_a, analyst_b=analyst_b, admin=admin_user)
+    return ids
+
+
+def _import(client, headers, scanner, data, name="scan", **form):
+    resp = client.post(
+        f"/api/imports/{scanner}",
+        data={"file": (io.BytesIO(data), name), **{k: str(v) for k, v in form.items()}},
+        content_type="multipart/form-data",
+        headers=headers,
+    )
+    assert resp.status_code == 202, resp.get_json()
+    return resp.get_json()
+
+
+# --- parsers ---------------------------------------------------------------
+
+def test_nessus_parser_reports_hosts_and_expands_cves():
+    items = list(parse_nessus(NESSUS))
+    assert [i.cve_id for i in items] == ["CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003"]  # informational dropped
+    web = items[0].asset
+    assert web.fqdn == "Web-01.corp.example" and web.ip_addresses == ("10.0.0.5",)
+    assert web.operating_system == "Ubuntu 22.04"
+    assert items[0].location == "tcp/443"
+    assert items[2].asset.hostname == "db-01"
+
+
+def test_qualys_parser_reports_host_and_expands_cves():
+    items = list(parse_qualys_csv(QUALYS))
+    assert [i.cve_id for i in items] == ["CVE-2099-0101", "CVE-2099-0102", "CVE-2099-0103"]
+    assert items[0].asset.fqdn == "app-01.corp.example"
+    assert items[0].location == "tcp/3389"
+    assert items[2].state == "resolved"
+
+
+def test_trivy_ecr_image_and_aws_parsers_agree_on_identity():
+    trivy = list(_parse_trivy(TRIVY_ECR))[0]
+    hub = list(parse_securityhub({"Findings": [_asff_inspector_ecr()]}))[0]
+    ecr = list(parse_ecr_scan(_ecr_basic()))[0]
+    expected = f"ecr:{ACCOUNT}/payments@{DIGEST}"
+    assert trivy.asset.identifier == hub.asset.identifier == ecr.asset.identifier == expected
+    assert trivy.asset.system_type == "image" and trivy.asset.cloud_provider == "aws"
+    assert (trivy.package_name, trivy.installed_version, trivy.fixed_version) == ("requests", "2.0.0", "2.31.0")
+    assert hub.cvss_score == 7.5 and hub.fixed_version == "2.31.0"
+    assert ecr.package_name == "zlib" and ecr.cvss_score == 5.3
+
+
+def test_guardduty_ecs_task_is_recorded_on_its_service():
+    item = list(parse_guardduty(_guardduty_ecs()))[0]
+    assert item.cve_id is None
+    assert item.title == "GuardDuty: CryptoCurrency:Runtime/BitcoinTool.B"
+    assert item.severity == "High"
+    assert item.asset.system_type == "service"
+    assert item.asset.identifier == f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/prod/payments-api"
+    assert "crypto miner" in item.details
+
+
+def test_securityhub_suppressed_skipped_and_passed_resolves():
+    suppressed = _asff_control_on_ecs_service()
+    suppressed["Workflow"] = {"Status": "SUPPRESSED"}
+    assert list(parse_securityhub([suppressed])) == []
+    passed = list(parse_securityhub(_asff_control_on_ecs_service("PASSED")))
+    assert passed[0].state == "resolved"
+    assert passed[0].title.startswith("ECS.2: ")
+
+
+def test_inspector_ec2_instance_gets_an_arn_identity():
+    item = list(parse_inspector(_inspector_ec2()))[0]
+    assert item.asset.identifier == f"arn:aws:ec2:{REGION}:{ACCOUNT}:instance/i-0abc"
+    assert item.asset.ip_addresses == ("172.31.0.10",)
+    assert item.severity == "Critical" and item.fixed_version == "1.0.2zk"
+
+
+# --- import → systems and findings ----------------------------------------
+
+def test_nessus_import_creates_systems_and_findings_in_team(app, client, auth_header, teams):
+    body = _import(client, auth_header(teams["analyst_a"]), "nessus", NESSUS, "weekly.nessus")
+    assert body["vulnerabilities_ingested"] == 3
+    assert body["systems_created"] == 2 and body["findings_created"] == 3
+    with app.app_context():
+        web = System.query.filter_by(identifier="web-01.corp.example").one()
+        assert web.team_id == teams["a"] and web.ip_addresses == ["10.0.0.5"]
+        assert web.last_seen_at is not None
+        findings = Finding.query.filter_by(system_id=web.id).all()
+        assert {f.vulnerability.cve_id for f in findings} == {"CVE-2099-0001", "CVE-2099-0002"}
+        f = findings[0]
+        assert f.team_id == teams["a"] and f.status == "Open" and f.sla_due_at is not None
+        assert f.location == "tcp/443" and f.source == "scanner:nessus"
+        assert FindingObservation.query.filter_by(finding_id=f.id).count() == 1
+        assert AuditLog.query.filter_by(action="system.create").count() == 2
+
+
+def test_rescan_matches_updates_resolves_missing_and_reopens(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    _import(client, h, "nessus", NESSUS)
+    body = _import(client, h, "nessus", NESSUS_RESCAN, resolve_missing="true")
+    assert body["systems_created"] == 0 and body["systems_matched"] == 1
+    assert body["findings_updated"] == 1 and body["findings_resolved"] == 1
+    with app.app_context():
+        gone = Finding.query.join(Vulnerability).filter(Vulnerability.cve_id == "CVE-2099-0002").one()
+        assert gone.status == "Resolved" and gone.resolved_at is not None
+        # db-01 was not in the rescan, so its finding is untouched.
+        db_finding = Finding.query.join(Vulnerability).filter(Vulnerability.cve_id == "CVE-2099-0003").one()
+        assert db_finding.status == "Open"
+        assert AuditLog.query.filter_by(action="finding.auto_resolved").count() == 1
+
+    body = _import(client, h, "nessus", NESSUS)
+    assert body["findings_reopened"] == 1
+    with app.app_context():
+        back = Finding.query.join(Vulnerability).filter(Vulnerability.cve_id == "CVE-2099-0002").one()
+        assert back.status == "Open" and back.resolved_at is None
+        assert AuditLog.query.filter_by(action="finding.reopened").count() == 1
+
+
+def test_closed_and_accepted_findings_are_left_alone(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    _import(client, h, "nessus", NESSUS)
+    with app.app_context():
+        f1 = Finding.query.join(Vulnerability).filter(Vulnerability.cve_id == "CVE-2099-0001").one()
+        f2 = Finding.query.join(Vulnerability).filter(Vulnerability.cve_id == "CVE-2099-0002").one()
+        f1.status = "Closed"
+        f2.risk_accepted = True
+        db.session.commit()
+        ids = (f1.id, f2.id)
+    body = _import(client, h, "nessus", NESSUS_RESCAN, resolve_missing="1")
+    assert body["findings_reopened"] == 0 and body["findings_resolved"] == 0
+    with app.app_context():
+        assert db.session.get(Finding, ids[0]).status == "Closed"
+        assert db.session.get(Finding, ids[1]).status == "Open"
+
+
+def test_same_host_in_two_teams_is_two_systems(app, client, auth_header, teams):
+    _import(client, auth_header(teams["analyst_a"]), "nessus", NESSUS)
+    body = _import(client, auth_header(teams["analyst_b"]), "nessus", NESSUS)
+    assert body["systems_created"] == 2
+    with app.app_context():
+        assert System.query.filter_by(identifier="web-01.corp.example").count() == 2
+        assert {f.team_id for f in Finding.query.all()} == {teams["a"], teams["b"]}
+
+
+def test_import_to_target_system_and_team_check(app, client, auth_header, teams):
+    with app.app_context():
+        target = System(name="appliance", system_type="other", identifier="appliance", team_id=teams["a"])
+        other = System(name="theirs", system_type="other", identifier="theirs", team_id=teams["b"])
+        db.session.add_all([target, other])
+        db.session.commit()
+        target_id, other_id = target.id, other.id
+    h = auth_header(teams["analyst_a"])
+    body = _import(client, h, "nessus", NESSUS, system_id=target_id)
+    assert body["systems_created"] == 0 and body["findings_created"] == 3
+    with app.app_context():
+        assert Finding.query.filter_by(system_id=target_id).count() == 3
+    resp = client.post(
+        "/api/imports/nessus",
+        data={"file": (io.BytesIO(NESSUS), "x"), "system_id": str(other_id)},
+        content_type="multipart/form-data", headers=h,
+    )
+    assert resp.status_code == 404
+
+
+def test_import_without_a_team_records_vulnerabilities_only(app, client, auth_header, user_factory):
+    loner = user_factory(role="Analyst")
+    with app.app_context():
+        UserTeam.query.filter_by(user_id=loner.id).delete()
+        db.session.commit()
+    body = _import(client, auth_header(loner), "nessus", NESSUS)
+    assert body["vulnerabilities_ingested"] == 3
+    assert body["findings_created"] == 0 and body["results_without_system"] == 3
+
+
+def test_qualys_fixed_row_resolves_an_existing_finding_only(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    body = _import(client, h, "qualys", QUALYS, "q.csv")
+    # The Fixed row neither creates a vulnerability nor a finding.
+    assert body["findings_created"] == 2 and body["findings_resolved"] == 0
+    with app.app_context():
+        assert Vulnerability.query.filter_by(cve_id="CVE-2099-0103").count() == 0
+    active = QUALYS.replace(b"445,tcp,Fixed", b"445,tcp,Active")
+    _import(client, h, "qualys", active, "q2.csv")
+    body = _import(client, h, "qualys", QUALYS, "q3.csv")
+    assert body["findings_resolved"] == 1
+
+
+# --- AWS ---------------------------------------------------------------------
+
+def test_ecr_image_from_trivy_inspector_and_basic_scan_is_one_system(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    _import(client, h, "trivy", json.dumps(TRIVY_ECR).encode(), "trivy.json")
+    body = _import(client, h, "aws_securityhub", json.dumps({"Findings": [_asff_inspector_ecr()]}).encode(), "hub.json")
+    assert body["systems_matched"] == 1 and body["systems_created"] == 0
+    assert body["findings_updated"] == 1  # same CVE on the same image
+    body = _import(client, h, "aws_ecr", json.dumps(_ecr_basic()).encode(), "ecr.json")
+    assert body["systems_matched"] == 1 and body["findings_created"] == 1
+    with app.app_context():
+        image = System.query.filter_by(system_type="image").one()
+        assert image.cloud_provider == "aws" and image.cloud_account_id == ACCOUNT
+        assert image.cloud_resource_type == "AwsEcrContainerImage"
+        assert image.cloud_region == REGION
+        assert Finding.query.filter_by(system_id=image.id).count() == 2
+
+
+def test_guardduty_findings_on_ecs_service_and_archive_resolves(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    body = _import(client, h, "aws_guardduty", json.dumps(_guardduty_ecs()).encode(), "gd.json")
+    assert body["systems_created"] == 1 and body["findings_created"] == 1
+    body = _import(client, h, "aws_guardduty", json.dumps(_guardduty_ecs()).encode(), "gd.json")
+    assert body["findings_updated"] == 1
+    with app.app_context():
+        service = System.query.one()
+        assert service.system_type == "service" and service.cloud_resource_type == "AwsEcsService"
+        assert service.cloud_resource_id.endswith(":service/prod/payments-api")
+        finding = Finding.query.one()
+        assert finding.vulnerability.cve_id is None
+        assert finding.vulnerability.team_id == teams["a"]  # CVE-less advisories are team records
+        assert finding.effective_severity == "High"
+        assert "crypto miner" in finding.details
+    body = _import(client, h, "aws_guardduty", json.dumps(_guardduty_ecs(archived=True)).encode(), "gd.json")
+    assert body["findings_resolved"] == 1
+    with app.app_context():
+        assert Finding.query.one().status == "Resolved"
+        assert AuditLog.query.filter_by(action="finding.resolved_at_source").count() == 1
+
+
+def test_securityhub_control_and_inspector_ec2(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    body = _import(client, h, "aws_securityhub", json.dumps(_asff_control_on_ecs_service()).encode(), "hub.json")
+    assert body["findings_created"] == 1
+    body = _import(client, h, "aws_inspector", json.dumps(_inspector_ec2()).encode(), "insp.json")
+    assert body["findings_created"] == 1
+    with app.app_context():
+        vm = System.query.filter_by(system_type="vm").one()
+        assert vm.identifier == f"arn:aws:ec2:{REGION}:{ACCOUNT}:instance/i-0abc"
+        assert vm.ip_addresses == ["172.31.0.10"]
+        f = Finding.query.filter_by(system_id=vm.id).one()
+        assert (f.package_name, f.fixed_version) == ("openssl", "1.0.2zk")
+    body = _import(client, h, "aws_securityhub", json.dumps(_asff_control_on_ecs_service("PASSED")).encode(), "hub.json")
+    assert body["findings_resolved"] == 1
+
+
+def test_bad_aws_payload_is_422(client, auth_header, teams):
+    resp = client.post(
+        "/api/imports/aws_guardduty",
+        data={"file": (io.BytesIO(b'{"nothing": 1}'), "x.json")},
+        content_type="multipart/form-data", headers=auth_header(teams["analyst_a"]),
+    )
+    assert resp.status_code == 422
+
+
+# --- webhooks ---------------------------------------------------------------
+
+def _endpoint(client, headers, source_type, **extra):
+    resp = client.post("/api/webhooks", json={"name": f"wh-{source_type}", "source_type": source_type, **extra}, headers=headers)
+    assert resp.status_code == 201, resp.get_json()
+    return resp.get_json()
+
+
+def _deliver(client, endpoint, payload):
+    body = json.dumps(payload).encode()
+    resp = client.post(f"/api/webhooks/ingest/{endpoint['id']}", data=body, headers=_signed_headers(endpoint["secret"], body))
+    assert resp.status_code == 202, resp.get_json()
+    return resp.get_json()
+
+
+def test_guardduty_eventbridge_webhook_creates_finding_in_endpoint_team(app, client, auth_header, teams):
+    admin = auth_header(teams["admin"])
+    ep = _endpoint(client, admin, "aws_guardduty", team_id=teams["b"])
+    body = _deliver(client, ep, _guardduty_ecs())
+    assert body["findings_created"] == 1
+    with app.app_context():
+        assert System.query.one().team_id == teams["b"]
+        assert Finding.query.one().source == "webhook:aws_guardduty"
+
+
+def test_generic_webhook_with_system_object(app, client, auth_header, teams):
+    admin = auth_header(teams["admin"])
+    ep = _endpoint(client, admin, "generic", team_id=teams["a"])
+    body = _deliver(client, ep, {
+        "system": {"name": "edge-proxy", "type": "vm", "hostname": "edge-1", "ip": "10.9.9.9"},
+        "vulnerabilities": [{"cve_id": "CVE-2099-0401", "title": "proxy bug", "severity": "High",
+                             "package": "envoy", "installed_version": "1.0", "fixed_version": "1.1"}],
+    })
+    assert body["systems_created"] == 1 and body["findings_created"] == 1
+    with app.app_context():
+        f = Finding.query.one()
+        assert f.system.identifier == "edge-1" and f.package_name == "envoy"
+
+
+def test_webhook_target_system_must_be_in_endpoint_team(app, client, auth_header, teams):
+    admin = auth_header(teams["admin"])
+    with app.app_context():
+        mine = System(name="mine", system_type="host", identifier="mine", team_id=teams["a"])
+        theirs = System(name="theirs", system_type="host", identifier="theirs", team_id=teams["b"])
+        db.session.add_all([mine, theirs])
+        db.session.commit()
+        mine_id, theirs_id = mine.id, theirs.id
+    resp = client.post("/api/webhooks", json={"name": "x", "source_type": "github", "team_id": teams["a"],
+                                              "system_id": theirs_id}, headers=admin)
+    assert resp.status_code == 400
+    ep = _endpoint(client, admin, "github", team_id=teams["a"], system_id=mine_id)
+    assert ep["system_id"] == mine_id
+    body = _deliver(client, ep, {"alert": {"security_advisory": {
+        "cve_id": "CVE-2099-0501", "summary": "dep bug", "severity": "high"}}})
+    assert body["findings_created"] == 1
+    with app.app_context():
+        assert Finding.query.one().system_id == mine_id
+    resp = client.patch(f"/api/webhooks/{ep['id']}", json={"system_id": theirs_id}, headers=admin)
+    assert resp.status_code == 400
+
+
+def test_webhooks_no_longer_offer_unparseable_sources(client, auth_header, teams):
+    resp = client.post("/api/webhooks", json={"name": "n", "source_type": "nessus"}, headers=auth_header(teams["admin"]))
+    assert resp.status_code == 400
+
+
+def test_systems_api_exposes_and_filters_cloud_fields(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    _import(client, h, "aws_guardduty", json.dumps(_guardduty_ecs()).encode(), "gd.json")
+    _import(client, h, "nessus", NESSUS)
+    resp = client.get(f"/api/systems?cloud_provider=aws&cloud_account_id={ACCOUNT}", headers=h)
+    items = resp.get_json()["items"]
+    assert len(items) == 1
+    assert items[0]["cloud_resource_type"] == "AwsEcsService" and items[0]["cloud_region"] == REGION
+    resp = client.post("/api/systems", json={"name": "bucket", "system_type": "cloud_resource",
+                                             "cloud_provider": "aws", "cloud_resource_id": "arn:aws:s3:::logs"}, headers=h)
+    assert resp.status_code == 201 and resp.get_json()["cloud_resource_id"] == "arn:aws:s3:::logs"

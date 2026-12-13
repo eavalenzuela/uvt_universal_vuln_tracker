@@ -31,7 +31,9 @@ NESSUS_SAMPLE = b"""<?xml version="1.0" encoding="UTF-8"?>
 def test_list_supported_scanners(client, admin_user, auth_header):
     resp = client.get("/api/imports", headers=auth_header(admin_user))
     assert resp.status_code == 200
-    assert set(resp.get_json()["supported"]) == {"nessus", "qualys", "trivy"}
+    assert set(resp.get_json()["supported"]) == {
+        "nessus", "qualys", "trivy", "aws_securityhub", "aws_guardduty", "aws_inspector", "aws_ecr",
+    }
 
 
 def test_viewer_cannot_import(client, user_factory, auth_header):

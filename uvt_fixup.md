@@ -407,3 +407,40 @@ _(updated as items land)_
   others wait for it to be healthy (DEPLOYMENT.md updated). Backend 539,
   frontend 58; new tests also on PostgreSQL; smoke-tested on the Docker stack
   (system → finding → summary → search → CSV and async PDF export).
+- **2026-12-13 — v4.2.0** (v4 step 3: ingest creates systems and findings;
+  AWS first-class). Scanner imports and webhooks now record *where* each
+  result was seen. Nessus reads every `ReportHost` (FQDN/hostname/IP/OS,
+  protocol/port) and expands multi-CVE plugins (it used to keep the first
+  CVE and lose the host); informational items without a CVE are dropped.
+  Qualys reads IP/DNS/NetBIOS/OS/port and expands its comma-separated CVEs
+  (also first-only before); a "Fixed" row resolves an existing finding.
+  Trivy records the image and package/installed/fixed versions. **AWS**
+  (requested mid-step): new parsers for Security Hub (ASFF), GuardDuty,
+  Inspector v2 (incl. ECR enhanced scanning) and ECR basic scans, as CLI
+  output or EventBridge events, via import and webhook. ECR images, ECS
+  services/clusters, EC2, Lambda, EKS, S3, RDS and IAM principals become
+  systems with account/region/resource type/ARN (migration 0007); an ECR
+  image is one system whether Trivy, Inspector or ECR reports it (keyed by
+  digest); GuardDuty findings on an ECS task land on its service.
+  Non-CVE findings (GuardDuty types, Security Hub controls) are team-owned
+  advisories with the occurrence on the finding. Archived/resolved/passed
+  AWS findings resolve ours; suppressed ones are ignored; a "resolved"
+  result never creates anything. `finding_ingest` matches or creates systems
+  in the importer's team, upserts findings (seen again → last seen; Resolved
+  → reopened with a fresh SLA; Closed and accepted risks untouched), writes
+  an observation per sighting and audits creates/reopens/auto-resolves;
+  optional "resolve findings this scan no longer reports" per import.
+  Imports are now one transaction (were a commit per row). Import and
+  webhook responses add per-outcome counts. Webhook endpoints can target a
+  system (must be in the endpoint's team). **Fixed:** webhook endpoints could
+  be created as `nessus`/`qualys`, which no JSON payload could ever satisfy
+  (every delivery failed); no longer offered. UI: import dialog has AWS
+  formats, target system, resolve-missing and a counts toast; webhook form
+  has AWS formats and target system. **Noted, not fixed:** importing
+  `backend.services.vuln_ingest` before the app fails on a pre-existing
+  circular import (`vuln_ingest` → `backend.api` package → plugins →
+  `vuln_ingest`); harmless in the app, worth untangling in step 5.
+  **Next for AWS:** pull connector (Security Hub `GetFindings` / Inspector
+  `ListFindings` with an assumed role) and EventBridge-friendly webhook auth.
+  Backend 561 (SQLite); new and affected tests also on PostgreSQL (69);
+  frontend 59; browser-checked on the Docker stack.

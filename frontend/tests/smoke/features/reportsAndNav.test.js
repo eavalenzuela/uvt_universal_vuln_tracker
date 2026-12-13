@@ -45,3 +45,15 @@ test("SBOM format is detected from the document", async () => {
   assert.equal(detectSbomFormat({ hello: 1 }), null);
   assert.equal(detectSbomFormat(null), null);
 });
+
+test("describeIngestResult summarises systems and findings", async () => {
+  const { describeIngestResult, SCANNERS } = await import("../../../src/features/imports/importDialogs.js");
+  assert.ok(SCANNERS.some((s) => s.value === "aws_guardduty"));
+  const msg = describeIngestResult({
+    vulnerabilities_ingested: 3, findings_created: 2, findings_updated: 1, findings_resolved: 1,
+    systems_created: 1, systems_matched: 1, results_without_system: 0,
+  });
+  assert.match(msg, /Findings: 2 new, 1 seen again, 1 resolved\./);
+  assert.match(msg, /Systems: 1 new, 1 known\./);
+  assert.match(describeIngestResult({ vulnerabilities_ingested: 2, results_without_system: 2 }), /are you in a team/);
+});

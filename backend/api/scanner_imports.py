@@ -1,12 +1,17 @@
 """Bulk scanner import endpoints (F19).
 
 POST /api/imports/<scanner>
-  multipart/form-data with a ``file`` field; scanner is one of
-  ``nessus``, ``qualys``, ``trivy``.
+  multipart/form-data with a ``file`` field; scanner is one of ``nessus``,
+  ``qualys``, ``trivy``, ``aws_securityhub``, ``aws_guardduty``,
+  ``aws_inspector``, ``aws_ecr``. Optional fields:
+
+  * ``product_version_id``: the app version the scan was of (app-level link);
+  * ``system_id``: record every result on this system;
+  * ``resolve_missing``: resolve open findings from this scanner on the
+    scanned systems that the file no longer reports.
 
 Analyst or Admin role required. File size is capped to mitigate resource
-abuse; parsing is streaming-friendly but commit still happens per-row via the
-shared ``upsert_vulnerability`` path.
+abuse. The import is one transaction.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from flask import Blueprint, jsonify, request
 from ..auth import role_required
 from ..database import db
 from ..services.audit import record_audit as _audit
+from ..services.findings import get_system_or_404
 from ..services.scanner_imports import PARSERS, ScannerImportError, import_scanner_file
 from ..models import Product, ProductVersion
 from ..services.team_scope import current_team_id, team_scope
@@ -71,16 +77,32 @@ def import_scanner(scanner: str):
         if visible is None:
             return error_response("product version not found", field="product_version_id", status_code=404)
 
+    target_system = None
+    raw_system = (request.form.get("system_id") or "").strip()
+    if raw_system:
+        try:
+            target_system = get_system_or_404(int(raw_system))
+        except ValueError:
+            return error_response("system_id must be an integer", field="system_id", status_code=400)
+    resolve_missing = (request.form.get("resolve_missing") or "").strip().lower() in {"1", "true", "yes", "on"}
+
+    user = getattr(request, "user", None)
     try:
-        ingested = import_scanner_file(
+        result = import_scanner_file(
             scanner=scanner,
             file_bytes=data,
-            source_label=f"import:{scanner}:{upload.filename}",
-            team_id=current_team_id(),
+            source_label=f"import:{scanner}:{upload.filename}"[:255],
+            # Findings on a chosen system belong to that system's team.
+            team_id=target_system.team_id if target_system is not None else current_team_id(),
             product_version_id=product_version_id,
+            target_system=target_system,
+            resolve_missing=resolve_missing,
+            actor_id=getattr(user, "id", None),
         )
     except ScannerImportError as exc:
+        db.session.rollback()
         return error_response(str(exc), status_code=422)
+    counts = result.as_dict()
 
     _audit(
         "scanner_import",
@@ -90,9 +112,11 @@ def import_scanner(scanner: str):
             "scanner": scanner,
             "filename": upload.filename,
             "product_version_id": product_version_id,
-            "vulnerabilities_ingested": ingested,
+            "system_id": target_system.id if target_system is not None else None,
+            "resolve_missing": resolve_missing,
+            **counts,
         },
     )
     db.session.commit()
 
-    return jsonify({"accepted": True, "scanner": scanner, "vulnerabilities_ingested": ingested}), 202
+    return jsonify({"accepted": True, "scanner": scanner, **counts}), 202

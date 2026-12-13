@@ -11,6 +11,31 @@ from backend.services.component_correlation import correlate_vulnerability_to_co
 
 
 @dataclass(frozen=True)
+class AssetRef:
+    """Where a scanner saw a result: a host, image, container... Imports use
+    it to match or create the *system* a finding belongs to (v4)."""
+    system_type: str = "host"
+    name: str | None = None
+    hostname: str | None = None
+    fqdn: str | None = None
+    ip_addresses: tuple[str, ...] = ()
+    image_ref: str | None = None
+    operating_system: str | None = None
+    # Explicit matching key (e.g. an ARN, or repository:tag for an ECR image);
+    # derived from hostname/FQDN/image/IP when absent.
+    identifier: str | None = None
+    cloud_provider: str | None = None
+    cloud_account_id: str | None = None
+    cloud_region: str | None = None
+    cloud_resource_type: str | None = None
+    cloud_resource_id: str | None = None
+
+    @property
+    def display_name(self) -> str | None:
+        return self.name or self.fqdn or self.hostname or self.image_ref or (self.ip_addresses[0] if self.ip_addresses else None)
+
+
+@dataclass(frozen=True)
 class NormalizedVuln:
     cve_id: str | None
     title: str
@@ -26,6 +51,19 @@ class NormalizedVuln:
     published_date: date | None = None
     last_modified_date: date | None = None
     raw_payload: Mapping[str, Any] | None = None
+    # v4: per-instance details for the finding (all optional).
+    asset: AssetRef | None = None
+    package_name: str | None = None
+    installed_version: str | None = None
+    fixed_version: str | None = None
+    location: str | None = None
+    source_ref: str | None = None
+    # Occurrence-specific text (e.g. a GuardDuty finding's title/description)
+    # for the finding, where the vulnerability is a generic type/control.
+    details: str | None = None
+    # "resolved" when the source reports the issue gone (AWS RecordState
+    # ARCHIVED, Workflow RESOLVED, Compliance PASSED).
+    state: str = "open"
 
 
 _OPEN_STATUSES = ("Open", "In Progress")

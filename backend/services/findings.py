@@ -121,7 +121,9 @@ def validate_system_fields(data: Mapping, *, partial: bool) -> dict:
         if st not in SYSTEM_TYPES:
             raise ValidationError(f"system_type must be one of {list(SYSTEM_TYPES)}", field="system_type")
         out["system_type"] = st
-    for key, limit in (("hostname", 255), ("fqdn", 255), ("image_ref", 500), ("description", 10000)):
+    for key, limit in (("hostname", 255), ("fqdn", 255), ("image_ref", 500), ("description", 10000),
+                       ("cloud_provider", 32), ("cloud_account_id", 64), ("cloud_region", 32),
+                       ("cloud_resource_type", 120), ("cloud_resource_id", 1024)):
         if key in data:
             v = data.get(key)
             if v is not None and not isinstance(v, str):
@@ -178,6 +180,11 @@ def system_json(s: System, *, detail: bool = False) -> dict:
         "fqdn": s.fqdn,
         "ip_addresses": s.ip_addresses or [],
         "image_ref": s.image_ref,
+        "cloud_provider": s.cloud_provider,
+        "cloud_account_id": s.cloud_account_id,
+        "cloud_region": s.cloud_region,
+        "cloud_resource_type": s.cloud_resource_type,
+        "cloud_resource_id": s.cloud_resource_id,
         "environment": s.environment,
         "criticality": s.criticality,
         "tags": s.tags or [],
