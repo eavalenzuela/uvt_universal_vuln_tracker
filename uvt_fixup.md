@@ -105,11 +105,25 @@ matches are restricted to CVE-less records in the same team.
 status/assignee/SLA/risk-acceptance/team; keep `Vulnerability` as the shared
 CVE knowledge record. Interim (Phase A-safe) fix: stop title-only matching.
 
+**Decided 2026-12-13:** a *vulnerability* is the CVE (industry usage). Apps
+(products/versions) are affected by vulnerabilities; **systems** (hosts,
+containers, images, …) are the deployed instances and have **findings**, one per
+system per vulnerability, carrying the workflow. Findings may override
+severity. No data migration ("start fresh"). Plan:
+[docs/plans/v4-vulnerabilities-findings-systems.md](docs/plans/v4-vulnerabilities-findings-systems.md).
+
 ### B2. Team isolation semantics
 Every user is force-enrolled in Default on every boot, can't be removed, and new
 records default to Default — so isolation is nominal (`team_scope.py:44-52,179-200`,
 `teams.py:214`). Decide: single security team (simplify teams) vs real multi-team
 (Default becomes opt-in, per-user default team, OIDC group→team mapping).
+
+**Decided 2026-12-13:** real isolation (v4 plan step 6).
+
+### B3. Risk acceptance approver
+**Decided 2026-12-13:** an acceptance takes effect without Admin approval, but
+carries a separate Admin sign-off (who, when, note) captured for audit. Lands
+with findings (v4 plan step 1).
 
 ---
 
