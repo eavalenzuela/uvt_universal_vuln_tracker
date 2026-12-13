@@ -254,7 +254,6 @@ export async function ProductDetailView(params = {}) {
           ),
           el("div", { class: "row gap-8 flex-wrap" }, editBtn, addVersionBtn, adminUser ? deleteBtn : null),
         ),
-        editable || adminUser ? el("div", { class: "muted", text: editable ? "Write access granted" : "Read-only access" }) : null,
         editSection,
         addVersionSection,
         el("div", { class: "card mt-12" },

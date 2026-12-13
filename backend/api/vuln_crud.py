@@ -258,6 +258,60 @@ def list_vulnerabilities():
             type: boolean
           description: Filter by CISA KEV known-exploited flag
         - in: query
+          name: risk_accepted
+          required: false
+          schema:
+            type: boolean
+          description: Only findings with (true) or without (false) an unexpired risk acceptance
+        - in: query
+          name: product_id
+          required: false
+          schema:
+            type: string
+          description: Product id(s), comma-separated; matches findings linked to any version of them
+        - in: query
+          name: sla_state
+          required: false
+          schema:
+            type: string
+          description: Comma-separated SLA states (breached, due_soon, on_track, accepted, met)
+        - in: query
+          name: epss_min
+          required: false
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
+          description: Minimum EPSS probability
+        - in: query
+          name: created_from
+          required: false
+          schema:
+            type: string
+            format: date
+          description: First recorded on or after this date (UTC)
+        - in: query
+          name: created_to
+          required: false
+          schema:
+            type: string
+            format: date
+          description: First recorded on or before this date (UTC)
+        - in: query
+          name: published_from
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Published on or after this date
+        - in: query
+          name: published_to
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Published on or before this date
+        - in: query
           name: sort
           required: false
           schema:

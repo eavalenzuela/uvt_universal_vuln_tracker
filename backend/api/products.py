@@ -9,6 +9,7 @@ from ..services.product_service import (
     delete_version as svc_delete_version,
     get_product as svc_get_product,
     list_products as svc_list_products,
+    product_list_stats,
     list_versions as svc_list_versions,
     update_product as svc_update_product,
     update_version as svc_update_version,
@@ -73,17 +74,20 @@ def list_products():
         "per_page": request.args.get("per_page", "25"),
         "_scope": request_scope_key(),
     }
-    cached = cache_get("products_list", cache_params)
-    if cached is not None:
-        return jsonify(cached)
-    query = svc_list_products()
-    try:
-        products, meta = paginate_query(query)
-    except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
-    payload = {"items": [_product_json(p) for p in products], **meta}
-    cache_set("products_list", cache_params, payload, ttl=current_app.config.get("CACHE_PRODUCTS_TTL", 60))
-    return jsonify(payload)
+    payload = cache_get("products_list", cache_params)
+    if payload is None:
+        query = svc_list_products()
+        try:
+            products, meta = paginate_query(query)
+        except ValidationError as exc:
+            return error_response(exc.error, field=exc.field, details=exc.details)
+        payload = {"items": [_product_json(p) for p in products], **meta}
+        cache_set("products_list", cache_params, payload, ttl=current_app.config.get("CACHE_PRODUCTS_TTL", 60))
+    # Counts are computed fresh, outside the cache: closing a finding should
+    # show on the product card at once, not a minute later.
+    stats = product_list_stats([item["id"] for item in payload["items"]])
+    items = [{**item, **stats.get(item["id"], {})} for item in payload["items"]]
+    return jsonify({**payload, "items": items})
 
 
 @bp.post("/products")

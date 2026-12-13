@@ -1,38 +1,30 @@
 import { apiFetch } from "./client.js";
 
+// Filters passed straight through when set. risk_accepted / known_exploited
+// only accept "true" / "false"; anything else is dropped.
+const LIST_FILTER_PARAMS = [
+  "search", "severity", "status", "attack_complexity", "confidentiality_impact",
+  "integrity_impact", "availability_impact", "assigned_to", "component_ecosystem",
+  "component_name", "component_depth_max", "product_id", "sla_state", "epss_min",
+  "created_from", "created_to", "published_from", "published_to",
+];
+const BOOLEAN_FILTER_PARAMS = ["risk_accepted", "known_exploited"];
+
 export async function listVulnerabilities({
-  search,
-  severity,
-  status,
-  attack_complexity,
-  confidentiality_impact,
-  integrity_impact,
-  availability_impact,
-  assigned_to,
-  component_ecosystem,
-  component_name,
-  component_depth_max,
-  risk_accepted,
-  known_exploited,
   sort = "updated_at",
   order = "desc",
   page = 1,
   page_size = 25,
+  ...filters
 } = {}) {
   const params = new URLSearchParams();
-  if (search) params.set("search", search);
-  if (severity) params.set("severity", severity);
-  if (status) params.set("status", status);
-  if (attack_complexity) params.set("attack_complexity", attack_complexity);
-  if (confidentiality_impact) params.set("confidentiality_impact", confidentiality_impact);
-  if (integrity_impact) params.set("integrity_impact", integrity_impact);
-  if (availability_impact) params.set("availability_impact", availability_impact);
-  if (assigned_to !== undefined && assigned_to !== null && assigned_to !== "") params.set("assigned_to", assigned_to);
-  if (component_ecosystem) params.set("component_ecosystem", component_ecosystem);
-  if (component_name) params.set("component_name", component_name);
-  if (component_depth_max !== undefined && component_depth_max !== null && component_depth_max !== "") params.set("component_depth_max", component_depth_max);
-  if (risk_accepted === "true" || risk_accepted === "false") params.set("risk_accepted", risk_accepted);
-  if (known_exploited === "true" || known_exploited === "false") params.set("known_exploited", known_exploited);
+  for (const key of LIST_FILTER_PARAMS) {
+    const value = filters[key];
+    if (value !== undefined && value !== null && value !== "") params.set(key, value);
+  }
+  for (const key of BOOLEAN_FILTER_PARAMS) {
+    if (filters[key] === "true" || filters[key] === "false") params.set(key, filters[key]);
+  }
   if (sort) params.set("sort", sort);
   if (order) params.set("order", order);
   params.set("page", page);

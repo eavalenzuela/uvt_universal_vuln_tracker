@@ -4,13 +4,23 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import asc
+from sqlalchemy import asc, func
 from sqlalchemy.exc import IntegrityError
 
 from flask import request
 
 from ..database import db
-from ..models import Product, ProductOwner, ProductVersion, User, Control, ProductControl
+from ..models import (
+    Control,
+    Product,
+    ProductControl,
+    ProductOwner,
+    ProductVersion,
+    SoftwareComponent,
+    User,
+    Vulnerability,
+    VulnerabilityVersion,
+)
 from ..api.validation import ValidationError
 from ..services.audit import model_snapshot, record_audit
 from ..services.team_scope import team_scope, user_can_access_team
@@ -33,6 +43,62 @@ def list_products():
     """Return a query of products ordered by name, scoped to the caller's teams."""
     user = getattr(request, "user", None) if request else None
     return team_scope(Product.query, Product, user).order_by(asc(Product.name))
+
+
+OPEN_STATUSES = ("Open", "In Progress")
+SEVERITY_ORDER = ("Critical", "High", "Medium", "Low", "None")
+
+
+def product_list_stats(product_ids: list[int]) -> dict[int, dict]:
+    """Component count and open findings by severity for a page of products.
+
+    Two grouped queries for the whole page. The list used to show
+    "Components: -" because the count was only computed for the detail view.
+    Findings are team-scoped like the vulnerability list, so the numbers on a
+    product card match what its link opens.
+    """
+    stats = {
+        pid: {"component_count": 0, "open_by_severity": {s: 0 for s in SEVERITY_ORDER}, "open_total": 0}
+        for pid in product_ids
+    }
+    if not product_ids:
+        return stats
+
+    rows = (
+        db.session.query(ProductVersion.product_id, func.count(SoftwareComponent.id))
+        .join(SoftwareComponent, SoftwareComponent.product_version_id == ProductVersion.id)
+        .filter(ProductVersion.product_id.in_(product_ids))
+        .group_by(ProductVersion.product_id)
+        .all()
+    )
+    for pid, count in rows:
+        stats[pid]["component_count"] = int(count)
+
+    user = getattr(request, "user", None) if request else None
+    # allow_null_team matches the vulnerability list (shared-pool findings).
+    visible = team_scope(Vulnerability.query, Vulnerability, user, allow_null_team=True).with_entities(Vulnerability.id)
+    rows = (
+        db.session.query(
+            ProductVersion.product_id,
+            Vulnerability.severity,
+            func.count(func.distinct(Vulnerability.id)),
+        )
+        .join(VulnerabilityVersion, VulnerabilityVersion.product_version_id == ProductVersion.id)
+        .join(Vulnerability, Vulnerability.id == VulnerabilityVersion.vulnerability_id)
+        .filter(
+            ProductVersion.product_id.in_(product_ids),
+            Vulnerability.status.in_(OPEN_STATUSES),
+            Vulnerability.id.in_(visible),
+        )
+        .group_by(ProductVersion.product_id, Vulnerability.severity)
+        .all()
+    )
+    for pid, severity, count in rows:
+        bucket = stats[pid]["open_by_severity"]
+        key = severity if severity in bucket else "None"
+        bucket[key] += int(count)
+        stats[pid]["open_total"] += int(count)
+    return stats
 
 
 def get_product(product_id: int):

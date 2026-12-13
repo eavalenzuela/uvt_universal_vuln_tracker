@@ -44,6 +44,19 @@ function getHashPath() {
   return path === "/" ? "/" : path;
 }
 
+/**
+ * Rewrite the current route's query string in place: no re-render, no new
+ * history entry. Lets a list keep its filters in the URL, so a reload, the
+ * back button or a copied link brings the same view back.
+ */
+export function replaceQuery(query) {
+  const path = pathOnly(_currentPath);
+  const next = query ? `${path}?${query}` : path;
+  if (next === _currentPath) return;
+  _currentPath = next;
+  window.history.replaceState(window.history.state, "", `#${next}`);
+}
+
 export function navigate(path) {
   if (!path.startsWith("/")) path = `/${path}`;
   window.location.hash = path;

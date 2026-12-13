@@ -186,6 +186,13 @@ def _register_schemas(spec):
             "name": {"type": "string"},
             "description": {"type": "string", "nullable": True},
             "version_count": {"type": "integer"},
+            "component_count": {"type": "integer"},
+            "open_total": {"type": "integer", "description": "Open/In Progress findings (list only)"},
+            "open_by_severity": {
+                "type": "object",
+                "description": "Open/In Progress findings per severity (list only)",
+                "additionalProperties": {"type": "integer"},
+            },
             "created_at": {"type": "string", "format": "date-time"},
             "updated_at": {"type": "string", "format": "date-time"},
         },

@@ -23,6 +23,32 @@ function renderOwnerChip(owner) {
   );
 }
 
+const SEVERITY_BADGE = { Critical: "badge-critical", High: "badge-high", Medium: "badge-medium", Low: "badge-low", None: "badge-none" };
+
+/** Open findings by severity, each a link into the filtered vulnerability list. */
+function openFindings(product) {
+  const counts = product.open_by_severity;
+  if (!counts) return null;
+  const listLink = (extra = {}) => `#/vulnerabilities?${new URLSearchParams({
+    product_id: String(product.id), status: "Open,In Progress", ...extra,
+  })}`;
+  const chips = Object.entries(SEVERITY_BADGE)
+    .filter(([sev]) => counts[sev] > 0)
+    .map(([sev, cls]) => el("a", {
+      class: `badge ${cls} badge-link`,
+      href: listLink({ severity: sev }),
+      title: `${counts[sev]} open ${sev.toLowerCase()} finding${counts[sev] === 1 ? "" : "s"}`,
+    }, `${counts[sev]} ${sev}`));
+  return el("div", {},
+    el("div", { class: "muted", text: "Open findings" }),
+    product.open_total
+      ? el("div", { class: "row gap-6 flex-wrap items-center" },
+        el("a", { href: listLink(), class: "font-semibold" }, String(product.open_total)),
+        ...chips)
+      : el("div", { text: "None" }),
+  );
+}
+
 export function renderProductCard(product, reloadList, { canEdit, isAdminUser }) {
   const detailContent = el("div", {});
   const detailCard = el("div", { class: "card p-12 mt-8", style: "display: none;" }, detailContent);
@@ -63,6 +89,7 @@ export function renderProductCard(product, reloadList, { canEdit, isAdminUser })
       el("div", {}, el("div", { class: "muted", text: "Updated" }), el("div", { text: product.updated_at ? product.updated_at.slice(0, 10) : "-" })),
       el("div", {}, el("div", { class: "muted", text: "Versions" }), el("div", { text: product.version_count ?? "-" })),
       el("div", {}, el("div", { class: "muted", text: "Components" }), el("div", { text: product.component_count ?? "-" })),
+      openFindings(product),
       product.team_name
         ? el("div", {}, el("div", { class: "muted", text: "Team" }), el("span", { class: "badge badge-owner", text: product.team_name }))
         : null,

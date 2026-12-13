@@ -15,8 +15,15 @@ import { getState } from "../../../state/store.js";
 import { listActiveUsers } from "../../../api/users.js";
 import { canWrite, isAdmin } from "../../../state/permissions.js";
 import { downloadReportArtifact, exportVulnerabilities, waitForReportArtifact } from "../../../api/reports.js";
-import { currentQuery, navigate } from "../../../router/router.js";
-import { collectFilterValues, applyFilterValues, filtersFromQuery } from "../selectors/filterNormalization.js";
+import { currentPath, currentQuery, navigate, replaceQuery } from "../../../router/router.js";
+import { pathOnly } from "../../../router/location.js";
+import { listProducts } from "../../../api/products.js";
+import {
+  collectFilterValues,
+  applyFilterValues,
+  filtersFromQuery,
+  filtersToQuery,
+} from "../selectors/filterNormalization.js";
 import { createFilterBar } from "../../../ui/primitives/filters.js";
 import {
   STATUS_OPTIONS,
@@ -37,6 +44,7 @@ export async function VulnListView(params = {}) {
     "select",
     { class: "input" },
     el("option", { value: "", text: "Status" }),
+    el("option", { value: "Open,In Progress", text: "Unresolved (Open + In Progress)" }),
     ...STATUS_OPTIONS.map((s) => el("option", { value: s, text: s }))
   );
   const severitySelect = el(
@@ -86,6 +94,29 @@ export async function VulnListView(params = {}) {
     el("option", { value: "true", text: "Known exploited (KEV)" }),
     el("option", { value: "false", text: "Not in KEV" }),
   );
+  const productSelect = el(
+    "select",
+    { class: "input", "aria-label": "Product" },
+    el("option", { value: "", text: "Any product" }),
+  );
+  const slaStateSelect = el(
+    "select",
+    { class: "input", "aria-label": "SLA state" },
+    el("option", { value: "", text: "Any SLA state" }),
+    el("option", { value: "breached", text: "Breached" }),
+    el("option", { value: "due_soon", text: "Due soon" }),
+    el("option", { value: "breached,due_soon", text: "Breached or due soon" }),
+    el("option", { value: "on_track", text: "On track" }),
+    el("option", { value: "accepted", text: "Risk accepted" }),
+    el("option", { value: "met", text: "Met (resolved/closed)" }),
+  );
+  const epssMinInput = el("input", {
+    class: "input", type: "number", min: "0", max: "1", step: "0.01", placeholder: "e.g. 0.1",
+  });
+  const createdFromInput = el("input", { class: "input", type: "date" });
+  const createdToInput = el("input", { class: "input", type: "date" });
+  const publishedFromInput = el("input", { class: "input", type: "date" });
+  const publishedToInput = el("input", { class: "input", type: "date" });
   // One set of filter controls, shared by load/save/apply below (this object
   // used to be spelled out six times).
   const filterControls = {
@@ -101,6 +132,13 @@ export async function VulnListView(params = {}) {
     componentDepthInput,
     riskAcceptedSelect,
     knownExploitedSelect,
+    productSelect,
+    slaStateSelect,
+    epssMinInput,
+    createdFromInput,
+    createdToInput,
+    publishedFromInput,
+    publishedToInput,
   };
 
   const list = el("div", { class: "flex-col-12 mt-8" },
@@ -282,9 +320,12 @@ export async function VulnListView(params = {}) {
   async function load() {
     list.innerHTML = "";
     list.appendChild(el("div", { class: "muted", text: "Loading vulnerabilities..." }));
+    const filters = collectFilterValues(filterControls);
+    // Keep the filters in the URL (only while this list is still the page).
+    if (pathOnly(currentPath()) === "/vulnerabilities") replaceQuery(filtersToQuery(filters));
     try {
       const data = await listVulnerabilities({
-        ...collectFilterValues(filterControls),
+        ...filters,
         sort: sortSelect.value,
         order: orderSelect.value,
         page: paging.page,
@@ -467,8 +508,15 @@ export async function VulnListView(params = {}) {
       { label: "Search", control: searchInput },
       { label: "Status", control: statusSelect },
       { label: "Severity", control: severitySelect },
+      { label: "Product", control: productSelect },
+      { label: "SLA", control: slaStateSelect },
     ],
     advanced: [
+      { label: "Min EPSS (0–1)", control: epssMinInput },
+      { label: "Recorded from", control: createdFromInput },
+      { label: "Recorded to", control: createdToInput },
+      { label: "Published from", control: publishedFromInput },
+      { label: "Published to", control: publishedToInput },
       { label: "Attack complexity", control: attackComplexitySelect },
       { label: "Confidentiality impact", control: confidentialitySelect },
       { label: "Integrity impact", control: integritySelect },
@@ -649,6 +697,17 @@ export async function VulnListView(params = {}) {
     ));
   } catch {
     // Non-fatal: the rest of the toolbar still works without the picker.
+  }
+
+  // Product filter options. Up to 100 products (the API page cap); past that
+  // a product can still be filtered on from its card's link.
+  try {
+    const res = await listProducts({ page: 1, per_page: 100 });
+    (res?.items || []).forEach((p) => productSelect.appendChild(
+      el("option", { value: String(p.id), text: p.name }),
+    ));
+  } catch {
+    // Non-fatal: the list works without the product filter.
   }
 
   // A failure here used to throw out of the view and leave the page blank.

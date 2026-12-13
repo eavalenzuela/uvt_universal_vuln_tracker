@@ -115,8 +115,9 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 
 ## Phase C — Analyst workflow & UI (v3.x)
 
-- [ ] Vulnerability list → dense sortable/paged **table** (shared `dataTable` exists);
-  collapse filter/saved-filter/bulk toolbars; filters in the URL.
+- [~] Vulnerability list → dense sortable/paged **table** (shared `dataTable` exists);
+  collapse filter/saved-filter/bulk toolbars; ~~filters in the URL~~ _(done, batch 8:
+  reload, back button and copied links keep the view)_.
 - [x] Vulnerability detail: action bar (status, assignee, severity, SLA, accept risk);
   cap merge candidates (top 5, min score) in a collapsible section; render history
   as a readable timeline instead of raw JSON; confirm comment delete.
@@ -131,8 +132,8 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
   wider widgets / 2–3 column grid.
 - [ ] Navigation: grouped sections (Work / Inventory / Reports / Admin) with icons;
   fix ≤1024px first-letter collapse; real `href`s + `aria-current`.
-- [ ] Products list: fix "Components: –", add open-vuln counts by severity; remove
-  "Write access granted" debug text.
+- [x] Products list: fix "Components: –", add open-vuln counts by severity; remove
+  "Write access granted" debug text. _(counts link into the filtered list)_
 - [ ] Reports available to Analysts (scoped), not admin-only.
 - [x] Session expiry → redirect to login and return to the original route.
 - [x] Header re-render on live events wipes global search input (`main.js:131`).
@@ -142,8 +143,9 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
   job, SLA exclusion, list filter. **Approver left open — needs a decision:** should
   an Analyst's acceptance need Admin sign-off (pending state), or stay as today
   (any Analyst/Admin, audited)?
-- [ ] Vuln list filters: product, risk-accepted, SLA state, EPSS, date ranges; escape
-  LIKE wildcards in search.
+- [x] Vuln list filters: product, risk-accepted, SLA state, EPSS, date ranges; escape
+  LIKE wildcards in search. _(also an "Unresolved" status choice; all filters
+  apply to exports and are linkable)_
 - [ ] Jira: store issue key, update/close instead of creating a new issue per event.
 
 ---
@@ -270,3 +272,14 @@ _(updated as items land)_
   List filters for risk acceptance and KEV (also linkable); the not-accepted
   filter is NULL-safe. The vuln list's filter-control object, copied six times, is
   now one. New tests pass on SQLite and PostgreSQL; backend 488, frontend 53.
+- **2026-12-13 — batch 8** (products + list filters). Product cards show the
+  component count (was "–": only the detail view computed it) and open findings
+  by severity, each a link to the matching filtered list; counts come from two
+  grouped queries per page, are team-scoped like the list, and are computed
+  outside the 60s product-list cache so a closed finding drops off at once.
+  "Write access granted" debug text gone. New list filters: product, SLA state
+  (SQL twin of `compute_sla_state`, tested to agree for every state), minimum
+  EPSS, recorded/published date ranges, "Unresolved (Open + In Progress)".
+  Search escapes `%`/`_` (a bare `_` matched every row). Filters now live in the
+  URL. Filter collect/restore/link driven by one table. Browser-verified;
+  backend 493 (new tests also on PostgreSQL), frontend 54.
