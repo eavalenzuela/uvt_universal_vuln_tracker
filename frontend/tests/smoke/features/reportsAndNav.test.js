@@ -36,3 +36,12 @@ test("the most specific nav item is active", async () => {
   assert.ok(paths.includes("/reports"));
   assert.equal(new Set(paths).size, paths.length, "no duplicate nav entries");
 });
+
+test("SBOM format is detected from the document", async () => {
+  globalThis.window = globalThis.window || {};
+  const { detectSbomFormat } = await import("../../../src/features/imports/importDialogs.js");
+  assert.equal(detectSbomFormat({ bomFormat: "CycloneDX", specVersion: "1.5", components: [] }), "cyclonedx");
+  assert.equal(detectSbomFormat({ spdxVersion: "SPDX-2.3", packages: [] }), "spdx");
+  assert.equal(detectSbomFormat({ hello: 1 }), null);
+  assert.equal(detectSbomFormat(null), null);
+});

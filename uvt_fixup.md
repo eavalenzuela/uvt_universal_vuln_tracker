@@ -126,7 +126,9 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
   so the bar shows it read-only; SLA still shows "breached" while risk is
   accepted — belongs to the risk-acceptance workflow item below.)_
 - [ ] Single-item edit form gains assignee; real `<label>`s on all edit forms.
-- [ ] Import UI: SBOM upload per product version; scanner import (Nessus/Qualys/Trivy).
+- [x] Import UI: SBOM upload per product version; scanner import (Nessus/Qualys/Trivy).
+  _(found while fixing: a webhook's product version was stored but never applied,
+  and imported findings never got an SLA due date)_
 - [x] UIs for webhooks and SLA policy. _(saving the policy can also re-date open
   findings; before, a policy change only affected new ones)_
 - [ ] Dashboard: data first; move layout/preset controls behind an "Edit layout" toggle;
@@ -319,3 +321,16 @@ _(updated as items land)_
   schedule and template create/update/delete (with recipients and filters),
   SBOM import, PDF branding changes. Trusted-proxy docs as above. Backend 500
   (new tests also on PostgreSQL).
+- **2026-12-13 — batch 12** (imports). "Import SBOM" and "Import scan" on each
+  product version, "Import scan results" on the Vulnerabilities page: file
+  picker, CycloneDX/SPDX auto-detection, errors shown in the dialog, result
+  counts in a toast. Scanner import takes an optional, team-checked
+  `product_version_id`. Fixed underneath: webhook endpoints stored a product
+  version that ingest never applied (findings arrived unlinked; the new
+  Webhooks screen's "Findings go to" was a promise the backend did not keep),
+  and scanner/webhook findings never got an SLA due date (only manual
+  create/edit set one), so they could never become overdue. New
+  `attach_finding()` links the version and dates the finding, re-dating when a
+  new product link brings a stricter override; feed imports (NVD/KEV) are left
+  alone. Webhook create/update reject a nonexistent version. First tests for
+  webhook ingest and scanner import. Browser-verified; backend 504, frontend 58.

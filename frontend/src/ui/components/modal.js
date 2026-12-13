@@ -256,7 +256,7 @@ export function confirmModal({
  * @param {(values: object) => string|null} [opts.validate]  message to show, or null
  * @returns {Promise<object|null>} field values by name, or null if cancelled
  */
-export function formModal({ title, message = "", fields = [], confirmText = "Save", cancelText = "Cancel", validate } = {}) {
+export function formModal({ title, message = "", fields = [], confirmText = "Save", cancelText = "Cancel", validate, onSubmit } = {}) {
   return new Promise((resolve) => {
     const backdrop = el("div", { class: "modal-backdrop", role: "dialog", "aria-modal": "true", "aria-label": title });
     const errorEl = el("div", { class: "text-error modal-error", role: "alert" });
@@ -284,6 +284,8 @@ export function formModal({ title, message = "", fields = [], confirmText = "Sav
           ...(f.options || []).map((o) => el("option", {
             value: String(o.value), selected: String(o.value) === String(f.value ?? "") || undefined,
           }, o.label ?? String(o.value))));
+      } else if (f.type === "file") {
+        input = el("input", { ...attrs, value: undefined, type: "file", accept: f.accept, class: "input w-full" });
       } else {
         input = el("input", { ...attrs, type: f.type || "text", placeholder: f.placeholder });
       }
@@ -320,9 +322,21 @@ export function formModal({ title, message = "", fields = [], confirmText = "Sav
       // Let the browser enforce required/min/max/minlength first.
       onsubmit: (e) => {
         e.preventDefault();
-        const values = Object.fromEntries(Object.entries(inputs).map(([k, n]) => [k, n.value]));
+        // File fields yield the File (or null), everything else its value.
+        const values = Object.fromEntries(Object.entries(inputs).map(([k, n]) => [k, n.type === "file" ? (n.files?.[0] || null) : n.value]));
         const problem = validate ? validate(values) : null;
         if (problem) { errorEl.textContent = problem; return; }
+        if (onSubmit) {
+          // Keep the dialog open while the work runs; show its error inline.
+          const submitBtn = form.querySelector("button[type=submit]");
+          submitBtn.disabled = true;
+          errorEl.textContent = "";
+          Promise.resolve(onSubmit(values)).then((result) => close(result ?? values), (err) => {
+            submitBtn.disabled = false;
+            errorEl.textContent = err?.message || "Something went wrong.";
+          });
+          return;
+        }
         close(values);
       },
     },

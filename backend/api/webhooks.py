@@ -24,7 +24,7 @@ from sqlalchemy import desc
 
 from ..auth import admin_required
 from ..database import db
-from ..models import WebhookDeliveryLog, WebhookEndpoint
+from ..models import ProductVersion, WebhookDeliveryLog, WebhookEndpoint
 from ..rate_limiter import get_client_ip, rate_limit
 from ..services.audit import record_audit as _audit
 from ..services.team_scope import team_scope, user_can_access_team, current_team_id
@@ -145,6 +145,8 @@ def create_webhook():
     product_version_id = data.get("product_version_id")
     if product_version_id is not None and not isinstance(product_version_id, int):
         return error_response("product_version_id must be an integer", field="product_version_id")
+    if product_version_id is not None and db.session.get(ProductVersion, product_version_id) is None:
+        return error_response("product version not found", field="product_version_id")
 
     # F15: endpoint team stamp. Admins may choose any team (including NULL
     # for shared-pool ingest); non-admins are locked to their active team.
@@ -196,6 +198,8 @@ def update_webhook(endpoint_id: int):
         pvid = data["product_version_id"]
         if pvid is not None and not isinstance(pvid, int):
             return error_response("product_version_id must be an integer or null", field="product_version_id")
+        if pvid is not None and db.session.get(ProductVersion, pvid) is None:
+            return error_response("product version not found", field="product_version_id")
         endpoint.product_version_id = pvid
 
     db.session.commit()
@@ -362,6 +366,7 @@ def ingest_webhook(endpoint_id: int):
             payload=payload,
             source_label=f"webhook:{endpoint.source_type}:{endpoint.id}",
             team_id=endpoint.team_id,
+            product_version_id=endpoint.product_version_id,
         )
     except WebhookPayloadError as exc:
         endpoint.failure_count += 1

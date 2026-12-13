@@ -7,6 +7,7 @@ import { confirmModal } from "../../ui/components/modal.js";
 import { getProduct, updateProduct, createProductVersion, deleteProduct } from "../../api/products.js";
 import { listComponents } from "../../api/components.js";
 import { listVulnerabilities } from "../../api/vulnerabilities.js";
+import { sbomImportDialog, scanImportDialog } from "../../features/imports/importDialogs.js";
 
 function fmtDate(value) {
   return value ? value.slice(0, 10) : "-";
@@ -231,13 +232,26 @@ export async function ProductDetailView(params = {}) {
             onClick: () => navigate(`/products/${productId}/versions/${version.id}/dependency-graph`),
           }, "View dependency graph");
 
+          const importButtons = editable
+            ? [
+              el("button", {
+                class: "btn", type: "button",
+                onClick: async () => { if (await sbomImportDialog(version, { productName: product.name })) render(); },
+              }, "Import SBOM"),
+              el("button", {
+                class: "btn", type: "button",
+                onClick: async () => { if (await scanImportDialog({ productVersionId: version.id })) render(); },
+              }, "Import scan"),
+            ]
+            : [];
+
           versionTableBody.appendChild(
             el("tr", {},
               el("td", { text: version.version || "-" }),
               el("td", { text: fmtDate(version.release_date) }),
               el("td", { text: version.is_active ? "Active" : "Inactive" }),
               el("td", { text: String((componentMap.get(version.id) || []).length) }),
-              el("td", {}, el("div", { class: "row gap-6 flex-wrap" }, diffLink, graphLink)),
+              el("td", {}, el("div", { class: "row gap-6 flex-wrap" }, diffLink, graphLink, ...importButtons)),
             ),
           );
         });

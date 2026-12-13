@@ -10,7 +10,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Iterable, Mapping
 
-from backend.services.vuln_ingest import NormalizedVuln, upsert_vulnerability
+from backend.database import db
+from backend.services.vuln_ingest import NormalizedVuln, attach_finding, upsert_vulnerability
 
 
 class WebhookPayloadError(ValueError):
@@ -150,6 +151,7 @@ def ingest_webhook_payload(
     payload: Mapping[str, Any],
     source_label: str,
     team_id: int | None = None,
+    product_version_id: int | None = None,
 ) -> int:
     """Parse payload by source_type and upsert vulns. Returns count.
 
@@ -162,6 +164,8 @@ def ingest_webhook_payload(
 
     ingested = 0
     for normalized in parser(payload):
-        upsert_vulnerability(normalized, source=source_label, team_id=team_id)
+        vuln = upsert_vulnerability(normalized, source=source_label, team_id=team_id)
+        attach_finding(vuln, product_version_id=product_version_id)
         ingested += 1
+    db.session.commit()
     return ingested

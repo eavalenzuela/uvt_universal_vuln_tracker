@@ -6,7 +6,7 @@ from typing import Any, Mapping
 
 from backend.database import db
 from backend.api.validation import normalize_cve_id
-from backend.models import Vulnerability, VulnerabilitySource
+from backend.models import ProductVersion, Vulnerability, VulnerabilitySource, VulnerabilityVersion
 from backend.services.component_correlation import correlate_vulnerability_to_components
 
 
@@ -26,6 +26,38 @@ class NormalizedVuln:
     published_date: date | None = None
     last_modified_date: date | None = None
     raw_payload: Mapping[str, Any] | None = None
+
+
+_OPEN_STATUSES = ("Open", "In Progress")
+
+
+def attach_finding(vulnerability: Vulnerability, *, product_version_id: int | None = None) -> bool:
+    """Treat an imported scanner/webhook result as a finding in our estate.
+
+    Links it to the product version it was found in (the webhook setting for
+    this was stored but never applied) and gives it an SLA due date: due
+    dates were only set on manual create/edit, so imported findings never
+    became overdue. Feed imports (NVD, KEV) do not call this, since a CVE
+    in a feed is not a finding until it is matched to something we run.
+    Returns True if a new product link was made. Does not commit.
+    """
+    from backend.services.sla import recompute_vulnerability_sla
+
+    linked = False
+    if product_version_id:
+        exists = VulnerabilityVersion.query.filter_by(
+            vulnerability_id=vulnerability.id, product_version_id=product_version_id,
+        ).first()
+        if exists is None:
+            vulnerability.versions.append(VulnerabilityVersion(
+                product_version_id=product_version_id,
+                product_version=db.session.get(ProductVersion, product_version_id),
+            ))
+            linked = True
+    if vulnerability.status in _OPEN_STATUSES and (linked or vulnerability.sla_due_at is None):
+        # A new product link can bring a stricter per-product override.
+        recompute_vulnerability_sla(vulnerability)
+    return linked
 
 
 def upsert_vulnerability(

@@ -17,7 +17,8 @@ from ..auth import role_required
 from ..database import db
 from ..services.audit import record_audit as _audit
 from ..services.scanner_imports import PARSERS, ScannerImportError, import_scanner_file
-from ..services.team_scope import current_team_id
+from ..models import Product, ProductVersion
+from ..services.team_scope import current_team_id, team_scope
 from .validation import error_response
 
 bp = Blueprint("scanner_imports_api", __name__, url_prefix="/api")
@@ -53,12 +54,30 @@ def import_scanner(scanner: str):
             status_code=413,
         )
 
+    # Optional: the product version the scan was taken of. Team-scoped, so
+    # findings cannot be attached to another team's product.
+    product_version_id = None
+    raw_pv = (request.form.get("product_version_id") or "").strip()
+    if raw_pv:
+        try:
+            product_version_id = int(raw_pv)
+        except ValueError:
+            return error_response("product_version_id must be an integer", field="product_version_id", status_code=400)
+        visible = team_scope(
+            ProductVersion.query.join(Product, ProductVersion.product_id == Product.id)
+            .filter(ProductVersion.id == product_version_id),
+            Product, getattr(request, "user", None),
+        ).first()
+        if visible is None:
+            return error_response("product version not found", field="product_version_id", status_code=404)
+
     try:
         ingested = import_scanner_file(
             scanner=scanner,
             file_bytes=data,
             source_label=f"import:{scanner}:{upload.filename}",
             team_id=current_team_id(),
+            product_version_id=product_version_id,
         )
     except ScannerImportError as exc:
         return error_response(str(exc), status_code=422)
@@ -70,6 +89,7 @@ def import_scanner(scanner: str):
         new_values={
             "scanner": scanner,
             "filename": upload.filename,
+            "product_version_id": product_version_id,
             "vulnerabilities_ingested": ingested,
         },
     )

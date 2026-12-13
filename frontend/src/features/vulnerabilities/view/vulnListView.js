@@ -15,6 +15,7 @@ import { getState } from "../../../state/store.js";
 import { listActiveUsers } from "../../../api/users.js";
 import { canWrite, isAdmin } from "../../../state/permissions.js";
 import { downloadExport } from "../../reports/exportDownload.js";
+import { scanImportDialog } from "../../imports/importDialogs.js";
 import { currentPath, currentQuery, navigate, replaceQuery } from "../../../router/router.js";
 import { pathOnly } from "../../../router/location.js";
 import { listProducts } from "../../../api/products.js";
@@ -671,7 +672,11 @@ export async function VulnListView(params = {}) {
     // Header, not the tail of the filter block: this was an outline button
     // sitting below "Delete saved", which made the page's primary action read
     // as its least important control.
-    headerActions.appendChild(addBtn);
+    const importBtn = el("button", { class: "btn", type: "button" }, "Import scan results");
+    importBtn.addEventListener("click", async () => {
+      if (await scanImportDialog()) { paging.page = 1; load(); }
+    });
+    headerActions.append(importBtn, addBtn);
   }
 
   // Populate the bulk assignee picker once, at view load. This block used to

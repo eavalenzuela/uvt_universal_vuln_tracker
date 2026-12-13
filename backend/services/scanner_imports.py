@@ -14,7 +14,8 @@ import xml.etree.ElementTree as ET
 from datetime import date
 from typing import Any, Iterable
 
-from backend.services.vuln_ingest import NormalizedVuln, upsert_vulnerability
+from backend.database import db
+from backend.services.vuln_ingest import NormalizedVuln, attach_finding, upsert_vulnerability
 from backend.services.webhook_ingest import WebhookPayloadError, _parse_trivy
 
 
@@ -217,6 +218,7 @@ def import_scanner_file(
     file_bytes: bytes,
     source_label: str,
     team_id: int | None = None,
+    product_version_id: int | None = None,
 ) -> int:
     parser = PARSERS.get(scanner)
     if parser is None:
@@ -224,6 +226,8 @@ def import_scanner_file(
 
     ingested = 0
     for normalized in parser(file_bytes):
-        upsert_vulnerability(normalized, source=source_label, team_id=team_id)
+        vuln = upsert_vulnerability(normalized, source=source_label, team_id=team_id)
+        attach_finding(vuln, product_version_id=product_version_id)
         ingested += 1
+    db.session.commit()
     return ingested
