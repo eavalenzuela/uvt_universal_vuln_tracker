@@ -23,6 +23,8 @@ def serialize_user_summary(u):
         "email": u.email,
         "full_name": full_name or None,
         "is_active": u.is_active,
+        # Pickers (assignee, owner) leave out Viewers, who cannot own work.
+        "role": u.role,
     }
 
 

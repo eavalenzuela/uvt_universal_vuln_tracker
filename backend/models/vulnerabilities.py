@@ -198,11 +198,18 @@ class VulnerabilityVersion(db.Model):
     mitigation_status = db.Column(db.String(30), default="Not Started", nullable=False)
     notes = db.Column(db.Text)
 
+    # App-level ownership and deadline for fixing this vulnerability in this
+    # version's code. Both optional and blank by default: nothing sets them
+    # automatically (findings on systems carry their own policy-driven SLA).
+    owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    sla_due_at = db.Column(TZDateTime, index=True)
+
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
 
     vulnerability = db.relationship("Vulnerability", back_populates="versions")
     product_version = db.relationship("ProductVersion")
+    owner = db.relationship("User", foreign_keys=[owner_id])
 
     __table_args__ = (
         db.UniqueConstraint("vulnerability_id", "product_version_id", name="unique_vuln_version"),

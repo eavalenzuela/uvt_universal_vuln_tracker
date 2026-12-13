@@ -40,8 +40,10 @@ export async function exportUsers({ search, role, status } = {}) {
   return apiFetch(`/api/users/export${suffix}`, { method: "GET" });
 }
 
+// Directory lookup for pickers: ask for the endpoint's maximum page so
+// organisations past the default page size (50) still see everyone.
 export async function listActiveUsers() {
-  return apiFetch("/api/users/active", { method: "GET" });
+  return apiFetch("/api/users/active?per_page=200", { method: "GET" });
 }
 
 export async function listMyApiTokens() {

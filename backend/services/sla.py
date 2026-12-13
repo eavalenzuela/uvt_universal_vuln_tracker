@@ -136,3 +136,39 @@ def compute_sla_state(vulnerability, policy: dict | None = None) -> str:
     if vulnerability.sla_due_at <= now + timedelta(days=due_soon_days):
         return "due_soon"
     return "on_track"
+
+
+# Mitigation states that close out an app-level vulnerability link.
+APP_LINK_DONE_STATES = ("Mitigated", "Not Applicable")
+
+
+def app_link_sla_state(mapping, policy: dict | None = None) -> str | None:
+    """SLA state of a vulnerability in a product version (app level).
+
+    ``None`` when no due date has been set: app-level SLAs are optional and
+    never assigned automatically.
+    """
+    due = _aware(getattr(mapping, "sla_due_at", None))
+    if due is None:
+        return None
+    if not getattr(mapping, "affected", True) or getattr(mapping, "mitigation_status", None) in APP_LINK_DONE_STATES:
+        return "met"
+    policy = normalize_sla_policy(policy) if policy is not None else get_sla_policy()
+    now = datetime.now(timezone.utc)
+    if due < now:
+        return "breached"
+    if due <= now + timedelta(days=int(policy.get("due_soon_days", DEFAULT_SLA_POLICY["due_soon_days"]))):
+        return "due_soon"
+    return "on_track"
+
+
+def app_link_json(mapping, policy: dict | None = None) -> dict:
+    """Owner/SLA fields shared by every serializer of a vulnerability_versions row."""
+    owner = getattr(mapping, "owner", None)
+    due = _aware(getattr(mapping, "sla_due_at", None))
+    return {
+        "owner_id": mapping.owner_id,
+        "owner": {"id": owner.id, "username": owner.username} if owner else None,
+        "sla_due_at": due.isoformat() if due else None,
+        "sla_state": app_link_sla_state(mapping, policy),
+    }

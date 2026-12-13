@@ -393,12 +393,12 @@ def list_active_users():
             minimum: 1
             default: 1
         - in: query
-          name: page_size
+          name: per_page
           schema:
             type: integer
             minimum: 1
-            maximum: 500
-            default: 25
+            maximum: 200
+            default: 50
       responses:
         200:
           description: Paginated list of active users

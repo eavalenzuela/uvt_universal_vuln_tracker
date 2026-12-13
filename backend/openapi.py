@@ -127,6 +127,7 @@ def _register_schemas(spec):
             "email": {"type": "string", "format": "email"},
             "full_name": {"type": "string", "nullable": True},
             "is_active": {"type": "boolean"},
+            "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
         },
     })
 

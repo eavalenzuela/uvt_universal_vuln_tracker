@@ -21,7 +21,7 @@ from ..models import (
 from ..auth import login_required, role_required
 from ..services.audit import build_field_diff, model_snapshot, record_audit
 from ..services.notification_rules import NotificationEvent, trigger_notifications_for_event
-from ..services.sla import compute_sla_state, get_sla_policy, recompute_vulnerability_sla
+from ..services.sla import app_link_json, compute_sla_state, get_sla_policy, recompute_vulnerability_sla
 from ..services.cve_enrichment import (
     CveNotFoundError,
     CveUpstreamRequestError,
@@ -601,7 +601,9 @@ def get_vulnerability(vuln_id: int):
     """
     v = _get_vuln_or_404(vuln_id)
 
-    mappings = VulnerabilityVersion.query.filter_by(vulnerability_id=v.id).all()
+    # Stable order: on PostgreSQL an UPDATE moves the row, so an unordered
+    # query made a just-saved version jump to another position.
+    mappings = VulnerabilityVersion.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityVersion.id).all()
     version_rows = []
     for m in mappings:
         pv = db.session.get(ProductVersion, m.product_version_id)
@@ -616,9 +618,10 @@ def get_vulnerability(vuln_id: int):
             "product_name": pv.product.name if getattr(pv, "product", None) else None,
             "version": pv.version if pv else None,
             "release_date": pv.release_date.isoformat() if getattr(pv, "release_date", None) else None,
+            **app_link_json(m),
         })
 
-    attack_vector_mappings = VulnerabilityAttackVector.query.filter_by(vulnerability_id=v.id).all()
+    attack_vector_mappings = VulnerabilityAttackVector.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityAttackVector.id).all()
     attack_vector_rows = []
     for mapping in attack_vector_mappings:
         pv = db.session.get(ProductVersion, mapping.product_version_id) if mapping.product_version_id else None
@@ -634,7 +637,7 @@ def get_vulnerability(vuln_id: int):
             "release_date": pv.release_date.isoformat() if getattr(pv, "release_date", None) else None,
         })
 
-    terminal_impact_mappings = VulnerabilityTerminalImpact.query.filter_by(vulnerability_id=v.id).all()
+    terminal_impact_mappings = VulnerabilityTerminalImpact.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityTerminalImpact.id).all()
     terminal_impact_rows = []
     for mapping in terminal_impact_mappings:
         terminal_impact_rows.append({

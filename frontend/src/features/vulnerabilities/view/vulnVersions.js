@@ -7,7 +7,28 @@ import {
   attachVulnerabilityVersions,
 } from "../../../api/vulnerabilities.js";
 import { formatDate } from "../selectors/formatters.js";
-import { MITIGATION_OPTIONS, ensureProductVersions } from "./vulnShared.js";
+import { MITIGATION_OPTIONS, ensureProductVersions, slaBadge } from "./vulnShared.js";
+import { ensureActiveUsers } from "../../dashboard/view/dashboardConstants.js";
+
+// App-level owner and SLA are optional and start blank; the date picker
+// stores the end of the chosen day in UTC.
+export function slaDateToIso(value) {
+  return value ? `${value}T23:59:59Z` : null;
+}
+
+function ownerSelectFor(mapping) {
+  const select = el("select", { class: "input", "aria-label": "Owner" },
+    el("option", { value: "", text: "No owner" }));
+  if (mapping.owner) {
+    select.appendChild(el("option", { value: String(mapping.owner.id), text: mapping.owner.username, selected: true }));
+  }
+  ensureActiveUsers().then((users) => {
+    users
+      .filter((u) => u.role !== "Viewer" && u.id !== mapping.owner?.id)
+      .forEach((u) => select.appendChild(el("option", { value: String(u.id), text: u.username })));
+  });
+  return select;
+}
 
 function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
   const affectedToggle = el("input", { type: "checkbox", checked: mapping.affected });
@@ -18,6 +39,8 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
     ...MITIGATION_OPTIONS.map((m) => el("option", { value: m, text: m, selected: m === mapping.mitigation_status })),
   );
   const notesInput = el("textarea", { class: "input", value: mapping.notes || "", placeholder: "Notes" });
+  const ownerSelect = ownerSelectFor(mapping);
+  const slaInput = el("input", { class: "input", type: "date", value: (mapping.sla_due_at || "").slice(0, 10), "aria-label": "SLA due date" });
 
   const saveBtn = el("button", { class: "btn primary", type: "button" }, "Save");
   const deleteBtn = el("button", { class: "btn text-danger", type: "button" }, "Remove");
@@ -33,6 +56,8 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
           fixed_in_version: fixedInput.value || undefined,
           mitigation_status: mitigationSelect.value || undefined,
           notes: notesInput.value || undefined,
+          owner_id: ownerSelect.value ? Number(ownerSelect.value) : null,
+          sla_due_at: slaDateToIso(slaInput.value),
         });
         toast({ title: "Mapping updated", message: `${mapping.version} updated.` });
         await reloadDetails();
@@ -65,6 +90,8 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
     fixedInput.disabled = true;
     mitigationSelect.disabled = true;
     notesInput.disabled = true;
+    ownerSelect.disabled = true;
+    slaInput.disabled = true;
   }
 
   return el(
@@ -79,6 +106,7 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
         el("div", { class: "muted", text: mapping.product_name || "Product" }),
         el("div", { class: "font-semibold", text: mapping.version || "Version" }),
         mapping.release_date ? el("div", { class: "muted", text: `Released ${formatDate(mapping.release_date)}` }) : null,
+        mapping.sla_state ? slaBadge(mapping.sla_state) : null,
       ),
       canEdit
         ? el("div", { class: "row gap-6 items-center" }, deleteBtn, saveBtn)
@@ -95,6 +123,12 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
       ),
       el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "Fixed in" }), fixedInput),
       el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "Mitigation" }), mitigationSelect),
+    ),
+    el(
+      "div",
+      { class: "row gap-8 flex-wrap items-center" },
+      el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "Owner (optional)" }), ownerSelect),
+      el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "SLA due (optional)" }), slaInput),
     ),
     el("div", {}, el("div", { class: "muted", text: "Notes" }), notesInput),
   );

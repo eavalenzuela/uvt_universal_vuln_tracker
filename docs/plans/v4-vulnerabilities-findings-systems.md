@@ -75,14 +75,18 @@ system can be auto-resolved (per-import option, later step).
    `vulnerabilities`, old endpoints and UI, dedup/merge of instances.
 6. **Team isolation hardening.** No auto-enroll, per-user default team, OIDC
    group mapping, no NULL-team products; scope review with tests per endpoint.
-7. **Deployments → findings (proposal).** When a system runs a product version
+7. **Deployments → findings** (approved 2026-12-13). When a system runs a product version
    that is affected by a vulnerability, create the finding on the system
    automatically (source "deployment of App 1.2"), and resolve it when the
    system moves to a fixed version.
 
+## Decided along the way
+
+- 2026-12-13: automatic findings from deployments (step 7) approved.
+- 2026-12-13: app-level vulnerability links (`vulnerability_versions`) get an
+  optional **owner** and **SLA due date**, blank by default and never set
+  automatically (v4.0.1).
+
 ## Open (decide when reached)
 
-- Step 7 (auto findings from deployments): proposed, not yet confirmed.
-- Whether app-level vulnerability links need their own assignee/SLA, or the
-  existing `mitigation_status` / `fixed_in_version` are enough.
 - System criticality / environment influencing SLA.

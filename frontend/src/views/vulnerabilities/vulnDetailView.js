@@ -413,6 +413,12 @@ export async function VulnDetailView(params = {}) {
             el("div", { class: "font-semibold", text: `${item.product_name || "Product"} ${item.version || ""}` }),
             el("div", { class: "muted", text: `Affected: ${item.affected ? "Yes" : "No"} • Mitigation: ${item.mitigation_status || "-"}` }),
             item.fixed_in_version ? el("div", { text: `Fixed in: ${item.fixed_in_version}` }) : null,
+            item.owner || item.sla_due_at
+              ? el("div", { class: "muted", text: [
+                  item.owner ? `Owner: ${item.owner.username}` : null,
+                  item.sla_due_at ? `SLA due: ${formatDate(item.sla_due_at)}` : null,
+                ].filter(Boolean).join(" • ") })
+              : null,
             item.notes ? el("div", { class: "muted", text: item.notes }) : null,
           )
         ),

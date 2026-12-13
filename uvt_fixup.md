@@ -362,3 +362,15 @@ _(updated as items land)_
   comments; attachments). Isolated from the start: no NULL team, assignees must
   be in the finding's team. All writes audited. The v3 vulnerability workflow
   is untouched until step 5. Backend 521 (new tests also on PostgreSQL).
+- **2026-12-13 — v4.0.1** (decisions: automatic findings from deployments
+  approved for v4 step 7; app-level vulnerabilities get optional owner + SLA).
+  `vulnerability_versions` gains `owner_id` and `sla_due_at` (migration 0005),
+  blank by default and never set automatically; owner must be an active,
+  non-Viewer member of the product's team. Editable on each affected version
+  of a vulnerability, shown with an SLA badge (met once mitigated / not
+  applicable / not affected). Fixed along the way: the affected-version,
+  attack-vector and terminal-impact lists had no ORDER BY, so on PostgreSQL a
+  just-saved row jumped position; user pickers only ever received the first
+  50 users (the frontend sent `page_size`, the endpoint reads `per_page`, and
+  its OpenAPI documented the wrong name); the user directory now includes
+  `role` so pickers can leave out Viewers. Browser-verified.

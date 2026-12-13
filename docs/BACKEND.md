@@ -143,7 +143,7 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 
 **Vulnerabilities** (`models/vulnerabilities.py`):
 - `Vulnerability` — CVE ID, severity, CVSS, status, SLA, merge support, assignment
-- `VulnerabilityVersion` — affected product version link with mitigation status
+- `VulnerabilityVersion` — affected product version link with mitigation status, fixed-in version, and optional app-level `owner_id` / `sla_due_at` (blank by default, v4.0.1)
 - `VulnerabilityComment` — threaded comments with edit tracking
 - `VulnerabilityWatcher` — per-user watch subscriptions
 - `VulnerabilityComponent` — component correlation links (match type, dependency path)
