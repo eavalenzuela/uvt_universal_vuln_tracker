@@ -57,6 +57,7 @@ from .notifications import (
     NotificationRule,
     NotificationDeliveryLog,
     NotificationDeliveryCheckpoint,
+    FindingNotificationCheckpoint,
 )
 
 from .plugins import (
@@ -101,6 +102,7 @@ __all__ = [
     "FindingComment",
     "FindingAttachment",
     "FindingObservation",
+    "FindingNotificationCheckpoint",
     "Team",
     "UserTeam",
     "User",

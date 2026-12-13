@@ -18,6 +18,12 @@ def _notification_json(row: Notification):
         "id": row.id,
         "user_id": row.user_id,
         "vulnerability_id": row.vulnerability_id,
+        "finding_id": row.finding_id,
+        "finding": {
+            "id": row.finding.id,
+            "system_id": row.finding.system_id,
+            "system_name": row.finding.system.name if row.finding.system else None,
+        } if row.finding_id and row.finding else None,
         "message": row.message,
         "is_read": bool(row.is_read),
         "created_at": row.created_at.isoformat() if row.created_at else None,

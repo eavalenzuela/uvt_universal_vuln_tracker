@@ -8,12 +8,16 @@ class Notification(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     vulnerability_id = db.Column(db.Integer, db.ForeignKey("vulnerabilities.id"))
+    # v4: notifications about a specific finding link to it (and to its
+    # vulnerability). Deleting the finding removes its notifications.
+    finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), index=True)
     message = db.Column(db.Text, nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     user = db.relationship("User")
     vulnerability = db.relationship("Vulnerability")
+    finding = db.relationship("Finding")
 
 class NotificationRule(db.Model):
     __tablename__ = "notification_rules"
@@ -52,6 +56,7 @@ class NotificationDeliveryLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     rule_id = db.Column(db.Integer, db.ForeignKey("notification_rules.id", ondelete="SET NULL"), index=True)
     vulnerability_id = db.Column(db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="SET NULL"), index=True)
+    finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="SET NULL"), index=True)
     event_type = db.Column(db.String(50), nullable=False)
     delivery_adapter = db.Column(db.String(20), nullable=False)
     success = db.Column(db.Boolean, nullable=False)
@@ -80,3 +85,24 @@ class NotificationDeliveryCheckpoint(db.Model):
     __table_args__ = (
         db.UniqueConstraint("rule_id", "vulnerability_id", name="unique_notification_delivery_checkpoint"),
     )
+
+
+class FindingNotificationCheckpoint(db.Model):
+    """When a rule last alerted about a finding (scheduled scan throttling)."""
+
+    __tablename__ = "finding_notification_checkpoints"
+    __table_args__ = (
+        db.UniqueConstraint("rule_id", "finding_id", name="uq_finding_notification_checkpoints_rule_finding"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    rule_id = db.Column(db.Integer, db.ForeignKey("notification_rules.id", ondelete="CASCADE"), nullable=False, index=True)
+    finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True)
+    last_notified_at = db.Column(TZDateTime)
+    last_escalation_step = db.Column(db.Integer, nullable=False, default=0)
+    last_event_type = db.Column(db.String(50))
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    rule = db.relationship("NotificationRule")
+    finding = db.relationship("Finding")

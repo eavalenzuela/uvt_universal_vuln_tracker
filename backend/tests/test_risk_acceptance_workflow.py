@@ -75,7 +75,7 @@ def test_expiry_job_returns_lapsed_acceptances_to_the_queue_and_notifies(app, ad
         _accept(running_id, until=NOW + timedelta(days=5), by=admin_user.id)
 
         result = expire_risk_acceptances()
-        assert result == {"expired": 1, "notified": 2}
+        assert result == {"expired": 1, "notified": 2, "findings_expired": 0, "findings_notified": 0}
 
         lapsed = db.session.get(Vulnerability, lapsed_id)
         assert lapsed.risk_accepted is False and lapsed.risk_accepted_until is None
@@ -87,4 +87,4 @@ def test_expiry_job_returns_lapsed_acceptances_to_the_queue_and_notifies(app, ad
         assert recipients == {admin_user.id, assignee.id}
 
         # Idempotent: nothing left to expire.
-        assert expire_risk_acceptances() == {"expired": 0, "notified": 0}
+        assert expire_risk_acceptances() == {"expired": 0, "notified": 0, "findings_expired": 0, "findings_notified": 0}

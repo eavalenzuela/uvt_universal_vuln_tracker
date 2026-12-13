@@ -374,3 +374,18 @@ _(updated as items land)_
   50 users (the frontend sent `page_size`, the endpoint reads `per_page`, and
   its OpenAPI documented the wrong name); the user directory now includes
   `role` so pickers can leave out Viewers. Browser-verified.
+- **2026-12-13 — v4.1.0** (v4 step 2, part 1: alerting on findings).
+  Findings raise events (created, status change, assignment) to notification
+  rules; a newly assigned user gets an in-app notification linking the finding.
+  The scheduled scan now also covers findings (overdue and not risk-accepted,
+  or High/Critical by *effective* severity), throttled per rule per finding by
+  a new `finding_notification_checkpoints` table, escalating as the breach ages;
+  failed deliveries leave the checkpoint for a retry. Rules respect team
+  isolation for findings: a team's rule fires only for that team's findings
+  (the old vulnerability path ignores `rule.team_id`; it goes in step 5).
+  Product scope matches the app versions the finding's system runs. Expired
+  finding acceptances lapse with their Admin sign-off, audited, and notify the
+  accepter and assignee. SLA policy "recompute open" also re-dates open
+  findings (updated_at untouched). Migration 0006: `finding_id` on
+  notifications and delivery logs (named FKs). Backend tests on SQLite and
+  PostgreSQL.

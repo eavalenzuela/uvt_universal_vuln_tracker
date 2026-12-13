@@ -206,8 +206,8 @@ def _email_send(config: dict[str, Any], payload: dict[str, Any]) -> dict[str, An
 
     results = []
     for recipient in recipients:
-        subject = f"UVT notification: vulnerability #{vuln_id} ({event_type})"
-        body = f"{text}\n\nEvent: {event_type}\nVulnerability ID: {vuln_id}"
+        subject = payload.get("subject") or f"UVT notification: vulnerability #{vuln_id} ({event_type})"
+        body = payload.get("body") or f"{text}\n\nEvent: {event_type}\nVulnerability ID: {vuln_id}"
         results.append(
             send_email(
                 recipient=str(recipient),
@@ -503,4 +503,7 @@ def run_scheduled_notification_scan(now: datetime | None = None, *, dry_run: boo
             checkpoint.last_escalation_step = step
             checkpoint.last_event_type = "scheduled_scan"
 
+    # v4: findings (a vulnerability in a system) carry their own SLA.
+    from .finding_notifications import run_finding_notification_scan
+    logs.extend(run_finding_notification_scan(now, dry_run=dry_run))
     return logs

@@ -91,6 +91,7 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `vulnerability_query.py` | Dynamic query builder for vulnerability filtering |
 | `vuln_ingest.py` | Normalized vulnerability ingestion from any source |
 | `findings.py` | Systems and findings: team resolution, effective severity, finding SLA, list query builder (v4) |
+| `finding_notifications.py` | Finding events to notification rules (team-scoped, effective severity, product scope via deployments), assignee notifications, scheduled overdue/high-risk scan with per-rule checkpoints (v4) |
 | `product_service.py` | Product CRUD, versions, owners, control associations |
 | `sbom_ingest.py` | CycloneDX/SPDX SBOM parsing, component + dependency creation |
 | `component_correlation.py` | Links vulnerabilities to affected components (PURL/CPE matching) |
@@ -167,6 +168,7 @@ the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `NotificationRule` — delivery rules (adapter, severity, scope, escalation)
 - `NotificationDeliveryLog` — delivery attempt records
 - `NotificationDeliveryCheckpoint` — per-rule per-vuln notification state
+- `FindingNotificationCheckpoint` — per-rule per-finding scan state (v4); `Notification` and `NotificationDeliveryLog` also carry `finding_id`
 
 **Plugins** (`models/plugins.py`):
 - `PluginConfig` — plugin settings, schedule, enabled flag

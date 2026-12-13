@@ -54,10 +54,10 @@ def update_policy():
                   properties:
                     recompute_open:
                       type: boolean
-                      description: Also recalculate due dates of open / in-progress findings under the new policy
+                      description: Also recalculate due dates of open / in-progress vulnerabilities and findings under the new policy
       responses:
         200:
-          description: SLA policy updated (plus recomputed_count when recompute_open was set)
+          description: SLA policy updated (plus recomputed_count and recomputed_findings when recompute_open was set)
           content:
             application/json:
               schema:
@@ -102,7 +102,30 @@ def update_policy():
                 .execution_options(synchronize_session=False)
             )
             recomputed += 1
+        findings_recomputed = _recompute_open_findings(normalized)
     db.session.commit()
     if recomputed is None:
         return jsonify(normalized)
-    return jsonify({**normalized, "recomputed_count": recomputed})
+    return jsonify({**normalized, "recomputed_count": recomputed, "recomputed_findings": findings_recomputed})
+
+
+def _recompute_open_findings(policy: dict) -> int:
+    """Re-date open findings under ``policy`` without touching updated_at."""
+    from ..models import Finding
+    from ..models.findings import OPEN_FINDING_STATUSES
+    from ..services.findings import resolve_finding_sla_days
+
+    count = 0
+    for finding in Finding.query.filter(Finding.status.in_(OPEN_FINDING_STATUSES)).order_by(Finding.id).all():
+        start = finding.first_seen_at or finding.created_at or datetime.now(timezone.utc)
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        due = start + timedelta(days=resolve_finding_sla_days(finding, policy))
+        db.session.execute(
+            update(Finding)
+            .where(Finding.id == finding.id)
+            .values(sla_due_at=due, updated_at=Finding.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+        count += 1
+    return count

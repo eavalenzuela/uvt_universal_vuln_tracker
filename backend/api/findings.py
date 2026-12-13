@@ -39,6 +39,7 @@ from ..services.findings import (
     get_system_or_404,
     recompute_finding_sla,
 )
+from ..services.finding_notifications import trigger_finding_event
 from ..services.sla import get_sla_policy, risk_acceptance_active
 from ..services.team_scope import is_admin, team_scope
 from ..storage import storage_dir
@@ -119,6 +120,16 @@ def _set_severity_override(finding: Finding, data) -> None:
     finding.severity_override_reason = reason.strip()
     finding.severity_override_by = request.user.id
     finding.severity_override_at = _now()
+
+
+def _emit_change_events(finding: Finding, before: dict, changed: dict) -> None:
+    if "status" in changed:
+        trigger_finding_event(finding, "status_change", actor_id=request.user.id,
+                              old_values={"status": before.get("status")}, new_values={"status": finding.status})
+    if "assigned_to" in changed:
+        trigger_finding_event(finding, "assignment_change", actor_id=request.user.id,
+                              old_values={"assigned_to": before.get("assigned_to")},
+                              new_values={"assigned_to": finding.assigned_to})
 
 
 # ---------------------------------------------------------------------------
@@ -245,6 +256,10 @@ def create_finding():
     record_audit("finding.create", "findings", finding.id, team_id=finding.team_id, new_values={
         "vulnerability_id": vuln.id, "cve_id": vuln.cve_id, "system_id": system.id, "status": finding.status,
     })
+    trigger_finding_event(finding, "finding_created", actor_id=request.user.id)
+    if finding.assigned_to:
+        trigger_finding_event(finding, "assignment_change", actor_id=request.user.id,
+                              new_values={"assigned_to": finding.assigned_to})
     db.session.commit()
     return jsonify(finding_json(finding, detail=True)), 201
 
@@ -326,6 +341,7 @@ def update_finding(finding_id: int):
             changed["severity_override_reason"] = finding.severity_override_reason
         record_audit("finding.update", "findings", finding.id, team_id=finding.team_id,
                      old_values={k: before.get(k) for k in changed if k in before}, new_values=changed)
+    _emit_change_events(finding, before, changed)
     db.session.commit()
     return jsonify(finding_json(finding, detail=True))
 
@@ -394,6 +410,7 @@ def bulk_update_findings():
     found = {f.id for f in rows}
     errors, updated = [], 0
     for finding in rows:
+        before_bulk = {"status": finding.status, "assigned_to": finding.assigned_to}
         try:
             changes = {}
             if "assigned_to" in data:
@@ -410,6 +427,7 @@ def bulk_update_findings():
         if changes:
             updated += 1
             record_audit("finding.bulk_update", "findings", finding.id, team_id=finding.team_id, new_values=changes)
+            _emit_change_events(finding, before_bulk, changes)
     db.session.commit()
     return jsonify({"updated": updated, "not_found": sorted(set(ids) - found), "errors": errors})
 
