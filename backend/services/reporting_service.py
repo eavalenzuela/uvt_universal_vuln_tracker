@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import desc
@@ -238,7 +239,9 @@ def executive_summary(filters, *, period_days: int = 14, base_query=None):
             if sev == "Critical":
                 critical_open += 1
             state = compute_sla_state(v, policy=policy)
-            if state == "breached":
+            if state == "accepted":
+                pass  # outside the SLA while the acceptance runs
+            elif state == "breached":
                 sla_status["breached"] += 1
             elif state == "due_soon":
                 sla_status["at_risk"] += 1
@@ -289,6 +292,10 @@ def executive_summary(filters, *, period_days: int = 14, base_query=None):
     }
 
 
+def _as_utc(value):
+    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+
+
 def risk_trends(filters, *, base_query=None):
     """Bucketed trend rows. ``base_query`` (team-scoped) restricts which
     vulnerabilities — and therefore which product names — appear."""
@@ -310,6 +317,8 @@ def risk_trends(filters, *, base_query=None):
             Vulnerability.severity,
             Vulnerability.status,
             Vulnerability.sla_due_at,
+            Vulnerability.risk_accepted,
+            Vulnerability.risk_accepted_until,
             Product.id,
             Product.name,
             ProductVersion.id,
@@ -334,7 +343,13 @@ def risk_trends(filters, *, base_query=None):
     now = datetime.now(timezone.utc)
     grouped = {}
 
-    for updated_at, severity, status, sla_due_at, product_id, product_name, product_version_id, product_version in rows:
+    from .sla import risk_acceptance_active
+
+    for (updated_at, severity, status, sla_due_at, risk_accepted, risk_accepted_until,
+         product_id, product_name, product_version_id, product_version) in rows:
+        accepted = risk_acceptance_active(
+            SimpleNamespace(risk_accepted=risk_accepted, risk_accepted_until=risk_accepted_until), now,
+        )
         if not updated_at:
             continue
         if bucket == "day":
@@ -363,7 +378,7 @@ def risk_trends(filters, *, base_query=None):
         is_open = status in OPEN_STATUSES
         if is_open and severity == "Critical":
             entry["open_critical_count"] += 1
-        if is_open and sla_due_at and sla_due_at < now:
+        if is_open and not accepted and sla_due_at and _as_utc(sla_due_at) < now:
             entry["overdue_sla_count"] += 1
         entry["weighted_risk_score"] += SEVERITY_WEIGHTS.get(severity, 0)
 

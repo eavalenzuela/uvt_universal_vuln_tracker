@@ -101,11 +101,31 @@ def recompute_vulnerability_sla(vulnerability, policy: dict | None = None):
     vulnerability.sla_due_at = created_at + timedelta(days=days)
 
 
+def _aware(value):
+    # SQLite hands back naive datetimes; they are stored as UTC.
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def risk_acceptance_active(vulnerability, now: datetime | None = None) -> bool:
+    """An unexpired risk acceptance pauses the SLA for this finding."""
+    if not getattr(vulnerability, "risk_accepted", False):
+        return False
+    until = _aware(getattr(vulnerability, "risk_accepted_until", None))
+    return until is not None and until > (now or datetime.now(timezone.utc))
+
+
 def compute_sla_state(vulnerability, policy: dict | None = None) -> str:
     # Resolved/closed vulnerabilities are no longer subject to the SLA clock —
     # they should not show as "breached" or be counted in breach metrics.
     if getattr(vulnerability, "status", None) in ("Resolved", "Closed"):
         return "met"
+    # An accepted risk is a decision not to fix (for now); counting it as a
+    # breach made every acceptance look like a failure. It returns to the
+    # clock when the acceptance lapses.
+    if risk_acceptance_active(vulnerability):
+        return "accepted"
     if not vulnerability.sla_due_at:
         return "on_track"
     policy = normalize_sla_policy(policy) if policy is not None else get_sla_policy()

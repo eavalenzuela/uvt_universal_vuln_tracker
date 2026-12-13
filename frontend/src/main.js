@@ -72,6 +72,16 @@ function startLiveNotificationStream() {
     });
   });
 
+  liveStream.addEventListener("risk_acceptance_expired", (evt) => {
+    handleLiveEvent(evt, (payload) => {
+      toast({
+        title: "Risk acceptance expired",
+        message: payload?.notification?.message || "A risk acceptance lapsed and is back in the queue.",
+        variant: "warning",
+      });
+    });
+  });
+
   liveStream.addEventListener("scheduled_scan_escalation_logged", (evt) => {
     handleLiveEvent(evt, (payload) => {
       toast({

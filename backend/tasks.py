@@ -144,6 +144,14 @@ def generate_report_task(self, *, artifact_id: int):
         return {"status": "failed", "artifact_id": artifact_id, "error": str(exc)}
 
 
+@celery.task(bind=True, name="uvt.expire_risk_acceptances", max_retries=0)
+def expire_risk_acceptances_task(self):
+    """Return lapsed risk acceptances to the queue and notify their owners."""
+    from .services.risk_acceptance import expire_risk_acceptances
+
+    return expire_risk_acceptances()
+
+
 @celery.task(bind=True, name="uvt.run_due_report_schedules", max_retries=0)
 def run_due_report_schedules_task(self):
     """Deliver daily/weekly report schedules that are due (or due a retry)."""

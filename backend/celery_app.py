@@ -59,6 +59,11 @@ BEAT_SCHEDULE = {
         # whether it is actually due.
         "schedule": crontab(minute=5),
     },
+    "risk-acceptance-expiry": {
+        "task": "uvt.expire_risk_acceptances",
+        # Acceptances carry a mandatory expiry; nothing used to act on it.
+        "schedule": crontab(minute=5),
+    },
     "report-schedules": {
         "task": "uvt.run_due_report_schedules",
         # Schedules stored a daily/weekly frequency, but nothing ever ran

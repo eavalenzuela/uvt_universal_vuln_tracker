@@ -72,6 +72,36 @@ export async function VulnListView(params = {}) {
   const componentEcosystemInput = el("input", { class: "input", placeholder: "Component ecosystem (e.g. npm)" });
   const componentNameInput = el("input", { class: "input", placeholder: "Component package name" });
   const componentDepthInput = el("input", { class: "input", type: "number", min: "0", placeholder: "Max transitive depth" });
+  const riskAcceptedSelect = el(
+    "select",
+    { class: "input", "aria-label": "Risk acceptance" },
+    el("option", { value: "", text: "Any risk status" }),
+    el("option", { value: "true", text: "Risk accepted" }),
+    el("option", { value: "false", text: "Not accepted" }),
+  );
+  const knownExploitedSelect = el(
+    "select",
+    { class: "input", "aria-label": "Known exploited" },
+    el("option", { value: "", text: "Any exploit status" }),
+    el("option", { value: "true", text: "Known exploited (KEV)" }),
+    el("option", { value: "false", text: "Not in KEV" }),
+  );
+  // One set of filter controls, shared by load/save/apply below (this object
+  // used to be spelled out six times).
+  const filterControls = {
+    searchInput,
+    statusSelect,
+    severitySelect,
+    attackComplexitySelect,
+    confidentialitySelect,
+    integritySelect,
+    availabilitySelect,
+    componentEcosystemInput,
+    componentNameInput,
+    componentDepthInput,
+    riskAcceptedSelect,
+    knownExploitedSelect,
+  };
 
   const list = el("div", { class: "flex-col-12 mt-8" },
     el("div", { class: "muted", text: "Loading vulnerabilities..." }),
@@ -254,18 +284,7 @@ export async function VulnListView(params = {}) {
     list.appendChild(el("div", { class: "muted", text: "Loading vulnerabilities..." }));
     try {
       const data = await listVulnerabilities({
-        ...collectFilterValues({
-          searchInput,
-          statusSelect,
-          severitySelect,
-          attackComplexitySelect,
-          confidentialitySelect,
-          integritySelect,
-          availabilitySelect,
-          componentEcosystemInput,
-          componentNameInput,
-          componentDepthInput,
-        }),
+        ...collectFilterValues(filterControls),
         sort: sortSelect.value,
         order: orderSelect.value,
         page: paging.page,
@@ -329,18 +348,7 @@ export async function VulnListView(params = {}) {
   const exportBtn = el("button", { class: "btn", type: "button" }, "Export current view");
   exportBtn.addEventListener("click", async () => {
     exportBtn.disabled = true;
-    const filters = collectFilterValues({
-      searchInput,
-      statusSelect,
-      severitySelect,
-      attackComplexitySelect,
-      confidentialitySelect,
-      integritySelect,
-      availabilitySelect,
-      componentEcosystemInput,
-      componentNameInput,
-      componentDepthInput,
-    });
+    const filters = collectFilterValues(filterControls);
     try {
       const fmt = exportFormatSelect.value;
       const opts = fmt === "pdf" && pdfLayoutSelect ? { pdfLayout: pdfLayoutSelect.value } : {};
@@ -400,18 +408,7 @@ export async function VulnListView(params = {}) {
     try {
       await createSavedVulnerabilityFilter({
         name: name.trim(),
-        filter_json: collectFilterValues({
-          searchInput,
-          statusSelect,
-          severitySelect,
-          attackComplexitySelect,
-          confidentialitySelect,
-          integritySelect,
-          availabilitySelect,
-          componentEcosystemInput,
-          componentNameInput,
-          componentDepthInput,
-        }),
+        filter_json: collectFilterValues(filterControls),
         visibility,
       });
       await refreshSavedFilters();
@@ -426,18 +423,7 @@ export async function VulnListView(params = {}) {
     if (!id) return;
     const selected = savedFilters.find((f) => f.id === id);
     if (!selected) return;
-    applyFilterValues(selected.filter_json || {}, {
-      searchInput,
-      statusSelect,
-      severitySelect,
-      attackComplexitySelect,
-      confidentialitySelect,
-      integritySelect,
-      availabilitySelect,
-      componentEcosystemInput,
-      componentNameInput,
-      componentDepthInput,
-    });
+    applyFilterValues(selected.filter_json || {}, filterControls);
     await load();
   });
 
@@ -490,6 +476,8 @@ export async function VulnListView(params = {}) {
       { label: "Component ecosystem", control: componentEcosystemInput },
       { label: "Component package", control: componentNameInput },
       { label: "Max transitive depth", control: componentDepthInput },
+      { label: "Risk acceptance", control: riskAcceptedSelect },
+      { label: "Known exploited", control: knownExploitedSelect },
     ],
     actions: [applyBtn, exportFormatSelect, pdfLayoutSelect, exportBtn, savedFiltersSelect, saveCurrentBtn, setDefaultBtn, deleteSavedBtn],
   });
@@ -673,36 +661,14 @@ export async function VulnListView(params = {}) {
   // dependency graph produces) take precedence over the saved default.
   const linkFilters = filtersFromQuery(currentQuery());
   if (linkFilters) {
-    applyFilterValues(linkFilters, {
-      searchInput,
-      statusSelect,
-      severitySelect,
-      attackComplexitySelect,
-      confidentialitySelect,
-      integritySelect,
-      availabilitySelect,
-      componentEcosystemInput,
-      componentNameInput,
-      componentDepthInput,
-    });
+    applyFilterValues(linkFilters, filterControls);
   }
   if (!linkFilters) try {
     const defaultPayload = await getDefaultVulnerabilityFilter();
     const defaultFilter = defaultPayload?.default;
     if (defaultFilter?.id) {
       savedFiltersSelect.value = String(defaultFilter.id);
-      applyFilterValues(defaultFilter.filter_json || {}, {
-        searchInput,
-        statusSelect,
-        severitySelect,
-        attackComplexitySelect,
-        confidentialitySelect,
-        integritySelect,
-        availabilitySelect,
-        componentEcosystemInput,
-        componentNameInput,
-        componentDepthInput,
-      });
+      applyFilterValues(defaultFilter.filter_json || {}, filterControls);
     }
   } catch (_e) {
     // Non-fatal

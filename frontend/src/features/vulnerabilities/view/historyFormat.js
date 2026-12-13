@@ -26,6 +26,7 @@ const ACTION_LABELS = {
   DELETE: "Deleted",
   "vulnerability.risk_accepted": "Risk accepted",
   "vulnerability.risk_acceptance_revoked": "Risk acceptance revoked",
+  "vulnerability.risk_acceptance_expired": "Risk acceptance expired",
 };
 
 // Bookkeeping that changes on every save and says nothing to a reader.

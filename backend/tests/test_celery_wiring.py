@@ -28,6 +28,7 @@ EXPECTED_TASKS = {
     "uvt.generate_report",
     "uvt.purge_old_data",
     "uvt.run_due_report_schedules",
+    "uvt.expire_risk_acceptances",
     "uvt.worker_heartbeat",
 }
 

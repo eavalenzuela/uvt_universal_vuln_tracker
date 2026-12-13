@@ -12,6 +12,8 @@ export async function listVulnerabilities({
   component_ecosystem,
   component_name,
   component_depth_max,
+  risk_accepted,
+  known_exploited,
   sort = "updated_at",
   order = "desc",
   page = 1,
@@ -29,6 +31,8 @@ export async function listVulnerabilities({
   if (component_ecosystem) params.set("component_ecosystem", component_ecosystem);
   if (component_name) params.set("component_name", component_name);
   if (component_depth_max !== undefined && component_depth_max !== null && component_depth_max !== "") params.set("component_depth_max", component_depth_max);
+  if (risk_accepted === "true" || risk_accepted === "false") params.set("risk_accepted", risk_accepted);
+  if (known_exploited === "true" || known_exploited === "false") params.set("known_exploited", known_exploited);
   if (sort) params.set("sort", sort);
   if (order) params.set("order", order);
   params.set("page", page);

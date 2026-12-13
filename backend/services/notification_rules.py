@@ -27,6 +27,7 @@ from .slack_alerts import SlackWebhookClient, SlackWebhookError
 from .email_delivery import EmailDeliveryError, send_email
 from .url_guard import UnsafeOutboundUrlError, safe_urlopen, validate_outbound_url
 from ..live_notifications import publish_user_event
+from .sla import risk_acceptance_active
 
 SEVERITY_ORDER = {"None": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
 
@@ -420,7 +421,11 @@ def run_scheduled_notification_scan(now: datetime | None = None, *, dry_run: boo
             if not _passes_product_scope(rule, vulnerability):
                 continue
 
-            overdue = vulnerability.sla_due_at is not None and vulnerability.sla_due_at <= now
+            overdue = (
+                vulnerability.sla_due_at is not None
+                and vulnerability.sla_due_at <= now
+                and not risk_acceptance_active(vulnerability, now)
+            )
             high_risk = _severity_value(vulnerability.severity) >= _severity_value("High")
             if not (overdue or high_risk):
                 continue

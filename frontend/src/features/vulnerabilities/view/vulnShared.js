@@ -27,8 +27,9 @@ export function severityBadge(severity) {
 }
 
 export function slaBadge(state) {
-  const cls = { breached: "badge-sla-breached", due_soon: "badge-sla-due-soon", on_track: "badge-sla-on-track", met: "badge-sla-met" };
-  const label = { breached: "SLA breached", due_soon: "Due soon", on_track: "On track", met: "SLA met" };
+  const cls = { breached: "badge-sla-breached", due_soon: "badge-sla-due-soon", on_track: "badge-sla-on-track", met: "badge-sla-met", accepted: "badge-sla-accepted" };
+  // "accepted": an unexpired risk acceptance pauses the SLA clock.
+  const label = { breached: "SLA breached", due_soon: "Due soon", on_track: "On track", met: "SLA met", accepted: "Risk accepted" };
   return el("span", { class: `badge ${cls[state] || "badge-sla-on-track"}` }, label[state] || "On track");
 }
 

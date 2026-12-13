@@ -138,8 +138,10 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 - [x] Header re-render on live events wipes global search input (`main.js:131`).
 - [x] Toasts: error styling, dismiss button, longer timeout for errors.
 - [x] Router: drop stale view renders on rapid navigation; show a loading state.
-- [ ] Risk acceptance as a workflow: approver, mandatory expiry, expiry job, SLA
-  exclusion, list filter.
+- [x] Risk acceptance as a workflow: ~~mandatory expiry~~ (already enforced), expiry
+  job, SLA exclusion, list filter. **Approver left open — needs a decision:** should
+  an Analyst's acceptance need Admin sign-off (pending state), or stay as today
+  (any Analyst/Admin, audited)?
 - [ ] Vuln list filters: product, risk-accepted, SLA state, EPSS, date ranges; escape
   LIKE wildcards in search.
 - [ ] Jira: store issue key, update/close instead of creating a new issue per event.
@@ -259,3 +261,12 @@ _(updated as items land)_
   (slicing UTC showed the 14th for a choice of the 13th). Viewers keep the
   read-only page. New `formModal` for multi-field dialogs. Browser-verified;
   frontend 53.
+- **2026-12-13 — batch 7** (risk acceptance workflow). An unexpired acceptance
+  pauses the SLA: state "accepted" (purple "Risk accepted" badge) instead of
+  "breached", excluded from executive-summary SLA buckets, risk-trend overdue
+  counts and notification-scan overdue escalation. Hourly beat task
+  `uvt.expire_risk_acceptances` returns lapsed acceptances to the queue, audits
+  the old reason/expiry, and notifies the accepter and assignee (live toast too).
+  List filters for risk acceptance and KEV (also linkable); the not-accepted
+  filter is NULL-safe. The vuln list's filter-control object, copied six times, is
+  now one. New tests pass on SQLite and PostgreSQL; backend 488, frontend 53.
