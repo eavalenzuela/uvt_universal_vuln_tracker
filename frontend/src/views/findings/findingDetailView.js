@@ -1,7 +1,7 @@
 // One finding: a vulnerability on one system. Triage (status, severity in
 // this context, assignee), the risk decision and its Admin sign-off, where it
 // is on the system, the vulnerability's facts, sightings, comments, history.
-import { el } from "../../ui/dom/el.js";
+import { el, setChildren } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { confirmModal, formModal, promptModal } from "../../ui/components/modal.js";
 import { withLoading } from "../../ui/components/loading.js";
@@ -86,7 +86,7 @@ export async function FindingDetailView(params = {}) {
         writable ? listActiveUsers().then((r) => (Array.isArray(r) ? r : r?.items || [])).catch(() => []) : [],
       ]);
     } catch (e) {
-      container.replaceChildren(el("div", { class: "card" },
+      setChildren(container, el("div", { class: "card" },
         el("h1", { class: "page-title", text: "Finding" }),
         el("p", { text: e?.status === 404 ? "This finding does not exist, or it belongs to a team you are not in." : `Could not load the finding: ${e?.message || "error"}` }),
         el("button", { class: "btn", type: "button", onClick: () => navigate("/findings") }, "All findings")));
@@ -289,7 +289,7 @@ export async function FindingDetailView(params = {}) {
         }))
       : el("p", { class: "muted", text: "No recorded changes." }));
 
-    container.replaceChildren(
+    setChildren(container, 
       el("div", { class: "row flex-between items-center mb-8 flex-wrap gap-8" },
         el("div", {},
           el("p", { class: "muted mt-0 mb-0" }, el("a", { href: "#/findings", text: "Findings" }), " / ",

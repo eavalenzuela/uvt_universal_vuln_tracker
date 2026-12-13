@@ -1,6 +1,6 @@
 // Findings: every vulnerability on every system you can see, in one dense,
 // filterable table. Filters live in the URL, so links and reloads keep them.
-import { el } from "../../ui/dom/el.js";
+import { el, setChildren } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { createDataTable } from "../../ui/components/dataTable.js";
 import { createFilterBar } from "../../ui/primitives/filters.js";
@@ -161,7 +161,7 @@ export async function FindingsView() {
       chipFor("system_id", getSystem, (s) => `System: ${s.name}`),
       chipFor("vulnerability_id", getVulnerability, (v) => `Vulnerability: ${v.cve_id || v.title}`),
     ]);
-    scopeChips.replaceChildren(...chips.filter(Boolean));
+    setChildren(scopeChips, ...chips.filter(Boolean));
   }
 
   function tile(label, value, nextFilters, cls = "") {
@@ -176,9 +176,9 @@ export async function FindingsView() {
   }
 
   function renderSummary(s) {
-    if (!s) { summaryWrap.replaceChildren(); return; }
+    if (!s) { setChildren(summaryWrap); return; }
     const open = { status: "Open,In Progress" };
-    summaryWrap.replaceChildren(
+    setChildren(summaryWrap, 
       tile("Open", s.open_total, { ...open, severity: "", sla_state: "" }),
       tile("Critical", s.open_by_severity?.Critical, { ...open, severity: "Critical" }, "tile-critical"),
       tile("High", s.open_by_severity?.High, { ...open, severity: "High" }, "tile-high"),
@@ -208,7 +208,7 @@ export async function FindingsView() {
       }
     }
     statusPick.addEventListener("change", () => { if (statusPick.value) apply({ status: statusPick.value }, `Status ${statusPick.value}`); });
-    bulkBar.replaceChildren(
+    setChildren(bulkBar, 
       el("strong", { text: `${selected.size} selected` }),
       statusPick,
       me ? el("button", { class: "btn", type: "button", onClick: () => apply({ assigned_to: me }, "Assigned to you") }, "Assign to me") : null,
@@ -248,7 +248,7 @@ export async function FindingsView() {
       { key: "assignee", label: "Assignee", sortable: false, render: (f) => f.assignee?.username || el("span", { class: "muted", text: "-" }) },
       { key: "last_seen_at", label: "Last seen", render: (f) => el("span", { title: f.last_seen_at || "", text: relativeTime(f.last_seen_at) }) },
     ].filter(Boolean);
-    tableWrap.replaceChildren(createDataTable({
+    setChildren(tableWrap, createDataTable({
       columns,
       rows,
       density: "compact",
@@ -283,13 +283,13 @@ export async function FindingsView() {
       renderSummary(summary);
       renderTable();
       renderBulkBar();
-      pagerWrap.replaceChildren(pager({
+      setChildren(pagerWrap, pager({
         page: Number(filters.page) || 1, pageSize: Number(filters.page_size) || 50, total: list?.total || 0,
         onPage: (p) => { filters = { ...filters, page: String(p) }; load(); },
       }));
     } catch (e) {
       if (seq !== loadSeq) return;
-      tableWrap.replaceChildren(el("div", { class: "card" }, el("p", { class: "text-danger", text: `Could not load findings: ${e?.message || "error"}` })));
+      setChildren(tableWrap, el("div", { class: "card" }, el("p", { class: "text-danger", text: `Could not load findings: ${e?.message || "error"}` })));
     } finally {
       if (seq === loadSeq) tableWrap.removeAttribute("aria-busy");
     }

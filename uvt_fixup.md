@@ -491,3 +491,24 @@ _(updated as items land)_
   Vulnerabilities page as the CVE catalog, products per version.
   Backend 574 (SQLite); findings/systems/ingest/connector tests also on
   PostgreSQL (59); frontend 68; browser-checked on the Docker stack.
+- **2026-12-13 — v4.5.0** (v4 step 4 done: the CVE catalog). `/vulnerabilities`
+  is now the catalog: one row per CVE with severity/CVSS, EPSS, KEV, how many
+  of your systems have it open and how many app versions it affects; sorted by
+  "your systems" by default, with "On my systems" (`in_environment=true`).
+  The detail page is about the CVE: facts and references (only http(s) links),
+  "Refresh facts", the findings on your systems, your app versions with
+  owner/fix-by date, the per-version threat model, notes, history. The v3
+  list (cards, inline workflow edits, bulk bar) is gone from the UI.
+  Products show vulnerabilities per version from one new endpoint
+  `GET /api/products/:id/vulnerabilities` (the page used to run one search
+  per component). Counts are scoped to the caller's teams
+  (`services/vuln_catalog.py`). Ingested CVEs are now shared catalog rows
+  (`team_id` NULL), as the v4 plan says; before, the first importing team
+  owned the CVE and other teams' findings pointed at a vulnerability they
+  could not open. Because CVE rows are shared, links from a CVE to app
+  versions and per-version attack vectors are now limited to the caller's
+  products (read, attach, edit, delete), and the list's `product_id` filter
+  matches nothing for a product the caller cannot see. CVSS vector and CWE are editable.
+  Fixed: native `replaceChildren` turned conditional `null` sections into
+  "null" text on the v4.4.0 pages (a system without cloud details showed it);
+  new `setChildren` helper in `ui/dom/el.js`.

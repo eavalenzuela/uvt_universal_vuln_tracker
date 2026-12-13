@@ -278,7 +278,12 @@ def ingest_results(
             if vuln is None:
                 continue
         else:
-            vuln = _upsert_vulnerability_no_commit(normalized, source=source_label, team_id=team_id)
+            # A CVE is shared knowledge (v4): its catalog row belongs to no team,
+            # so every team with a finding on it can open it. A finding type
+            # without a CVE ("GuardDuty: ...", a scanner check) stays with the
+            # importing team, which is also how it is matched.
+            vuln = _upsert_vulnerability_no_commit(
+                normalized, source=source_label, team_id=None if normalized.cve_id else team_id)
             db.session.flush()
             attach_finding(vuln, product_version_id=product_version_id)
             result.vulnerabilities += 1

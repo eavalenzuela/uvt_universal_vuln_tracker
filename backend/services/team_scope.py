@@ -172,6 +172,29 @@ def user_can_access_team(user: User | None, team_id: int | None) -> bool:
     return team_id in team_ids_for_user(user)
 
 
+def product_version_visible(product_version_id: int | None, user: User | None = None) -> bool:
+    """Whether the caller may see a link to this product version.
+
+    Catalog rows (CVEs) are shared across teams, but which of *our* app
+    versions a vulnerability affects is the owning team's business: a link to
+    another team's version is treated as absent. ``None`` (a mapping not tied
+    to a version) is visible.
+    """
+    if product_version_id is None:
+        return True
+    from backend.models import Product, ProductVersion
+
+    if user is None:
+        user = getattr(request, "user", None)
+    pv = db.session.get(ProductVersion, product_version_id)
+    product = db.session.get(Product, pv.product_id) if pv is not None else None
+    if product is None:
+        return False
+    # Same rule as the product pages (team_scope without the shared pool):
+    # a product with no team is visible to admins only.
+    return is_admin(user) or (product.team_id is not None and product.team_id in team_ids_for_user(user))
+
+
 # ---------------------------------------------------------------------------
 # Auto-enroll new users into the Default team
 # ---------------------------------------------------------------------------

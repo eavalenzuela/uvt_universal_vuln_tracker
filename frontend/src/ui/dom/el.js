@@ -20,3 +20,10 @@ export function el(tag, attrs = {}, ...children) {
 
   return node;
 }
+
+/** replaceChildren that skips null/false/undefined (the native one turns
+ * them into "null"/"false" text nodes, so conditional sections leaked). */
+export function setChildren(node, ...children) {
+  node.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}

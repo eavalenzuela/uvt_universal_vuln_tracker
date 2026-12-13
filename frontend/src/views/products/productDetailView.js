@@ -4,9 +4,9 @@ import { getState } from "../../state/store.js";
 import { canWrite, isAdmin } from "../../state/permissions.js";
 import { toast } from "../../ui/components/toast.js";
 import { confirmModal } from "../../ui/components/modal.js";
-import { getProduct, updateProduct, createProductVersion, deleteProduct } from "../../api/products.js";
+import { getProduct, updateProduct, createProductVersion, deleteProduct, listProductVulnerabilities } from "../../api/products.js";
 import { listComponents } from "../../api/components.js";
-import { listVulnerabilities } from "../../api/vulnerabilities.js";
+import { kevBadge, severityBadge, slaBadge } from "../../features/vulnerabilities/view/vulnShared.js";
 import { sbomImportDialog, scanImportDialog } from "../../features/imports/importDialogs.js";
 
 function fmtDate(value) {
@@ -15,6 +15,37 @@ function fmtDate(value) {
 
 function ownerLabel(owner) {
   return owner?.full_name || owner?.username || owner?.email || `User ${owner?.id || "-"}`;
+}
+
+function renderVersionVulns(version, entry) {
+  const items = entry?.items || [];
+  const affected = items.filter((r) => r.affected);
+  const notAffected = items.length - affected.length;
+  const summary = [
+    affected.length ? `${affected.length} affecting` : "none affecting",
+    notAffected ? `${notAffected} assessed not affected` : null,
+    entry?.deployed_systems ? `runs on ${entry.deployed_systems} system${entry.deployed_systems === 1 ? "" : "s"}` : null,
+  ].filter(Boolean).join(" \u00b7 ");
+  return el("details", { class: "mb-12", open: affected.length ? "open" : null },
+    el("summary", {}, el("span", { class: "font-semibold", text: `Version ${version.version}` }), el("span", { class: "muted", text: ` \u00b7 ${summary}` })),
+    !items.length
+      ? el("div", { class: "muted mt-8", text: "No vulnerabilities recorded for this version." })
+      : el("table", { class: "table w-full mt-8" },
+          el("thead", {}, el("tr", {},
+            el("th", { text: "Vulnerability" }), el("th", { text: "Severity" }), el("th", { text: "Status" }),
+            el("th", { text: "Fixed in" }), el("th", { text: "Owner" }), el("th", { text: "Fix by" }))),
+          el("tbody", {}, ...items.map((r) => el("tr", { class: r.affected ? "" : "muted" },
+            el("td", {}, el("a", { href: `#/vulnerabilities/${r.vulnerability.id}`, text: r.vulnerability.cve_id || r.vulnerability.title }),
+              r.vulnerability.cve_id ? el("div", { class: "muted text-sm text-truncate", text: r.vulnerability.title || "" }) : null),
+            el("td", {}, el("div", { class: "row gap-6 items-center" }, severityBadge(r.vulnerability.severity), kevBadge(r.vulnerability))),
+            el("td", { text: r.affected ? (r.mitigation_status || "Not Started") : "Not affected" }),
+            el("td", { text: r.fixed_in_version || "-" }),
+            el("td", { text: r.owner?.username || "-" }),
+            el("td", {}, r.sla_due_at && r.affected
+              ? el("div", { class: "row gap-6 items-center" }, el("span", { text: fmtDate(r.sla_due_at) }), slaBadge(r.sla_state))
+              : el("span", { class: "muted", text: "-" })),
+          )))),
+  );
 }
 
 export async function ProductDetailView(params = {}) {
@@ -60,40 +91,10 @@ export async function ProductDetailView(params = {}) {
       );
       const componentMap = new Map(componentsByVersion);
 
-      const componentKeys = new Map();
-      for (const [, rows] of componentMap.entries()) {
-        rows.forEach((component) => {
-          const key = `${component.ecosystem || ""}::${component.name || ""}`;
-          if (component.name && !componentKeys.has(key)) {
-            componentKeys.set(key, { ecosystem: component.ecosystem, name: component.name });
-          }
-        });
-      }
-
-      const vulnerabilityPairs = await Promise.all(
-        [...componentKeys.values()].map(async (componentRef) => {
-          try {
-            const response = await listVulnerabilities({
-              component_ecosystem: componentRef.ecosystem,
-              component_name: componentRef.name,
-              page_size: 10,
-            });
-            return [componentRef, response?.items || []];
-          } catch {
-            return [componentRef, []];
-          }
-        }),
-      );
-
-      const vulnIndex = new Map();
-      vulnerabilityPairs.forEach(([componentRef, items]) => {
-        items.forEach((item) => {
-          if (!item?.id) return;
-          const existing = vulnIndex.get(item.id) || { vuln: item, components: [] };
-          existing.components.push(`${componentRef.ecosystem || "-"}/${componentRef.name}`);
-          vulnIndex.set(item.id, existing);
-        });
-      });
+      // One request for every version's vulnerabilities (it used to be one
+      // search per component).
+      const vulnPayload = await listProductVulnerabilities(productId).catch(() => ({ versions: [] }));
+      const vulnsByVersion = new Map((vulnPayload?.versions || []).map((entry) => [entry.product_version_id, entry]));
 
       const editBtn = el("button", { class: "btn", type: "button" }, "Edit product");
       const addVersionBtn = el("button", { class: "btn", type: "button" }, "Add version");
@@ -215,7 +216,7 @@ export async function ProductDetailView(params = {}) {
 
       const versionTableBody = el("tbody", {});
       if (!sortedVersions.length) {
-        versionTableBody.appendChild(el("tr", {}, el("td", { colspan: "5", class: "muted", text: "No versions yet." })));
+        versionTableBody.appendChild(el("tr", {}, el("td", { colspan: "7", class: "muted", text: "No versions yet." })));
       } else {
         sortedVersions.forEach((version, index) => {
           const prev = sortedVersions[index - 1];
@@ -251,13 +252,13 @@ export async function ProductDetailView(params = {}) {
               el("td", { text: fmtDate(version.release_date) }),
               el("td", { text: version.is_active ? "Active" : "Inactive" }),
               el("td", { text: String((componentMap.get(version.id) || []).length) }),
+              el("td", { text: String(vulnsByVersion.get(version.id)?.affected_count ?? 0) }),
+              el("td", { text: String(vulnsByVersion.get(version.id)?.deployed_systems ?? 0) }),
               el("td", {}, el("div", { class: "row gap-6 flex-wrap" }, diffLink, graphLink, ...importButtons)),
             ),
           );
         });
       }
-
-      const linkedVulns = [...vulnIndex.values()].sort((a, b) => (b.vuln.updated_at || "").localeCompare(a.vuln.updated_at || ""));
 
       content.innerHTML = "";
       content.append(
@@ -286,6 +287,8 @@ export async function ProductDetailView(params = {}) {
               el("th", { text: "Release" }),
               el("th", { text: "Status" }),
               el("th", { text: "Components" }),
+              el("th", { text: "Vulnerabilities" }),
+              el("th", { text: "Runs on" }),
               el("th", { text: "Actions" }),
             )),
             versionTableBody,
@@ -313,19 +316,9 @@ export async function ProductDetailView(params = {}) {
           }),
         ),
         el("div", { class: "card mt-12" },
-          el("h3", { text: "Linked vulnerabilities" }),
-          !linkedVulns.length
-            ? el("div", { class: "muted", text: "No linked vulnerabilities found through component matching." })
-            : el("div", { class: "flex-col-8" },
-                ...linkedVulns.map((entry) =>
-                  el("div", { class: "detail-border" },
-                    el("div", { class: "font-semibold", text: entry.vuln.title || `Vulnerability ${entry.vuln.id}` }),
-                    el("div", { class: "muted", text: `${entry.vuln.severity || "-"} • ${entry.vuln.status || "-"}` }),
-                    el("div", { class: "muted", text: `Matched components: ${[...new Set(entry.components)].slice(0, 4).join(", ")}` }),
-                    el("button", { class: "btn", type: "button", onClick: () => navigate(`/vulnerabilities/${entry.vuln.id}`) }, "Open vulnerability"),
-                  ),
-                ),
-              ),
+          el("h3", { text: "Vulnerabilities by version" }),
+          el("p", { class: "muted", text: "What each version contains, from SBOM matching or linked by hand on the vulnerability. Owner and fix-by date are optional." }),
+          ...[...sortedVersions].reverse().map((version) => renderVersionVulns(version, vulnsByVersion.get(version.id))),
         ),
       );
     } catch (err) {

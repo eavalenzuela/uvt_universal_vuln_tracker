@@ -8,7 +8,7 @@ const LIST_FILTER_PARAMS = [
   "component_name", "component_depth_max", "product_id", "sla_state", "epss_min",
   "created_from", "created_to", "published_from", "published_to",
 ];
-const BOOLEAN_FILTER_PARAMS = ["risk_accepted", "known_exploited"];
+const BOOLEAN_FILTER_PARAMS = ["risk_accepted", "known_exploited", "in_environment"];
 
 export async function listVulnerabilities({
   sort = "updated_at",
@@ -206,4 +206,9 @@ export async function acceptVulnerabilityRisk(id, { reason, until }) {
 
 export async function revokeVulnerabilityRiskAcceptance(id) {
   return apiFetch(`/api/vulnerabilities/${id}/risk-acceptance`, { method: "DELETE" });
+}
+
+/** Re-fetch the CVE's facts (NVD, EPSS, KEV) now. */
+export async function enrichVulnerability(id) {
+  return apiFetch(`/api/vulnerabilities/${id}/enrich`, { method: "POST", body: {} });
 }

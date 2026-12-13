@@ -81,3 +81,30 @@ test("notifications link to their finding first", async () => {
   assert.equal(notificationLink({ vulnerability_id: 3 }), "/vulnerabilities/3");
   assert.equal(notificationLink({}), null);
 });
+
+test("catalog filters: URL round-trip, scope maps to in_environment", async () => {
+  const { catalogFiltersFromQuery, catalogFiltersToQuery, catalogFiltersToApi, CATALOG_FILTER_DEFAULTS, formatEpss } =
+    await import("../../../src/views/vulnerabilities/catalogView.js");
+  assert.equal(catalogFiltersToQuery({ ...CATALOG_FILTER_DEFAULTS }), "");
+  // Links from products and the dependency graph keep working.
+  const f = catalogFiltersFromQuery(new URLSearchParams("component_name=openssl&product_id=3&status=Open"));
+  assert.equal(f.component_name, "openssl");
+  assert.equal(f.product_id, "3");
+  assert.equal(f.status, undefined);
+  const api = catalogFiltersToApi({ ...CATALOG_FILTER_DEFAULTS, scope: "mine", severity: "High" });
+  assert.equal(api.in_environment, "true");
+  assert.equal(api.scope, undefined);
+  assert.equal(api.severity, "High");
+  assert.equal(api.sort, "affected_systems");
+  assert.equal(catalogFiltersToApi({ ...CATALOG_FILTER_DEFAULTS }).in_environment, undefined);
+  assert.equal(formatEpss(0.4312), "43%");
+  assert.equal(formatEpss(0.0123), "1.2%");
+  assert.equal(formatEpss(0.00042), "0.04%");
+  assert.equal(formatEpss(null), null);
+});
+
+test("vulnerability references: only http(s) become links", async () => {
+  const { referenceUrls } = await import("../../../src/views/vulnerabilities/vulnDetailView.js");
+  const refs = referenceUrls(["https://nvd.nist.gov/x", { url: "javascript:alert(1)" }, { url: "http://a.example" }, null]);
+  assert.deepEqual(refs.map((r) => r.linkable), [true, false, true]);
+});

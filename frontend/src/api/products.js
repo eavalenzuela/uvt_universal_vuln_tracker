@@ -32,3 +32,9 @@ export async function updateProductVersion(productId, versionId, data) {
 export async function deleteProductVersion(productId, versionId) {
   return apiFetch(`/api/products/${productId}/versions/${versionId}`, { method: "DELETE" });
 }
+
+/** Vulnerabilities recorded against each version of a product, with
+ * owner/SLA and how many visible systems run each version. */
+export async function listProductVulnerabilities(productId) {
+  return apiFetch(`/api/products/${productId}/vulnerabilities`, { method: "GET" });
+}

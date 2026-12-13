@@ -1,6 +1,6 @@
 // One system: what it is (including its cloud identity), what runs on it
 // (product versions), and its findings.
-import { el } from "../../ui/dom/el.js";
+import { el, setChildren } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { confirmModal, formModal } from "../../ui/components/modal.js";
 import { createDataTable } from "../../ui/components/dataTable.js";
@@ -75,7 +75,7 @@ export async function SystemDetailView(params = {}) {
         listFindings({ system_id: id, status: showResolved ? undefined : "Open,In Progress", sort: "severity", order: "desc", page_size: 100 }),
       ]);
     } catch (e) {
-      container.replaceChildren(el("div", { class: "card" },
+      setChildren(container, el("div", { class: "card" },
         el("h1", { class: "page-title", text: "System" }),
         el("p", { text: e?.status === 404 ? "This system does not exist, or it belongs to a team you are not in." : `Could not load the system: ${e?.message || "error"}` }),
         el("button", { class: "btn", type: "button", onClick: () => navigate("/systems") }, "All systems")));
@@ -179,7 +179,7 @@ export async function SystemDetailView(params = {}) {
       el("input", { type: "checkbox", checked: showResolved ? "checked" : null, onChange: (e) => { showResolved = e.target.checked; render(); } }),
       el("span", { text: "Include resolved and closed" }));
 
-    container.replaceChildren(
+    setChildren(container, 
       el("div", { class: "row flex-between items-center flex-wrap gap-8" },
         el("div", {},
           el("p", { class: "muted mt-0 mb-0" }, el("a", { href: "#/systems", text: "Systems" })),

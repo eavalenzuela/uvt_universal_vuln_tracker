@@ -467,3 +467,87 @@ def delete_version(product_id: int, version_id: int):
     """
     svc_delete_version(product_id, version_id)
     return jsonify({"ok": True})
+
+
+@bp.get("/products/<int:product_id>/vulnerabilities")
+@login_required
+def list_product_vulnerabilities(product_id: int):
+    """Vulnerabilities recorded against each version of a product (v4).
+    ---
+    get:
+      summary: Vulnerabilities per version of a product, with owner/SLA and deployments
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: product_id
+          required: true
+          schema:
+            type: integer
+      responses:
+        200:
+          description: One entry per product version
+        404:
+          description: Product not found
+    """
+    from sqlalchemy import func
+
+    from ..database import db
+    from ..models import ProductVersion, System, SystemDeployment, Vulnerability, VulnerabilityVersion
+    from ..services.sla import app_link_json, get_sla_policy
+    from ..services.team_scope import team_scope
+
+    product = svc_get_product(product_id)  # 404 unless visible
+    versions = ProductVersion.query.filter_by(product_id=product.id).all()
+    version_ids = [v.id for v in versions]
+    links = (
+        db.session.query(VulnerabilityVersion, Vulnerability)
+        .join(Vulnerability, Vulnerability.id == VulnerabilityVersion.vulnerability_id)
+        .filter(VulnerabilityVersion.product_version_id.in_(version_ids) if version_ids else False)
+        .order_by(VulnerabilityVersion.id)
+        .all()
+    )
+    # Systems running each version, counted only among systems the caller can see.
+    deployed = dict(
+        team_scope(
+            db.session.query(SystemDeployment.product_version_id, func.count(SystemDeployment.id))
+            .join(System, System.id == SystemDeployment.system_id)
+            .filter(SystemDeployment.product_version_id.in_(version_ids) if version_ids else False),
+            System, getattr(request, "user", None),
+        ).group_by(SystemDeployment.product_version_id).all()
+    )
+    policy = get_sla_policy()
+    by_version: dict[int, list] = {vid: [] for vid in version_ids}
+    for link, vuln in links:
+        by_version[link.product_version_id].append({
+            "id": link.id,
+            "affected": bool(link.affected),
+            "fixed_in_version": link.fixed_in_version,
+            "mitigation_status": link.mitigation_status,
+            "notes": link.notes,
+            **app_link_json(link, policy),
+            "vulnerability": {
+                "id": vuln.id,
+                "cve_id": vuln.cve_id,
+                "title": vuln.title,
+                "severity": vuln.severity,
+                "cvss_score": float(vuln.cvss_score) if vuln.cvss_score is not None else None,
+                "epss_score": float(vuln.epss_score) if vuln.epss_score is not None else None,
+                "known_exploited": bool(vuln.known_exploited),
+            },
+        })
+    rank = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1}
+    out = []
+    for v in versions:
+        rows = sorted(by_version[v.id], key=lambda r: (not r["affected"], -rank.get(r["vulnerability"]["severity"], 0),
+                                                         r["vulnerability"]["cve_id"] or ""))
+        out.append({
+            "product_version_id": v.id,
+            "version": v.version,
+            "release_date": v.release_date.isoformat() if v.release_date else None,
+            "is_active": bool(v.is_active),
+            "deployed_systems": deployed.get(v.id, 0),
+            "affected_count": sum(1 for r in rows if r["affected"]),
+            "items": rows,
+        })
+    return jsonify({"product_id": product.id, "versions": out})

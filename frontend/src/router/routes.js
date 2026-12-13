@@ -4,7 +4,7 @@ import { ForgotPasswordView } from "../views/login/forgotPasswordView.js";
 import { ResetPasswordView } from "../views/login/resetPasswordView.js";
 import { VerifyEmailView } from "../views/login/verifyEmailView.js";
 import { DashboardView } from "../views/dashboard/dashboardView.js";
-import { VulnListView } from "../views/vulnerabilities/vulnListView.js";
+import { CatalogView } from "../views/vulnerabilities/catalogView.js";
 import { VulnDetailView } from "../views/vulnerabilities/vulnDetailView.js";
 import { AdminUsersView } from "../views/admin/adminUsersView.js";
 import { AdminLogsView } from "../views/admin/adminLogsView.js";
@@ -38,7 +38,7 @@ export const ROUTES = [
   { path: "/", view: DashboardView, guard: () => requireAuth() },
 
   // Base list
-  { path: "/vulnerabilities", view: VulnListView, guard: () => requireAuth() },
+  { path: "/vulnerabilities", view: CatalogView, guard: () => requireAuth() },
 
   { path: "/vulnerabilities/:id", view: VulnDetailView, guard: () => requireAuth() },
 

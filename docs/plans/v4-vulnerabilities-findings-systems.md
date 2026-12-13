@@ -91,17 +91,22 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    import UI gains a target system and "resolve what the scan no longer
    reports". AWS resources and findings are first-class (Security Hub,
    Inspector/ECR enhanced, ECR basic, GuardDuty; files and EventBridge events).
-4. **Frontend.** ✅ v4.4.0: Systems inventory (list, detail with its findings,
-   cloud identity, deployments); Findings list (dense table, filters in URL,
-   summary tiles, bulk triage) and detail (triage bar, severity override,
-   risk acceptance and sign-off, sightings, comments, history); notifications
-   link to findings. Still to do: Vulnerabilities page becomes the CVE catalog
-   (facts, affected app versions, findings across systems); products show
-   vulnerabilities per version.
+4. ✅ **Frontend** (v4.4.0, v4.5.0). Systems inventory (list, detail with its
+   findings, cloud identity, deployments); Findings list (dense table, filters
+   in URL, summary tiles, bulk triage) and detail (triage bar, severity
+   override, risk acceptance and sign-off, sightings, comments, history);
+   notifications link to findings. Vulnerabilities page is the CVE catalog
+   (facts, systems and app versions affected, team-scoped counts); products
+   show vulnerabilities per version. Ingested CVEs are shared catalog rows.
 5. **Remove the v3 instance model.** Drop workflow columns from
    `vulnerabilities`, old endpoints and UI, dedup/merge of instances.
 6. **Team isolation hardening.** No auto-enroll, per-user default team, OIDC
    group mapping, no NULL-team products; scope review with tests per endpoint.
+   Known from step 4: notes (comments) and watchers on a shared CVE row are
+   visible across teams (the UI says so); the product card's "open
+   findings" chips still count v3 vulnerability rows. (Links from a CVE to
+   app versions, per-version attack vectors and the list's `product_id`
+   filter are already scoped to the caller's products, v4.5.0.)
 7. **Deployments → findings** (approved 2026-12-13). When a system runs a product version
    that is affected by a vulnerability, create the finding on the system
    automatically (source "deployment of App 1.2"), and resolve it when the

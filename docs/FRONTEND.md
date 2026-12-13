@@ -43,8 +43,8 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 | Route | View | Description |
 |-------|------|-------------|
 | `/` | DashboardView | Multi-widget executive summary with configurable layout |
-| `/vulnerabilities` | VulnListView | Filtered list with bulk operations, saved presets, export |
-| `/vulnerabilities/:id` | VulnDetailView | Full detail: metadata, versions, vectors, impacts, comments, watchers, merge |
+| `/vulnerabilities` | CatalogView | The CVE catalog: facts, systems affected, app versions affected |
+| `/vulnerabilities/:id` | VulnDetailView | One CVE: facts, findings on your systems, your app versions, threat model, notes, history |
 | `/findings` | FindingsView | Findings (a vulnerability on a system): filters in the URL, summary tiles, bulk triage, CSV export, scan import |
 | `/findings/:id` | FindingDetailView | Triage (status, severity override, assignee), risk acceptance and admin sign-off, sightings, comments, history |
 | `/systems` | SystemsView | Systems inventory (hosts, images, containers, services, AWS resources) with open-finding counts |
@@ -99,9 +99,11 @@ Seven default widgets, all configurable:
 
 Features: drag-to-reorder, toggle visibility, save/load layout presets (local + server), per-widget filters, export summary as CSV/JSON/PDF. Polls every 30 seconds.
 
-### Vulnerability List (`/vulnerabilities`)
+### Vulnerability catalog (`/vulnerabilities`, `/vulnerabilities/:id`)
 
-Filters: search (title/CVE), status, severity, attack complexity, CIA impact, component ecosystem/name/depth. Cards with expandable details and inline editing. Bulk toolbar for batch severity/status/assignee/SLA updates. Saved filter presets, pagination, sortable, export.
+One row per CVE (v4): severity and CVSS, EPSS, KEV, how many of your systems have it open (`findings.affected_systems`, team-scoped) and how many app versions it affects. Default sort is "your systems", most first; "Show: On my systems" sends `in_environment=true`. Filters live in the URL (`catalogFiltersToQuery` in `views/vulnerabilities/catalogView.js`); `product_id`, `component_name` and `component_ecosystem` arrive from product and dependency-graph links and show as removable chips.
+
+The detail page is about the CVE, not a work item: facts (description, references, CVSS vector, CWE, EPSS percentile, KEV date), "Refresh facts" (NVD/EPSS/KEV), the findings on your systems (link into Findings), your app versions with optional owner and fix-by date (`vulnVersions.js`), the per-version threat model (attack vectors, impacts), notes visible to everyone who can see the vulnerability, and history. Status, assignee, SLA and risk acceptance are on findings.
 
 ### Findings (`/findings`, `/findings/:id`)
 
@@ -118,6 +120,8 @@ Imports create systems automatically; "Add system" covers anything no scanner re
 Sections: metadata editing, affected product versions, attack vectors (per version), terminal impacts, threaded comments, watchers, activity/history log, merge candidates with merge action.
 
 ### Products (`/products`, `/products/:id`)
+
+The detail page lists vulnerabilities per version from `GET /api/products/:id/vulnerabilities` (one request; affecting first, then assessed-not-affected), with fixed-in, mitigation, owner and fix-by date, and how many visible systems run each version.
 
 Card-based catalog. Detail page shows versions table, components per version with SBOM data, linked vulnerabilities.
 

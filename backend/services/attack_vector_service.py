@@ -8,6 +8,8 @@ from ..database import db
 from ..models import AttackVector, Vulnerability, VulnerabilityAttackVector, ProductVersion
 from ..api.validation import ValidationError, parse_int
 from ..services.audit import record_audit
+from ..services.team_scope import product_version_visible
+from flask import abort
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +74,8 @@ def delete_attack_vector(vector_id: int) -> dict:
 def list_vulnerability_attack_vectors(vuln_id: int) -> list[VulnerabilityAttackVector]:
     """Return all attack-vector mappings for a given vulnerability."""
     Vulnerability.query.get_or_404(vuln_id)
-    return VulnerabilityAttackVector.query.filter_by(vulnerability_id=vuln_id).all()
+    return [m for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=vuln_id).all()
+            if product_version_visible(m.product_version_id)]
 
 
 def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> int:
@@ -108,7 +111,7 @@ def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> i
         )
         if pv_id is not None:
             pv = db.session.get(ProductVersion, pv_id)
-            if not pv:
+            if not pv or not product_version_visible(pv_id):
                 raise ValidationError(
                     error=f"Invalid product version {pv_id}",
                     field="product_version_id",
@@ -144,6 +147,8 @@ def update_vulnerability_attack_vector(
     mapping = VulnerabilityAttackVector.query.filter_by(
         id=mapping_id, vulnerability_id=vuln_id,
     ).first_or_404()
+    if not product_version_visible(mapping.product_version_id):
+        abort(404)
 
     if "attack_vector_id" in data:
         vector_id = data.get("attack_vector_id")
@@ -169,7 +174,7 @@ def update_vulnerability_attack_vector(
                 pv_id, field="product_version_id", minimum=1, required=True,
             )
             pv = db.session.get(ProductVersion, parsed_pv_id)
-            if not pv:
+            if not pv or not product_version_visible(parsed_pv_id):
                 raise ValidationError(
                     error=f"Invalid product version {pv_id}",
                     field="product_version_id",
@@ -186,6 +191,8 @@ def delete_vulnerability_attack_vector(vuln_id: int, mapping_id: int) -> None:
     mapping = VulnerabilityAttackVector.query.filter_by(
         id=mapping_id, vulnerability_id=vuln_id,
     ).first_or_404()
+    if not product_version_visible(mapping.product_version_id):
+        abort(404)
     db.session.delete(mapping)
     db.session.commit()
 

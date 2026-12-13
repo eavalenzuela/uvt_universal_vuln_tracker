@@ -1,6 +1,6 @@
 // Systems inventory: hosts, VMs, images, containers, services and cloud
 // resources, with their open findings. Filters live in the URL.
-import { el } from "../../ui/dom/el.js";
+import { el, setChildren } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { createDataTable } from "../../ui/components/dataTable.js";
 import { createFilterBar } from "../../ui/primitives/filters.js";
@@ -95,7 +95,7 @@ export async function SystemsView() {
       const res = await listSystems({ ...api, pageSize: Number(filters.page_size) || 50 });
       if (seq !== loadSeq) return;
       const rows = res?.items || [];
-      tableWrap.replaceChildren(createDataTable({
+      setChildren(tableWrap, createDataTable({
         density: "compact",
         sortKey: filters.sort,
         sortDir: filters.order,
@@ -121,13 +121,13 @@ export async function SystemsView() {
           { key: "last_seen_at", label: "Last seen", render: (s) => el("span", { title: s.last_seen_at || "", text: relativeTime(s.last_seen_at) }) },
         ].filter(Boolean),
       }));
-      pagerWrap.replaceChildren(pager({
+      setChildren(pagerWrap, pager({
         page: Number(filters.page) || 1, pageSize: Number(filters.page_size) || 50, total: res?.total || 0,
         onPage: (p) => { filters = { ...filters, page: String(p) }; load(); },
       }));
     } catch (e) {
       if (seq !== loadSeq) return;
-      tableWrap.replaceChildren(el("div", { class: "card" }, el("p", { class: "text-danger", text: `Could not load systems: ${e?.message || "error"}` })));
+      setChildren(tableWrap, el("div", { class: "card" }, el("p", { class: "text-danger", text: `Could not load systems: ${e?.message || "error"}` })));
     }
   }
 

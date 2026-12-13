@@ -31,9 +31,10 @@ from ..services.cve_enrichment import (
 from ..rate_limiter import rate_limit
 from .validation import ValidationError, error_response, normalize_cve_id, parse_float, parse_int, parse_iso_date, parse_query_bool, required_string
 from ..services.vulnerability_query import build_vulnerability_query
-from ..services.team_scope import get_vulnerability_or_404 as _get_vuln_or_404, team_scope
+from ..services.team_scope import get_vulnerability_or_404 as _get_vuln_or_404, product_version_visible, team_scope
 from ..services.dedup import list_merge_candidates as get_merge_candidates, merge_vulnerabilities
 from ..services.severity_consistency import check_severity_consistency
+from ..services.vuln_catalog import finding_stats_for as _finding_stats_for
 from ..services.dashboard_live_metrics import classify_vulnerability_metric_action, publish_vulnerability_metric_event
 from ..services.vulnerability_service import (
     ATTACK_COMPLEXITY_OPTIONS,
@@ -372,9 +373,26 @@ def list_vulnerabilities():
           description: Unauthorized
     """
     from ..services.team_scope import team_scope as _team_scope
+    from werkzeug.datastructures import MultiDict
+    from sqlalchemy import desc as _desc, func as _func
+    from ..services.vuln_catalog import (
+        CATALOG_SORTS, affected_version_counts, finding_stats_for, open_finding_stats_subquery,
+    )
+
+    # Catalog extras (v4): sort by how many of the caller's systems a
+    # vulnerability is on, and limit to those it is on at all. Both work on a
+    # team-scoped subquery of open findings.
+    args = MultiDict(request.args)
+    catalog_sort = args.get("sort") if args.get("sort") in CATALOG_SORTS else None
+    if catalog_sort:
+        args.pop("sort")
+    try:
+        in_environment = parse_query_bool(args.pop("in_environment", None), field="in_environment") or False
+    except ValidationError as exc:
+        return error_response(exc.error, field=exc.field, details=exc.details)
     try:
         q, query_meta = build_vulnerability_query(
-            request.args,
+            args,
             base_query=_team_scope(
                 Vulnerability.query,
                 Vulnerability,
@@ -397,12 +415,35 @@ def list_vulnerabilities():
     page = query_meta["page"]
     page_size = query_meta["page_size"]
 
+    user = getattr(request, "user", None)
+    # Filtering by another team's product would reveal which CVEs it has.
+    if query_meta.get("product_ids"):
+        visible = {pid for (pid,) in _team_scope(db.session.query(Product.id), Product, user)
+                   .filter(Product.id.in_(query_meta["product_ids"])).all()}
+        if visible != set(query_meta["product_ids"]):
+            q = q.filter(False)
+    if catalog_sort or in_environment:
+        stats = open_finding_stats_subquery(user)
+        on = stats.c.vulnerability_id == Vulnerability.id
+        q = q.join(stats, on) if in_environment else q.outerjoin(stats, on)
+        if catalog_sort:
+            key = _func.coalesce(getattr(stats.c, catalog_sort), 0)
+            direction = asc if (args.get("order") or "desc") == "asc" else _desc
+            # Ties: the more severe first, then id so pages are stable.
+            q = q.order_by(None).order_by(direction(key), _desc(Vulnerability.cvss_score.isnot(None)),
+                                          _desc(Vulnerability.cvss_score), direction(Vulnerability.id))
+        query_meta["sort"] = catalog_sort or query_meta["sort"]
+
     # Eager-load affected_components so the per-row affected_components_count below
     # is one extra query for the whole page instead of an N+1 lazy load per vuln.
     q = q.options(selectinload(Vulnerability.affected_components))
 
     items = q.paginate(page=page, per_page=page_size, error_out=False)
     policy = get_sla_policy()
+    page_ids = [v.id for v in items.items]
+    finding_stats = finding_stats_for(page_ids, user)
+    version_counts = affected_version_counts(page_ids, user)
+    no_findings = {"open_findings": 0, "total_findings": 0, "affected_systems": 0}
 
     return jsonify({
         "items": [{
@@ -435,6 +476,8 @@ def list_vulnerabilities():
             "sla_state": compute_sla_state(v, policy),
             "resolved_at": v.resolved_at.isoformat() if v.resolved_at else None,
             "affected_components_count": len(v.affected_components or []),
+            "affected_versions_count": version_counts.get(v.id, 0),
+            "findings": finding_stats.get(v.id, no_findings),
             "is_merged": bool(v.is_merged),
             "merged_into_id": v.merged_into_id,
             "merge_metadata_json": v.merge_metadata_json or {},
@@ -603,7 +646,9 @@ def get_vulnerability(vuln_id: int):
 
     # Stable order: on PostgreSQL an UPDATE moves the row, so an unordered
     # query made a just-saved version jump to another position.
-    mappings = VulnerabilityVersion.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityVersion.id).all()
+    # CVE rows are shared across teams; links to app versions are not (v4).
+    mappings = [m for m in VulnerabilityVersion.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityVersion.id).all()
+                if product_version_visible(m.product_version_id)]
     version_rows = []
     for m in mappings:
         pv = db.session.get(ProductVersion, m.product_version_id)
@@ -621,7 +666,8 @@ def get_vulnerability(vuln_id: int):
             **app_link_json(m),
         })
 
-    attack_vector_mappings = VulnerabilityAttackVector.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityAttackVector.id).all()
+    attack_vector_mappings = [m for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityAttackVector.id).all()
+                              if product_version_visible(m.product_version_id)]
     attack_vector_rows = []
     for mapping in attack_vector_mappings:
         pv = db.session.get(ProductVersion, mapping.product_version_id) if mapping.product_version_id else None
@@ -710,6 +756,9 @@ def get_vulnerability(vuln_id: int):
         "team_id": getattr(v, "team_id", None),
         "team_name": v.team.name if getattr(v, "team", None) else None,
         "affected_versions": version_rows,
+        # v4: how many of the caller's systems have it (team-scoped).
+        "findings": _finding_stats_for([v.id], getattr(request, "user", None)).get(
+            v.id, {"open_findings": 0, "total_findings": 0, "affected_systems": 0}),
         "attack_vectors": attack_vector_rows,
         "terminal_impacts": terminal_impact_rows,
         "affected_components": component_rows,

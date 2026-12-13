@@ -48,12 +48,12 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | Module | Prefix | Purpose |
 |--------|--------|---------|
 | `auth_routes.py` | `/api/auth` | Login, refresh, logout, register, OIDC SSO, CSRF token, password reset |
-| `products.py` | `/api/products` | Product CRUD, versions |
+| `products.py` | `/api/products` | Product CRUD, versions; `GET /products/:id/vulnerabilities` lists vulnerabilities per version with owner/SLA and visible deployments |
 | `components.py` | `/api` | SBOM upload, component listing, dependency graphs, version comparison |
 | `controls.py` | `/api/controls` | Security control CRUD |
 | `attack_vectors.py` | `/api/attack_vectors` | Attack vector CRUD + vulnerability mapping |
 | `terminal_impacts.py` | `/api/terminal_impacts` | Terminal impact CRUD + vulnerability mapping |
-| `vuln_crud.py` | `/api/vulnerabilities` | Vulnerability CRUD, merge, enrich, activity/history |
+| `vuln_crud.py` | `/api/vulnerabilities` | Vulnerability CRUD, merge, enrich, activity/history. v4 catalog: each row and the detail carry `findings` {open_findings, total_findings, affected_systems} and rows `affected_versions_count`, all scoped to the caller's teams (`services/vuln_catalog.py`); `in_environment=true` keeps CVEs open on the caller's systems; `sort=affected_systems|open_findings` |
 | `systems.py` | `/api/systems` | Systems (hosts, VMs, containers, images, cloud resources, services): CRUD, open-finding counts, deployments of product versions (v4) |
 | `findings.py` | `/api/findings` | Findings (a vulnerability in a system): list/filter, summary, CRUD, bulk, severity override, risk acceptance + Admin sign-off, comments, attachments (v4). Exports: `/api/reports/findings/export` (report type `findings`, also for templates and schedules) |
 | `vuln_comments.py` | `/api/vulnerabilities` | Comment threads on vulnerabilities |

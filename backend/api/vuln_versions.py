@@ -1,8 +1,7 @@
-from flask import Blueprint, jsonify, request
+from flask import abort, Blueprint, jsonify, request
 
 from ..database import db
 from ..models import (
-    Product,
     ProductVersion,
     User,
     UserTeam,
@@ -10,7 +9,7 @@ from ..models import (
     VulnerabilityVersion,
 )
 from ..auth import role_required
-from ..services.team_scope import get_vulnerability_or_404, user_can_access_team
+from ..services.team_scope import get_vulnerability_or_404, product_version_visible
 from ..services.audit import record_audit
 from ..services.notification_rules import NotificationEvent, trigger_notifications_for_event
 from ..services.sla import app_link_json
@@ -101,9 +100,7 @@ def attach_versions(vuln_id: int):
         pv = db.session.get(ProductVersion, pv_id)
         if pv is None:
             continue
-        product = db.session.get(Product, pv.product_id)
-        team_id = product.team_id if product is not None else None
-        if not user_can_access_team(user, team_id):
+        if not product_version_visible(pv_id, user):
             # Don't let a user link (or probe) product versions from teams they
             # can't access — silently skip so the version's existence isn't
             # revealed across the team boundary.
@@ -211,6 +208,8 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
     """
     get_vulnerability_or_404(vuln_id)
     mapping = VulnerabilityVersion.query.filter_by(id=mapping_id, vulnerability_id=vuln_id).first_or_404()
+    if not product_version_visible(mapping.product_version_id):
+        abort(404)
     data = request.get_json(silent=True) or {}
 
     old_values = {
@@ -308,6 +307,8 @@ def delete_vulnerability_version(vuln_id: int, mapping_id: int):
     """
     get_vulnerability_or_404(vuln_id)
     mapping = VulnerabilityVersion.query.filter_by(id=mapping_id, vulnerability_id=vuln_id).first_or_404()
+    if not product_version_visible(mapping.product_version_id):
+        abort(404)
 
     record_audit("DELETE", "vulnerability_versions", mapping.id, old_values={
         "product_version_id": mapping.product_version_id,
