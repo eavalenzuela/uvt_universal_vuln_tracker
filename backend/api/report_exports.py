@@ -8,26 +8,17 @@ from uuid import uuid4
 
 from flask import Blueprint, current_app, jsonify, request, Response, send_file
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
-from sqlalchemy import func
 
 from ..auth import login_required
 from ..database import db
 from ..storage import storage_dir
-from ..models import ReportArtifact, Vulnerability
+from ..models import ReportArtifact
 from ..rate_limiter import rate_limit
 from ..services.team_scope import team_scope as _team_scope
 
 
-def _scoped_vuln_base():
-    return _team_scope(
-        Vulnerability.query,
-        Vulnerability,
-        getattr(request, "user", None),
-        allow_null_team=True,
-    )
 from .validation import ValidationError, error_response
-from ..services.vulnerability_query import build_vulnerability_query
-from ..services.reporting_service import dashboard_aggregate, remediation_metrics, risk_trends
+from ..services.reporting_service import dashboard_aggregate, remediation_metrics, risk_trends, summary_counts
 from ..services.slack_alerts import SlackWebhookClient, SlackWebhookError
 from ..services.email_delivery import EmailDeliveryError, send_email
 
@@ -39,12 +30,15 @@ EXPORT_FIELDS = [
     "title",
     "severity",
     "cvss_score",
-    "status",
+    "epss_score",
+    "known_exploited",
+    "cwe_id",
+    "open_findings",
+    "affected_systems",
     "attack_complexity",
     "confidentiality_impact",
     "integrity_impact",
     "availability_impact",
-    "assigned_to",
     "published_date",
     "last_modified_date",
     "created_at",
@@ -194,16 +188,25 @@ def _range_start(range_value):
 
 
 def _dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 days"):
-    return dashboard_aggregate(
-        filters, group_by=group_by, range_value=range_value, base_query=_scoped_vuln_base(),
-    )
+    return dashboard_aggregate(filters, user=request.user, group_by=group_by, range_value=range_value)
 
 
 def _risk_trends(filters):
-    return risk_trends(filters, base_query=_scoped_vuln_base())
+    return risk_trends(filters, user=request.user)
 
 
-def _vuln_row(v):
+def catalog_rows(vulns, user) -> list[dict]:
+    """Catalog export rows, with the user's finding numbers for each CVE."""
+    from ..services.vuln_catalog import finding_stats_for
+
+    vulns = list(vulns)
+    stats: dict[int, dict] = {}
+    for i in range(0, len(vulns), 1000):
+        stats.update(finding_stats_for([v.id for v in vulns[i:i + 1000]], user))
+    return [_vuln_row(v, stats.get(v.id)) for v in vulns]
+
+
+def _vuln_row(v, finding_stats=None):
     components = [link.component for link in (v.affected_components or []) if link.component]
     ecosystems = sorted({c.ecosystem for c in components if c.ecosystem})
     packages = sorted({c.name for c in components if c.name})
@@ -214,12 +217,15 @@ def _vuln_row(v):
         "title": v.title,
         "severity": v.severity,
         "cvss_score": float(v.cvss_score) if v.cvss_score is not None else "",
-        "status": v.status,
+        "epss_score": float(v.epss_score) if v.epss_score is not None else "",
+        "known_exploited": bool(v.known_exploited),
+        "cwe_id": v.cwe_id or "",
+        "open_findings": (finding_stats or {}).get("open_findings", 0),
+        "affected_systems": (finding_stats or {}).get("affected_systems", 0),
         "attack_complexity": v.attack_complexity,
         "confidentiality_impact": v.confidentiality_impact,
         "integrity_impact": v.integrity_impact,
         "availability_impact": v.availability_impact,
-        "assigned_to": v.assigned_to if v.assigned_to is not None else "",
         "published_date": v.published_date.isoformat() if v.published_date else "",
         "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else "",
         "created_at": v.created_at.isoformat() if v.created_at else "",
@@ -257,20 +263,20 @@ def _filters_summary(filters):
     return ", ".join(parts) if parts else None
 
 
-def _pdf_bytes(report_type, payload, *, filters=None, layout="default"):
+def _pdf_bytes(report_type, payload, *, filters=None, layout="default", user=None):
     from ..services.pdf_renderer import render_pdf
     from ..services.pdf_charts import severity_donut, sla_bar
     from ..services.reporting_service import executive_summary
 
     layout = layout if layout in PDF_LAYOUTS else "default"
 
-    if layout == "executive_summary" and report_type == "vulnerabilities":
+    if layout == "executive_summary" and report_type == "findings":
         from ..services.pdf_charts import trend_line
         context = {
             "title": "UVT Executive Summary",
             "report_type": report_type,
         }
-        exec_data = executive_summary(filters or {}, base_query=_scoped_vuln_base())
+        exec_data = executive_summary(filters or {}, user=user if user is not None else request.user)
         primary = "#2563eb"
         context["kpi"] = exec_data["kpi"]
         context["period_days"] = exec_data["period_days"]
@@ -278,7 +284,8 @@ def _pdf_bytes(report_type, payload, *, filters=None, layout="default"):
         context["sla_chart"] = sla_bar(exec_data["sla_status"], primary)
         context["trend_chart"] = trend_line(exec_data.get("trend_buckets") or [], primary)
         context["top_components"] = exec_data.get("top_components") or []
-        context["rows"] = [_vuln_row(v) for v in exec_data["vulns"]]
+        from ..services.finding_reports import finding_row
+        context["rows"] = [finding_row(f) for f in exec_data["findings"]]
         summary = _filters_summary(filters)
         if summary:
             context["filters_summary"] = summary
@@ -323,7 +330,7 @@ def _build_export_artifact(*, report_type, export_format, filters, payload, file
         content_type = "application/json"
         extension = "json"
     else:
-        content_bytes = _pdf_bytes(report_type, payload, filters=filters, layout=pdf_layout)
+        content_bytes = _pdf_bytes(report_type, payload, filters=filters, layout=pdf_layout, user=request.user)
         content_type = "application/pdf"
         extension = "pdf"
 
@@ -387,24 +394,9 @@ def _csv_content(fieldnames, rows):
     return buf.getvalue()
 
 
-def _dashboard_summary(filters, base_query=None):
-    q, _ = build_vulnerability_query(filters, base_query=base_query if base_query is not None else _scoped_vuln_base())
-    total = q.count()
-    by_severity = dict(
-        db.session.query(Vulnerability.severity, func.count(Vulnerability.id))
-        .select_from(Vulnerability)
-        .filter(Vulnerability.id.in_(q.with_entities(Vulnerability.id)))
-        .group_by(Vulnerability.severity)
-        .all()
-    )
-    by_status = dict(
-        db.session.query(Vulnerability.status, func.count(Vulnerability.id))
-        .select_from(Vulnerability)
-        .filter(Vulnerability.id.in_(q.with_entities(Vulnerability.id)))
-        .group_by(Vulnerability.status)
-        .all()
-    )
-    return {"total": total, "by_severity": by_severity, "by_status": by_status}
+def _dashboard_summary(filters, user=None):
+    """Totals by severity and status over the user's findings (v4)."""
+    return summary_counts(filters, user=user if user is not None else request.user)
 
 
 def _summary_rows(summary):
@@ -452,20 +444,17 @@ def _finalize_pdf_artifact(artifact_id):
             layout = filters.pop("_pdf_layout") or "default"
 
         owner = User.query.filter_by(id=artifact.created_by).first()
-        scoped_base = _team_scope(
-            Vulnerability.query, Vulnerability, owner, allow_null_team=True,
-        )
 
         if artifact.report_type == "dashboard_summary":
-            payload = _dashboard_summary(filters, base_query=scoped_base)
+            payload = summary_counts(filters, user=owner)
         elif artifact.report_type == "findings":
             from ..services.finding_reports import finding_rows
             payload = finding_rows(filters, owner)
         else:
-            q, _ = build_vulnerability_query(filters, base_query=scoped_base)
-            payload = [_vuln_row(v) for v in q.all()]
+            from ..services.vuln_catalog import catalog_export_query
+            payload = catalog_rows(catalog_export_query(filters, owner).all(), owner)
 
-        content_bytes = _pdf_bytes(artifact.report_type, payload, filters=filters, layout=layout)
+        content_bytes = _pdf_bytes(artifact.report_type, payload, filters=filters, layout=layout, user=owner)
 
         digest = hashlib.sha256(content_bytes).hexdigest()
         prefix = {"vulnerabilities": "vulnerabilities_export", "findings": "findings_export"}.get(
@@ -650,6 +639,11 @@ def export_vulnerabilities():
         return error_response(
             f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout"
         )
+    if pdf_layout == "executive_summary":
+        return error_response(
+            "The executive summary is a findings report: use /api/reports/findings/export",
+            status_code=400, field="pdf_layout",
+        )
     filters = request.args.to_dict(flat=True)
     filters.pop("format", None)
     filters.pop("pdf_layout", None)
@@ -675,12 +669,12 @@ def export_vulnerabilities():
         db.session.commit()
         return jsonify({"artifact": _report_artifact_json(artifact)}), 202
 
+    from ..services.vuln_catalog import catalog_export_query
     try:
-        items, _ = build_vulnerability_query(filters, base_query=_scoped_vuln_base())
-        items = items.all()
+        items = catalog_export_query(filters, request.user).all()
     except ValueError as exc:
         return error_response(str(exc), status_code=400)
-    rows = [_vuln_row(v) for v in items]
+    rows = catalog_rows(items, request.user)
     artifact = _build_export_artifact(
         report_type="vulnerabilities",
         export_format=export_format,
@@ -710,6 +704,12 @@ def export_findings():
             type: string
             enum: [csv, json, pdf]
             default: csv
+        - in: query
+          name: pdf_layout
+          schema:
+            type: string
+            enum: [default, executive_summary]
+            default: default
         - in: query
           name: report_template_id
           schema:
@@ -750,6 +750,11 @@ def export_findings():
     export_format = (request.args.get("format") or "csv").lower()
     if export_format not in ALLOWED_EXPORT_FORMATS:
         return error_response("format must be one of csv, json, pdf", status_code=400)
+    pdf_layout = (request.args.get("pdf_layout") or "default").lower()
+    if pdf_layout not in PDF_LAYOUTS:
+        return error_response(
+            f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout"
+        )
     filters = request.args.to_dict(flat=True)
     filters.pop("format", None)
     filters.pop("pdf_layout", None)
@@ -764,7 +769,7 @@ def export_findings():
 
     if export_format == "pdf" and current_app.config.get("CELERY_ENABLED"):
         artifact = _create_pending_pdf_artifact(
-            report_type="findings", filters=filters, pdf_layout="default", created_by_user_id=request.user.id,
+            report_type="findings", filters=filters, pdf_layout=pdf_layout, created_by_user_id=request.user.id,
         )
         from ..tasks import generate_report_task
         async_result = generate_report_task.delay(artifact_id=artifact.id)
@@ -775,7 +780,7 @@ def export_findings():
     rows = finding_rows(filters, request.user)
     artifact = _build_export_artifact(
         report_type="findings", export_format=export_format, filters=filters,
-        payload=rows, filename_prefix="findings_export",
+        payload=rows, filename_prefix="findings_export", pdf_layout=pdf_layout,
     )
     return jsonify({"artifact": _report_artifact_json(artifact)})
 
@@ -1146,7 +1151,7 @@ def report_remediation_metrics():
                 $ref: '#/components/schemas/Error'
     """
     try:
-        payload = remediation_metrics(request.args, base_query=_scoped_vuln_base())
+        payload = remediation_metrics(request.args, user=request.user)
     except ValueError as exc:
         return error_response(str(exc), status_code=400)
     return jsonify(payload)

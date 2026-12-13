@@ -78,7 +78,7 @@
     <div class="card">
       <div class="label">New ({{ period_days }}d)</div>
       <div class="value">{{ kpi.new_in_period }}</div>
-      <div class="sub">created in period</div>
+      <div class="sub">first seen in period</div>
     </div>
   </div>
 
@@ -96,7 +96,7 @@
       {% if sla_chart %}
         <img src="{{ sla_chart }}" alt="SLA status">
       {% else %}
-        <div class="empty">No open vulnerabilities.</div>
+        <div class="empty">No open findings.</div>
       {% endif %}
     </div>
   </div>
@@ -109,13 +109,13 @@
   {% endif %}
 
   {% if top_components %}
-  <h2>Top affected components</h2>
+  <h2>Most affected packages</h2>
   <table>
     <thead>
       <tr>
-        <th style="width: 50%;">Component</th>
-        <th>Ecosystem</th>
-        <th>Open vulns</th>
+        <th style="width: 50%;">Package</th>
+        <th>Found on</th>
+        <th>Open findings</th>
       </tr>
     </thead>
     <tbody>
@@ -131,35 +131,35 @@
   {% endif %}
 
   <div class="appendix">
-    <h2>Vulnerability appendix ({{ rows|length }})</h2>
+    <h2>Findings appendix ({{ rows|length }})</h2>
     {% if rows %}
     <table>
       <thead>
         <tr>
           <th>CVE</th>
-          <th>Title</th>
+          <th>System</th>
           <th>Severity</th>
-          <th>CVSS</th>
           <th>Status</th>
-          <th>Assigned</th>
-          <th>Published</th>
+          <th>SLA due</th>
+          <th>Assignee</th>
+          <th>Package</th>
         </tr>
       </thead>
       <tbody>
       {% for r in rows %}
         <tr>
-          <td>{{ r.cve_id or "—" }}</td>
-          <td>{{ r.title }}</td>
+          <td>{{ r.cve_id or r.title }}</td>
+          <td>{{ r.system }}</td>
           <td class="sev-{{ r.severity }}">{{ r.severity }}</td>
-          <td>{{ r.cvss_score if r.cvss_score != "" else "—" }}</td>
           <td>{{ r.status }}</td>
-          <td>{{ r.assigned_to if r.assigned_to != "" else "—" }}</td>
-          <td>{{ r.published_date[:10] if r.published_date else "—" }}</td>
+          <td>{{ r.sla_due_at[:10] if r.sla_due_at else "—" }}</td>
+          <td>{{ r.assignee or "—" }}</td>
+          <td>{{ r.package_name or "—" }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<div class="empty">No vulnerabilities matched the filter.</div>{% endif %}
+    {% else %}<div class="empty">No findings matched the filter.</div>{% endif %}
   </div>
 </body>
 </html>

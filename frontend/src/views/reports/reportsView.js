@@ -13,12 +13,12 @@ import {
   updateReportSchedule,
   updateReportTemplate,
 } from "../../api/reports.js";
-import { listSavedVulnerabilityFilters } from "../../api/vulnerabilities.js";
 import { listProducts } from "../../api/products.js";
 import { getState } from "../../state/store.js";
 import { canWrite, isAdmin } from "../../state/permissions.js";
 import { downloadExport } from "../../features/reports/exportDownload.js";
 import {
+  choiceFitsReport,
   cleanFilters,
   describeFilters,
   matchFilterChoice,
@@ -26,8 +26,9 @@ import {
 } from "../../features/reports/reportFilters.js";
 
 const REPORT_TYPES = [
-  { value: "vulnerabilities", label: "Vulnerability list" },
-  { value: "dashboard_summary", label: "Dashboard summary" },
+  { value: "findings", label: "Findings" },
+  { value: "dashboard_summary", label: "Findings summary (counts)" },
+  { value: "vulnerabilities", label: "Vulnerability catalog" },
 ];
 const FREQUENCIES = [
   { value: "daily", label: "Daily" },
@@ -90,26 +91,34 @@ export async function ReportsView() {
   const admin = isAdmin(state);
   const me = state?.session?.user?.id;
 
-  let filterChoices = reportFilterChoices([]);
+  let filterChoices = reportFilterChoices("findings");
   const productNames = {};
   let templates = [];
 
   // ---- Download now ------------------------------------------------------
-  const kindSelect = selectOf(REPORT_TYPES, "vulnerabilities", { "aria-label": "Report" });
-  const filterSelect = el("select", { class: "input", "aria-label": "Findings" });
+  const kindSelect = selectOf(REPORT_TYPES, "findings", { "aria-label": "Report" });
+  const filterSelect = el("select", { class: "input", "aria-label": "Include" });
   const formatSelect = selectOf(FORMATS, "csv", { "aria-label": "Format" });
   const layoutSelect = selectOf([
     { value: "default", label: "Standard layout" },
     { value: "executive_summary", label: "Executive summary" },
   ], "default", { "aria-label": "PDF layout", hidden: true });
-  formatSelect.addEventListener("change", () => { layoutSelect.hidden = formatSelect.value !== "pdf"; });
+  // The executive summary is a findings report.
+  const syncLayout = () => { layoutSelect.hidden = formatSelect.value !== "pdf" || kindSelect.value !== "findings"; };
+  formatSelect.addEventListener("change", syncLayout);
+  kindSelect.addEventListener("change", () => {
+    filterChoices = reportFilterChoices(kindSelect.value);
+    fillFilterSelect();
+    syncLayout();
+  });
   const downloadBtn = el("button", { class: "btn primary", type: "button" }, "Download");
 
   function fillFilterSelect() {
     const current = filterSelect.value;
     filterSelect.innerHTML = "";
     filterChoices.forEach((c) => filterSelect.appendChild(el("option", { value: c.id }, c.label)));
-    filterSelect.value = filterChoices.some((c) => c.id === current) ? current : "unresolved";
+    const fallback = kindSelect.value === "vulnerabilities" ? "catalog:mine" : "unresolved";
+    filterSelect.value = filterChoices.some((c) => c.id === current) ? current : fallback;
   }
 
   downloadBtn.addEventListener("click", async () => {
@@ -120,7 +129,7 @@ export async function ReportsView() {
         kind: kindSelect.value,
         filters: choice.filters,
         format: formatSelect.value,
-        pdfLayout: layoutSelect.value,
+        pdfLayout: layoutSelect.hidden ? undefined : layoutSelect.value,
         onPending: () => toast({ title: "Generating report", message: "Rendering PDF — this can take a few seconds…" }),
       });
       toast({ title: "Report downloaded", message: `${labelOf(REPORT_TYPES, kindSelect.value)} (${String(delivered).toUpperCase()})`, variant: "success" });
@@ -136,15 +145,15 @@ export async function ReportsView() {
     el("h2", { text: "Download a report" }),
     el("div", { class: "row gap-12 flex-wrap items-end mt-8" },
       field("Report", kindSelect),
-      field("Findings", filterSelect),
+      field("Include", filterSelect),
       field("Format", formatSelect),
       field(" ", layoutSelect),
       downloadBtn,
     ),
     el("p", { class: "muted mt-8" },
-      "To export exactly what you are looking at, use Export on the ",
-      el("a", { href: "#/vulnerabilities" }, "Vulnerabilities"),
-      " page. Reports only include findings your teams can see.",
+      "To export exactly what you are looking at, use Export CSV on the ",
+      el("a", { href: "#/findings" }, "Findings"),
+      " page. Reports only include findings on your teams' systems; the catalog counts them the same way.",
     ),
   );
 
@@ -153,29 +162,43 @@ export async function ReportsView() {
   const templateWrap = el("div", { class: "flex-col-8 mt-8" });
   const templateSummary = el("summary", {}, "Report templates");
 
-  function filterFieldFor(currentFilters) {
-    const match = currentFilters ? matchFilterChoice(currentFilters, filterChoices) : filterChoices[1];
-    const options = filterChoices.map((c) => ({ value: c.id, label: c.label }));
+  // The report type can change inside the form, so it offers both sets.
+  const formChoices = reportFilterChoices();
+  function filterFieldFor(currentFilters, reportType = "findings") {
+    const match = currentFilters
+      ? matchFilterChoice(currentFilters, reportFilterChoices(reportType))
+      : formChoices.find((c) => c.id === "unresolved");
+    const options = formChoices.map((c) => ({ value: c.id, label: c.label }));
     if (currentFilters && !match) {
       options.unshift({ value: CUSTOM, label: `Keep current: ${describeFilters(currentFilters, { productNames })}` });
     }
     return {
-      name: "filter", label: "Findings", type: "select", options,
+      name: "filter", label: "Include", type: "select", options,
       value: match ? match.id : CUSTOM,
-      help: "Saved filters from the Vulnerabilities page appear here too.",
+      help: "\"Catalog:\" choices are for the vulnerability catalog report; the others are for findings.",
     };
   }
 
   function resolveFilters(choiceId, existing) {
     if (choiceId === CUSTOM) return cleanFilters(existing || {});
-    return { ...(filterChoices.find((c) => c.id === choiceId)?.filters || {}) };
+    return { ...(formChoices.find((c) => c.id === choiceId)?.filters || {}) };
+  }
+
+  function filterProblem(v) {
+    const choice = formChoices.find((c) => c.id === v.filter);
+    if (choice && !choiceFitsReport(choice, v.report_type)) {
+      return v.report_type === "vulnerabilities"
+        ? "Pick a \"Catalog:\" choice for the vulnerability catalog report."
+        : "\"Catalog:\" choices only apply to the vulnerability catalog report.";
+    }
+    return null;
   }
 
   async function editSchedule(schedule = null) {
     const fields = [
       { name: "name", label: "Name", required: true, value: schedule?.name || "" },
-      { name: "report_type", label: "Report", type: "select", options: REPORT_TYPES, value: schedule?.report_type || "vulnerabilities" },
-      filterFieldFor(schedule ? schedule.filters : null),
+      { name: "report_type", label: "Report", type: "select", options: REPORT_TYPES, value: schedule?.report_type || "findings" },
+      filterFieldFor(schedule ? schedule.filters : null, schedule?.report_type),
       { name: "frequency", label: "Send", type: "select", options: FREQUENCIES, value: schedule?.frequency || "weekly" },
       { name: "delivery_channel", label: "Deliver by", type: "select", options: CHANNELS, value: schedule?.delivery_channel || "email" },
       {
@@ -196,7 +219,7 @@ export async function ReportsView() {
       message: "Scheduled reports are sent as CSV and contain only findings you can see.",
       confirmText: schedule ? "Save" : "Create",
       fields,
-      validate: (v) => (v.report_template_id ? null : recipientProblem(v.delivery_channel, parseRecipients(v.recipients))),
+      validate: (v) => (v.report_template_id ? null : (filterProblem(v) || recipientProblem(v.delivery_channel, parseRecipients(v.recipients)))),
     });
     if (!values) return;
     const payload = {
@@ -264,7 +287,7 @@ export async function ReportsView() {
       columns: [
         { key: "name", label: "Name", sortable: false, render: (s) => el("strong", { text: s.name }) },
         { key: "report_type", label: "Report", sortable: false, render: (s) => labelOf(REPORT_TYPES, s.report_template?.report_type || s.report_type) },
-        { key: "filters", label: "Findings", sortable: false, render: (s) => (s.report_template ? `Template: ${s.report_template.name}` : describeFilters(s.filters, { productNames })) },
+        { key: "filters", label: "Include", sortable: false, render: (s) => (s.report_template ? `Template: ${s.report_template.name}` : describeFilters(s.filters, { productNames, kind: s.report_type })) },
         { key: "frequency", label: "Send", sortable: false, render: (s) => labelOf(FREQUENCIES, s.frequency) },
         {
           key: "recipients", label: "Delivered to", sortable: false,
@@ -299,8 +322,8 @@ export async function ReportsView() {
       confirmText: template ? "Save" : "Create",
       fields: [
         { name: "name", label: "Name", required: true, value: template?.name || "" },
-        { name: "report_type", label: "Report", type: "select", options: REPORT_TYPES, value: template?.report_type || "vulnerabilities" },
-        filterFieldFor(template ? template.filters : null),
+        { name: "report_type", label: "Report", type: "select", options: REPORT_TYPES, value: template?.report_type || "findings" },
+        filterFieldFor(template ? template.filters : null, template?.report_type),
         { name: "format", label: "Format", type: "select", options: FORMATS, value: template?.format || "csv" },
         { name: "delivery_channel", label: "Deliver by", type: "select", options: CHANNELS, value: template?.delivery_channel || "email" },
         {
@@ -310,7 +333,7 @@ export async function ReportsView() {
         },
         { name: "visibility", label: "Visible to", type: "select", options: VISIBILITY, value: template?.visibility || "private" },
       ],
-      validate: (v) => recipientProblem(v.delivery_channel, parseRecipients(v.recipients)),
+      validate: (v) => filterProblem(v) || recipientProblem(v.delivery_channel, parseRecipients(v.recipients)),
     });
     if (!values) return;
     const payload = {
@@ -365,7 +388,7 @@ export async function ReportsView() {
             class: "muted",
             text: `${labelOf(REPORT_TYPES, t.report_type)} · ${String(t.format || "csv").toUpperCase()} · ${labelOf(CHANNELS, t.delivery_channel)} · ${labelOf(VISIBILITY, t.visibility)}${t.owner?.username ? ` · by ${t.owner.username}` : ""}`,
           }),
-          el("span", { class: "muted", text: describeFilters(t.filters, { productNames }) }),
+          el("span", { class: "muted", text: describeFilters(t.filters, { productNames, kind: t.report_type }) }),
         ),
         writable && mine
           ? el("div", { class: "row gap-6" },
@@ -386,13 +409,10 @@ export async function ReportsView() {
     renderTemplates();
   }
 
-  // Saved filters and product names feed the filter pickers and summaries.
-  await Promise.all([
-    listSavedVulnerabilityFilters().then((res) => { filterChoices = reportFilterChoices(items(res)); }).catch(() => {}),
-    listProducts({ page: 1, per_page: 100 }).then((res) => {
-      items(res).forEach((p) => { productNames[String(p.id)] = p.name; });
-    }).catch(() => {}),
-  ]);
+  // Product names make older stored filters (product_id) readable.
+  await listProducts({ page: 1, per_page: 100 }).then((res) => {
+    items(res).forEach((p) => { productNames[String(p.id)] = p.name; });
+  }).catch(() => {});
   fillFilterSelect();
   try {
     await refresh();

@@ -30,15 +30,22 @@ def test_active_acceptance_pauses_the_sla_and_a_lapsed_one_does_not(app, admin_u
         assert compute_sla_state(v) == "breached"
 
 
-def test_executive_summary_does_not_count_accepted_risk_as_breached(app, admin_user, sample_vulnerabilities):
+def test_executive_summary_does_not_count_accepted_risk_as_breached(app, admin_user, sample_findings):
+    from backend.models import Finding, User
     from backend.services.reporting_service import executive_summary
 
     with app.app_context():
-        accepted = _accept(sample_vulnerabilities[0].id, until=NOW + timedelta(days=10), by=admin_user.id)
-        before = executive_summary({})["sla_status"]["breached"]
-        accepted.risk_accepted_until = NOW - timedelta(minutes=1)  # lapsed
+        user = db.session.get(User, admin_user.id)
+        finding = db.session.get(Finding, sample_findings[0])
+        finding.sla_due_at = NOW - timedelta(days=3)  # would be breached
+        finding.risk_accepted = True
+        finding.risk_accepted_at = NOW - timedelta(days=1)
+        finding.risk_accepted_until = NOW + timedelta(days=10)
         db.session.commit()
-        after = executive_summary({})["sla_status"]["breached"]
+        before = executive_summary({}, user=user)["sla_status"]["breached"]
+        finding.risk_accepted_until = NOW - timedelta(minutes=1)  # lapsed
+        db.session.commit()
+        after = executive_summary({}, user=user)["sla_status"]["breached"]
         assert after == before + 1
 
 

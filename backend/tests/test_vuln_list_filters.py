@@ -135,7 +135,9 @@ def test_products_list_carries_component_and_open_counts(app, client, admin_user
         _link(a.id, version.id)
         _link(a.id, v2.id)  # one finding on two versions counts once
         _link(b.id, version.id)
-        _link(c.id, version.id)  # resolved: not open
+        _link(c.id, version.id)
+        # Mitigated on this version: no longer counted.
+        VulnerabilityVersion.query.filter_by(vulnerability_id=c.id).one().mitigation_status = "Mitigated"
         db.session.commit()
 
     h = auth_header(admin_user)
@@ -147,9 +149,10 @@ def test_products_list_carries_component_and_open_counts(app, client, admin_user
     assert item["open_by_severity"]["High"] == 1
     assert item["open_by_severity"]["Medium"] == 0
 
-    # Counts are not cached with the list: closing a finding shows at once.
+    # Counts are not cached with the list: mitigating shows at once.
     with app.app_context():
-        db.session.get(Vulnerability, sample_vulnerabilities[0].id).status = "Closed"
+        for link in VulnerabilityVersion.query.filter_by(vulnerability_id=sample_vulnerabilities[0].id):
+            link.mitigation_status = "Not Applicable"
         db.session.commit()
     item = next(i for i in client.get("/api/products", headers=h).get_json()["items"] if i["id"] == product.id)
     assert item["open_total"] == 1

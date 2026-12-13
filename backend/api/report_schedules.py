@@ -6,12 +6,10 @@ from sqlalchemy import desc
 
 from ..auth import login_required, role_required
 from ..database import db
-from ..models import ReportSchedule, Vulnerability
+from ..models import ReportSchedule
 from ..rate_limiter import rate_limit
 from .validation import ValidationError, enum_value, error_response, paginate_query, required_string
 from ..serializers.report_serializers import serialize_template
-from ..services.vulnerability_query import build_vulnerability_query
-from ..services.team_scope import team_scope
 from ..services.audit import record_audit
 
 
@@ -39,7 +37,7 @@ from .report_exports import (
     _parse_recipients,
     _resolve_template_for_user,
     _summary_rows,
-    _vuln_row,
+    catalog_rows,
 )
 
 bp = Blueprint("report_schedules_api", __name__, url_prefix="/api")
@@ -521,15 +519,11 @@ def execute_report_schedule(schedule) -> tuple[bool, dict]:
     effective = _merged_schedule_settings(schedule)
     filters = effective["filters"]
     # Scope to the schedule's creator: the report goes to the recipients they
-    # chose, so it must contain only what they can see. This was an unscoped
-    # Vulnerability.query — any Analyst could mail themselves every team's data.
-    scoped_base = team_scope(
-        Vulnerability.query, Vulnerability, schedule.creator, allow_null_team=True,
-    )
+    # chose, so it must contain only what they can see.
     if effective["report_type"] == "dashboard_summary":
         content = _csv_content(
             ["metric", "group", "value"],
-            _summary_rows(_dashboard_summary(filters, base_query=scoped_base)),
+            _summary_rows(_dashboard_summary(filters, user=schedule.creator)),
         )
     elif effective["report_type"] == "findings":
         from ..services.finding_reports import FINDING_EXPORT_FIELDS, finding_rows
@@ -537,8 +531,8 @@ def execute_report_schedule(schedule) -> tuple[bool, dict]:
         fieldnames = [f for f in effective["fields"] if f in FINDING_EXPORT_FIELDS] or FINDING_EXPORT_FIELDS
         content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
     else:
-        query, _ = build_vulnerability_query(filters, base_query=scoped_base)
-        rows = [_vuln_row(v) for v in query.all()]
+        from ..services.vuln_catalog import catalog_export_query
+        rows = catalog_rows(catalog_export_query(filters, schedule.creator).all(), schedule.creator)
         fieldnames = [f for f in effective["fields"] if f in EXPORT_FIELDS] or EXPORT_FIELDS
         content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
 

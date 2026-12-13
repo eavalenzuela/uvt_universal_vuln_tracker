@@ -406,21 +406,24 @@ def test_resolved_at_stamped_and_cleared(app, client, admin_user, auth_header, s
         assert row.resolved_at is None
 
 
-def test_remediation_metrics_endpoint(app, client, admin_user, auth_header, sample_vulnerabilities):
+def test_remediation_metrics_endpoint(app, client, admin_user, auth_header, sample_findings):
+    from backend.models import Finding
+
     now = datetime.now(timezone.utc)
     with app.app_context():
-        resolved = Vulnerability.query.filter_by(cve_id="CVE-2026-3003").first()
-        resolved.created_at = now - timedelta(days=10)
+        resolved = db.session.get(Finding, sample_findings[2])  # the Medium one
+        resolved.first_seen_at = now - timedelta(days=10)
         resolved.resolved_at = now - timedelta(days=2)
         db.session.commit()
 
     resp = client.get("/api/reports/remediation-metrics?range=Last 30 days", headers=auth_header(admin_user))
     assert resp.status_code == 200
     payload = resp.get_json()
+    assert payload["subject"] == "findings"
     assert payload["resolved"]["count"] == 1
     assert payload["resolved"]["mttr_days_avg"] == 8.0
     assert payload["resolved"]["by_severity"]["Medium"]["count"] == 1
-    # Two open vulns from the fixture, created just now.
+    # Two open findings from the fixture, first seen three days ago.
     assert payload["open"]["count"] == 2
     assert payload["open"]["age_buckets"]["0-7"] == 2
 

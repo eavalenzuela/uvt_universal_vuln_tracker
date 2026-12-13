@@ -71,3 +71,29 @@ def affected_version_counts(vuln_ids, user) -> dict[int, int]:
         .filter(VulnerabilityVersion.vulnerability_id.in_(ids), VulnerabilityVersion.affected.is_(True))
     )
     return dict(team_scope(q, Product, user).group_by(VulnerabilityVersion.vulnerability_id).all())
+
+
+def catalog_export_query(filters, user):
+    """Vulnerabilities for a catalog report: the list filters, plus
+    ``in_environment=true`` (only CVEs with open findings on the user's
+    systems), scoped like GET /api/vulnerabilities. Bad filters raise
+    ValueError. Catalog sorts are list-only; reports keep the default order."""
+    from ..api.validation import ValidationError, parse_query_bool
+    from ..models import Vulnerability
+    from .vulnerability_query import build_vulnerability_query
+
+    params = {k: v for k, v in dict(filters or {}).items() if k not in ("page", "page_size")}
+    try:
+        in_environment = parse_query_bool(params.pop("in_environment", None), field="in_environment") or False
+    except ValidationError as exc:
+        raise ValueError(exc.error) from exc
+    if params.get("sort") in CATALOG_SORTS:
+        params.pop("sort")
+    q, _ = build_vulnerability_query(
+        params,
+        base_query=team_scope(Vulnerability.query, Vulnerability, user, allow_null_team=True),
+    )
+    if in_environment:
+        stats = open_finding_stats_subquery(user)
+        q = q.join(stats, stats.c.vulnerability_id == Vulnerability.id)
+    return q

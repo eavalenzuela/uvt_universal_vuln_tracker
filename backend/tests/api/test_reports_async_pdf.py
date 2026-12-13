@@ -3,9 +3,9 @@
 import pytest
 
 
-def test_pdf_executive_summary_layout(client, auth_header, admin_user, sample_vulnerabilities):
+def test_pdf_executive_summary_layout(client, auth_header, admin_user, sample_findings):
     resp = client.get(
-        "/api/reports/vulnerabilities/export?format=pdf&pdf_layout=executive_summary",
+        "/api/reports/findings/export?format=pdf&pdf_layout=executive_summary",
         headers=auth_header(admin_user),
     )
     assert resp.status_code == 200
@@ -19,6 +19,15 @@ def test_pdf_executive_summary_layout(client, auth_header, admin_user, sample_vu
     body = download.get_data()
     assert body.startswith(b"%PDF-")
     assert len(body) > 5000  # exec layout is meaningfully larger than parity layout
+
+
+def test_catalog_export_points_the_executive_summary_at_findings(client, auth_header, admin_user):
+    resp = client.get(
+        "/api/reports/vulnerabilities/export?format=pdf&pdf_layout=executive_summary",
+        headers=auth_header(admin_user),
+    )
+    assert resp.status_code == 400
+    assert "findings" in resp.get_json()["error"]
 
 
 def test_pdf_layout_param_validates(client, auth_header, admin_user):
@@ -44,7 +53,7 @@ def test_artifact_status_endpoint(client, auth_header, admin_user, sample_vulner
     assert payload["download_url"]
 
 
-def test_async_pdf_returns_202_then_polls_to_ready(client, auth_header, admin_user, sample_vulnerabilities, app):
+def test_async_pdf_returns_202_then_polls_to_ready(client, auth_header, admin_user, sample_findings, app):
     """When CELERY_ENABLED, the export route should create a pending artifact,
     return 202, and the status endpoint should reflect ready state after the
     eager-mode worker finishes."""
@@ -55,7 +64,7 @@ def test_async_pdf_returns_202_then_polls_to_ready(client, auth_header, admin_us
     app.config["CELERY_ENABLED"] = True
     try:
         resp = client.get(
-            "/api/reports/vulnerabilities/export?format=pdf&pdf_layout=executive_summary",
+            "/api/reports/findings/export?format=pdf&pdf_layout=executive_summary",
             headers=auth_header(admin_user),
         )
         assert resp.status_code == 202

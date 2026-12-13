@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from backend.auth import create_user, generate_token
 from backend.database import db
-from backend.models import Product, ProductVersion, Vulnerability, VulnerabilityVersion
+from backend.models import Product, ProductVersion, Vulnerability
 
 
 def _auth_header(user):
@@ -47,9 +47,35 @@ def _seed_vulnerabilities(app, user_id):
         db.session.commit()
 
 
+def _seed_findings(app, rows, *, version_id=None):
+    """rows: (severity, status, updated_days_ago, sla_due_days) -> one finding
+    each on a Default-team host (deployed to ``version_id`` when given)."""
+    from backend.models import Finding, System, SystemDeployment
+    from backend.services.team_scope import ensure_default_team
+
+    now = datetime.now(timezone.utc)
+    with app.app_context():
+        team = ensure_default_team()
+        system = System(name="host-1", system_type="host", identifier="host-1", team_id=team.id)
+        db.session.add(system)
+        db.session.flush()
+        if version_id:
+            db.session.add(SystemDeployment(system_id=system.id, product_version_id=version_id))
+        for i, (severity, status, days_ago, sla_days) in enumerate(rows):
+            vuln = Vulnerability(title=f"{severity} {status} {i}", cve_id=f"CVE-2099-{7000 + i}", severity=severity)
+            db.session.add(vuln)
+            db.session.flush()
+            db.session.add(Finding(
+                vulnerability_id=vuln.id, system_id=system.id, team_id=team.id, status=status,
+                updated_at=now - timedelta(days=days_ago),
+                sla_due_at=now + timedelta(days=sla_days) if sla_days is not None else None,
+            ))
+        db.session.commit()
+
+
 def test_dashboard_summary_aggregates_and_trends(app, client):
     admin = _create_admin(app)
-    _seed_vulnerabilities(app, admin.id)
+    _seed_findings(app, [("Critical", "Open", 1, None), ("High", "In Progress", 2, None), ("Medium", "Resolved", 20, None)])
 
     resp = client.get(
         "/api/dashboard/summary?status=Open,In Progress&group_by=Status&range=Last 7 days",
@@ -58,6 +84,7 @@ def test_dashboard_summary_aggregates_and_trends(app, client):
 
     assert resp.status_code == 200
     payload = resp.get_json()
+    assert payload["subject"] == "findings"
     assert payload["total"] == 2
     assert payload["by_severity"]["Critical"] == 1
     assert payload["by_severity"]["High"] == 1
@@ -66,6 +93,19 @@ def test_dashboard_summary_aggregates_and_trends(app, client):
     assert payload["group_totals"]["In Progress"] == 1
     assert len(payload["trend"]["buckets"]) >= 7
     assert sum(bucket["count"] for bucket in payload["trend"]["buckets"]) == 2
+
+
+def test_dashboard_summary_uses_the_severity_override(app, client):
+    from backend.models import Finding
+
+    admin = _create_admin(app)
+    _seed_findings(app, [("Low", "Open", 1, None)])
+    with app.app_context():
+        Finding.query.one().severity_override = "Critical"
+        db.session.commit()
+    payload = client.get("/api/dashboard/summary?severity=Critical", headers=_auth_header(admin)).get_json()
+    assert payload["total"] == 1
+    assert payload["by_severity"] == {"Critical": 1}
 
 
 def test_list_vulnerabilities_supports_multi_value_filters(app, client):
@@ -170,49 +210,22 @@ def test_list_vulnerabilities_multi_severity_pagination_has_consistent_items_and
 
 def test_risk_trends_groups_by_product_version_and_bucket(app, client):
     admin = _create_admin(app)
-    now = datetime.now(timezone.utc)
 
-    product_id = None
     with app.app_context():
         product = Product(name="Payments", created_by=admin.id)
         db.session.add(product)
         db.session.flush()
-        product_id = product.id
-
         pv = ProductVersion(product_id=product.id, version="1.0")
         db.session.add(pv)
-        db.session.flush()
-
-        vulns = [
-            Vulnerability(
-                title="Critical open overdue",
-                severity="Critical",
-                status="Open",
-                sla_due_at=now - timedelta(days=1),
-                created_by=admin.id,
-                updated_at=now - timedelta(days=1),
-            ),
-            Vulnerability(
-                title="High in progress",
-                severity="High",
-                status="In Progress",
-                created_by=admin.id,
-                updated_at=now - timedelta(days=1),
-            ),
-            Vulnerability(
-                title="Low closed",
-                severity="Low",
-                status="Closed",
-                created_by=admin.id,
-                updated_at=now - timedelta(days=1),
-            ),
-        ]
-        db.session.add_all(vulns)
-        db.session.flush()
-
-        for vuln in vulns:
-            db.session.add(VulnerabilityVersion(vulnerability_id=vuln.id, product_version_id=pv.id, affected=True))
         db.session.commit()
+        product_id, pv_id = product.id, pv.id
+
+    # Findings on a system that runs Payments 1.0.
+    _seed_findings(app, [
+        ("Critical", "Open", 1, -1),       # open, overdue: 10
+        ("High", "In Progress", 1, None),  # open: 6
+        ("Low", "Closed", 1, None),        # closed: 0
+    ], version_id=pv_id)
 
     resp = client.get(
         f"/api/reports/risk-trends?bucket=day&range=Last 7 days&product_ids={product_id}",
@@ -222,11 +235,11 @@ def test_risk_trends_groups_by_product_version_and_bucket(app, client):
     assert resp.status_code == 200
     payload = resp.get_json()
     assert payload["bucket"] == "day"
-    assert len(payload["items"]) >= 1
+    assert len(payload["items"]) == 1
     item = payload["items"][0]
     assert item["product_name"] == "Payments"
     assert item["product_version"] == "1.0"
     assert item["open_critical_count"] == 1
     assert item["overdue_sla_count"] == 1
-    assert item["weighted_risk_score"] == 17
-    assert payload["top_risk_products"][0]["weighted_risk_score"] == 17
+    assert item["weighted_risk_score"] == 16
+    assert payload["top_risk_products"][0]["weighted_risk_score"] == 16

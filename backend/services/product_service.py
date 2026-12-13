@@ -45,12 +45,15 @@ def list_products():
     return team_scope(Product.query, Product, user).order_by(asc(Product.name))
 
 
-OPEN_STATUSES = ("Open", "In Progress")
 SEVERITY_ORDER = ("Critical", "High", "Medium", "Low", "None")
 
 
+# Mitigation states that close out an app-level link.
+UNMITIGATED_DONE = ("Mitigated", "Not Applicable")
+
+
 def product_list_stats(product_ids: list[int]) -> dict[int, dict]:
-    """Component count and open findings by severity for a page of products.
+    """Component count and unmitigated vulnerabilities by severity for a page of products.
 
     Two grouped queries for the whole page. The list used to show
     "Components: -" because the count was only computed for the detail view.
@@ -75,7 +78,9 @@ def product_list_stats(product_ids: list[int]) -> dict[int, dict]:
         stats[pid]["component_count"] = int(count)
 
     user = getattr(request, "user", None) if request else None
-    # allow_null_team matches the vulnerability list (shared-pool findings).
+    # v4: "open" means a vulnerability marked as affecting one of the
+    # product's versions and not yet mitigated there (app-level tracking);
+    # per-system work is on findings.
     visible = team_scope(Vulnerability.query, Vulnerability, user, allow_null_team=True).with_entities(Vulnerability.id)
     rows = (
         db.session.query(
@@ -87,7 +92,8 @@ def product_list_stats(product_ids: list[int]) -> dict[int, dict]:
         .join(Vulnerability, Vulnerability.id == VulnerabilityVersion.vulnerability_id)
         .filter(
             ProductVersion.product_id.in_(product_ids),
-            Vulnerability.status.in_(OPEN_STATUSES),
+            VulnerabilityVersion.affected.is_(True),
+            VulnerabilityVersion.mitigation_status.notin_(UNMITIGATED_DONE),
             Vulnerability.id.in_(visible),
         )
         .group_by(ProductVersion.product_id, Vulnerability.severity)

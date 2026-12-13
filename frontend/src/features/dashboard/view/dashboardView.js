@@ -20,7 +20,6 @@ import {
   WIDGET_BORDER_HIGHLIGHT,
 } from "./dashboardConstants.js";
 import {
-  renderHighRiskWidget,
   renderRiskOverviewWidget,
   renderRecentlyUpdatedWidget,
   renderSlaWidget,
@@ -377,7 +376,6 @@ export async function DashboardView() {
   }
 
   const widgetRegistry = createWidgetRegistry({
-    "high-risk-open": () => renderHighRiskWidget(ctx),
     "risk-overview": (settings) => renderRiskOverviewWidget(settings),
     "recent-updates": (settings) => renderRecentlyUpdatedWidget(settings),
     "sla-due": (settings) => renderSlaWidget(settings),

@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+"""Dashboard and report numbers (v4: computed from findings).
+
+Every function takes the user whose view it reports: numbers are scoped to
+that user's teams exactly like GET /api/findings, and accept the same filter
+parameters. Severity is the finding's effective severity (an override wins).
+"""
 import re
-from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import desc
+from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
+from ..api.validation import ValidationError
 from ..database import db
-from ..models import Product, ProductVersion, Vulnerability, VulnerabilityVersion
-from ..services.vulnerability_query import build_vulnerability_query
+from ..models import Finding, Product, ProductVersion, SystemDeployment, Vulnerability
 
 SEVERITY_WEIGHTS = {"Critical": 10, "High": 6, "Medium": 3, "Low": 1, "None": 0}
 OPEN_STATUSES = {"Open", "In Progress"}
@@ -89,84 +95,85 @@ def range_start(range_value):
     return now - timedelta(days=14)
 
 
-def dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 days", base_query=None):
-    """Aggregate vulnerabilities for a dashboard widget.
+def _finding_query(filters, user, *, drop=("page", "page_size")):
+    """Filtered, team-scoped findings. Filter errors surface as ValueError so
+    every report endpoint answers them with a 400."""
+    from .finding_reports import scoped_findings
+    from .findings import build_finding_query
 
-    Two different time semantics live in this response, and conflating them is
-    what made the dashboard show three different totals for one database:
+    params = {k: v for k, v in (dict(filters or {})).items() if k not in drop}
+    try:
+        q, _ = build_finding_query(params, base=scoped_findings(user))
+    except ValidationError as exc:
+        raise ValueError(exc.error) from exc
+    return q.order_by(None)
+
+
+def _aware(value):
+    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+
+
+def _day_buckets(start, end):
+    days = max(1, (end.date() - start.date()).days + 1)
+    return [{"date": (start.date() + timedelta(days=i)).isoformat(), "count": 0} for i in range(days)]
+
+
+def _bucket_add(buckets, start, when):
+    when = _aware(when)
+    if when is None:
+        return
+    idx = (when.date() - start.date()).days
+    if 0 <= idx < len(buckets):
+        buckets[idx]["count"] += 1
+
+
+def dashboard_aggregate(filters, *, user, group_by="Severity", range_value="Last 14 days"):
+    """Aggregate findings for a dashboard widget.
+
+    Two different time semantics live in this response:
 
     * ``total`` / ``by_severity`` / ``by_status`` / ``group_totals`` describe
-      **current state**, matching ``filters`` only. "How many open
-      vulnerabilities are there" must not exclude one raised eight months ago.
-    * ``trend`` describes **activity within ``range_value``**.
+      **current state**, matching ``filters`` only.
+    * ``trend`` describes **activity within ``range_value``** (findings
+      updated per day).
 
     ``scope`` states which filters produced ``total`` so the UI can label the
-    number for what it is instead of calling a status-filtered count "Total".
-
-    ``base_query`` must already be team-scoped by the caller; the unscoped
-    fallback exists only for internal callers with no user context.
+    number for what it is.
     """
     range_value = validate_range(range_value)
-    base = base_query if base_query is not None else Vulnerability.query
-    q, _ = build_vulnerability_query(filters, base_query=base)
-    total = q.count()
+    q = _finding_query(filters, user).options(selectinload(Finding.vulnerability), selectinload(Finding.assignee))
+    findings = q.all()
 
-    rows = q.with_entities(
-        Vulnerability.id,
-        Vulnerability.severity,
-        Vulnerability.status,
-        Vulnerability.assigned_to,
-        Vulnerability.updated_at,
-    ).all()
-
-    by_severity = {}
-    by_status = {}
-    group_totals = {}
-    group_attr = {
-        "Severity": "severity",
-        "Status": "status",
-        "Assignee": "assigned_to",
-    }.get(group_by, "severity")
-
+    group_attr = {"Severity": "severity", "Status": "status", "Assignee": "assignee"}.get(group_by, "severity")
     start = range_start(range_value)
     end = datetime.now(timezone.utc)
-    days = max(1, (end.date() - start.date()).days + 1)
-    buckets = [{"date": (start.date() + timedelta(days=i)).isoformat(), "count": 0} for i in range(days)]
-
-    for _, severity, status, assigned_to, updated_at in rows:
-        severity_key = severity or "Unknown"
-        status_key = status or "Unknown"
-        by_severity[severity_key] = by_severity.get(severity_key, 0) + 1
-        by_status[status_key] = by_status.get(status_key, 0) + 1
-
+    buckets = _day_buckets(start, end)
+    by_severity, by_status, group_totals = {}, {}, {}
+    for f in findings:
+        severity = f.effective_severity or "Unknown"
+        by_severity[severity] = by_severity.get(severity, 0) + 1
+        by_status[f.status] = by_status.get(f.status, 0) + 1
         group_value = {
-            "severity": severity_key,
-            "status": status_key,
-            "assigned_to": str(assigned_to) if assigned_to is not None else "Unassigned",
+            "severity": severity,
+            "status": f.status,
+            "assignee": f.assignee.username if f.assignee else "Unassigned",
         }[group_attr]
         group_totals[group_value] = group_totals.get(group_value, 0) + 1
+        updated = _aware(f.updated_at)
+        if updated and start <= updated <= end:
+            _bucket_add(buckets, start, updated)
 
-        if updated_at:
-            updated_dt = updated_at if isinstance(updated_at, datetime) else datetime.fromisoformat(str(updated_at))
-            if start <= updated_dt <= end:
-                idx = (updated_dt.date() - start.date()).days
-                if 0 <= idx < len(buckets):
-                    buckets[idx]["count"] += 1
-
-    status_filter = filters.get("status") if hasattr(filters, "get") else None
-    severity_filter = filters.get("severity") if hasattr(filters, "get") else None
-
+    get = filters.get if hasattr(filters, "get") else (lambda _k: None)
     return {
-        "total": total,
+        "subject": "findings",
+        "total": len(findings),
         "by_severity": by_severity,
         "by_status": by_status,
         "group_by": group_by,
         "group_totals": group_totals,
-        # What `total` actually counts. The UI renders this next to the number
-        # so a status-filtered count is never presented as an overall total.
         "scope": {
-            "status": status_filter or None,
-            "severity": severity_filter or None,
+            "status": get("status") or None,
+            "severity": get("severity") or None,
             "time_scoped": False,
             "describes": "current state, all time",
         },
@@ -175,222 +182,154 @@ def dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 da
             "start_date": start.date().isoformat(),
             "end_date": end.date().isoformat(),
             "buckets": buckets,
-            "describes": f"records updated in {range_value.lower()}",
+            "describes": f"findings updated in {range_value.lower()}",
         },
     }
 
 
-def top_affected_components(vulns, limit: int = 10):
-    """Return [{"name", "ecosystem", "open_count"}, ...] for the components
-    with the most open vulnerabilities in ``vulns``.
+def summary_counts(filters, *, user) -> dict:
+    """{total, by_severity, by_status} over filtered findings (dashboard_summary reports)."""
+    agg = dashboard_aggregate(filters, user=user)
+    return {"total": agg["total"], "by_severity": agg["by_severity"], "by_status": agg["by_status"]}
 
-    Operates on already-loaded `Vulnerability` objects so we don't re-query
-    in different request contexts (works for both sync and Celery paths).
-    """
+
+def top_affected_packages(findings, limit: int = 10):
+    """[{"name", "ecosystem", "open_count"}, ...]: packages with the most open
+    findings. ``ecosystem`` is the system type the package was found on."""
     counts: dict[tuple[str, str | None], int] = {}
-    for v in vulns:
-        if (v.status or "") not in OPEN_STATUSES:
+    for f in findings:
+        if f.status not in OPEN_STATUSES or not f.package_name:
             continue
-        for link in v.affected_components or []:
-            comp = link.component
-            if comp is None or not comp.name:
-                continue
-            key = (comp.name, comp.ecosystem)
-            counts[key] = counts.get(key, 0) + 1
+        key = (f.package_name, f.system.system_type if f.system else None)
+        counts[key] = counts.get(key, 0) + 1
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][0].lower()))[:limit]
-    return [
-        {"name": name, "ecosystem": ecosystem, "open_count": count}
-        for (name, ecosystem), count in ranked
-    ]
+    return [{"name": name, "ecosystem": eco, "open_count": count} for (name, eco), count in ranked]
 
 
-def executive_summary(filters, *, period_days: int = 14, base_query=None):
-    """Compute KPI + chart data for the F17 executive_summary PDF layout.
+def executive_summary(filters, *, user, period_days: int = 14):
+    """KPI + chart data for the executive_summary PDF layout, over findings.
 
-    Returns a dict with:
       kpi: {total_open, critical_open, sla_compliance_pct, new_in_period}
-      by_severity: {severity: count}  — over the filtered set
-      sla_status: {on_track, at_risk, breached}  — open vulns only
-      trend_buckets: [{date, count}, ...]  — vulns updated per day
-      top_components: [{name, ecosystem, open_count}, ...]  — top-10 by open vuln count
-      period_days: int
+      by_severity: {severity: count} over the filtered findings
+      sla_status: {on_track, at_risk, breached} over open findings (accepted risk excluded)
+      trend_buckets: findings updated per day
+      top_components: most affected packages
+      findings: the Finding objects (for the appendix)
     """
-    from .sla import compute_sla_state, get_sla_policy
+    from .findings import finding_sla_state
+    from .sla import get_sla_policy
 
-    base = base_query if base_query is not None else Vulnerability.query
-    q, _ = build_vulnerability_query(filters or {}, base_query=base)
-    vulns = q.all()
-
-    cutoff = datetime.now(timezone.utc) - timedelta(days=period_days)
+    findings = _finding_query(filters, user).options(
+        selectinload(Finding.vulnerability), selectinload(Finding.system), selectinload(Finding.assignee),
+    ).all()
+    policy = get_sla_policy()
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(days=period_days)
+    trend_buckets = _day_buckets(start, end)
     by_severity: dict[str, int] = {}
     sla_status = {"on_track": 0, "at_risk": 0, "breached": 0}
-    total_open = 0
-    critical_open = 0
-    new_in_period = 0
-    policy = get_sla_policy()
-
-    for v in vulns:
-        sev = v.severity or "Unknown"
+    total_open = critical_open = new_in_period = 0
+    for f in findings:
+        sev = f.effective_severity or "Unknown"
         by_severity[sev] = by_severity.get(sev, 0) + 1
-
-        is_open = (v.status or "") in OPEN_STATUSES
-        if is_open:
+        if f.status in OPEN_STATUSES:
             total_open += 1
-            if sev == "Critical":
-                critical_open += 1
-            state = compute_sla_state(v, policy=policy)
-            if state == "accepted":
-                pass  # outside the SLA while the acceptance runs
-            elif state == "breached":
+            critical_open += sev == "Critical"
+            state = finding_sla_state(f, policy)
+            if state == "breached":
                 sla_status["breached"] += 1
             elif state == "due_soon":
                 sla_status["at_risk"] += 1
-            else:
+            elif state == "on_track":
                 sla_status["on_track"] += 1
-
-        created = v.created_at
-        if created and created.tzinfo is None:
-            created = created.replace(tzinfo=timezone.utc)
-        if created and created >= cutoff:
+            # "accepted": outside the SLA while the acceptance runs
+        first_seen = _aware(f.first_seen_at)
+        if first_seen and first_seen >= start:
             new_in_period += 1
+        updated = _aware(f.updated_at)
+        if updated and start <= updated <= end:
+            _bucket_add(trend_buckets, start, updated)
 
     sla_total = sum(sla_status.values())
-    sla_compliance_pct = round(100.0 * sla_status["on_track"] / sla_total, 1) if sla_total else None
-
-    # Trend: vulns updated per day across the period window.
-    end = datetime.now(timezone.utc)
-    start = end - timedelta(days=period_days)
-    days = max(1, (end.date() - start.date()).days + 1)
-    trend_buckets = [
-        {"date": (start.date() + timedelta(days=i)).isoformat(), "count": 0}
-        for i in range(days)
-    ]
-    for v in vulns:
-        upd = v.updated_at
-        if upd is None:
-            continue
-        if upd.tzinfo is None:
-            upd = upd.replace(tzinfo=timezone.utc)
-        if start <= upd <= end:
-            idx = (upd.date() - start.date()).days
-            if 0 <= idx < len(trend_buckets):
-                trend_buckets[idx]["count"] += 1
-
     return {
         "kpi": {
             "total_open": total_open,
             "critical_open": critical_open,
-            "sla_compliance_pct": sla_compliance_pct,
+            "sla_compliance_pct": round(100.0 * sla_status["on_track"] / sla_total, 1) if sla_total else None,
             "new_in_period": new_in_period,
         },
         "by_severity": by_severity,
         "sla_status": sla_status,
         "trend_buckets": trend_buckets,
-        "top_components": top_affected_components(vulns, limit=10),
+        "top_components": top_affected_packages(findings, limit=10),
         "period_days": period_days,
-        "vulns": vulns,
+        "findings": findings,
     }
 
 
-def _as_utc(value):
-    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+def risk_trends(filters, *, user):
+    """Per product version and time bucket: open critical findings, overdue
+    findings and a weighted risk score, over findings on systems that run the
+    version (deployments). Products the user cannot see are left out."""
+    from .sla import risk_acceptance_active
+    from .team_scope import team_scope
 
-
-def risk_trends(filters, *, base_query=None):
-    """Bucketed trend rows. ``base_query`` (team-scoped) restricts which
-    vulnerabilities — and therefore which product names — appear."""
     bucket = (filters.get("bucket") or "week").lower()
     if bucket not in {"day", "week", "month"}:
         raise ValueError("bucket must be one of day, week, month")
-
     start = parse_iso_datetime(filters.get("start_date"), field="start_date") or range_start(filters.get("range") or "Last 30 days")
     end = parse_iso_datetime(filters.get("end_date"), field="end_date") or datetime.now(timezone.utc)
     if start > end:
         raise ValueError("start_date must be <= end_date")
-
     product_ids = parse_csv_ints(filters.get("product_ids"))
     product_version_ids = parse_csv_ints(filters.get("product_version_ids"))
 
+    findings = _finding_query({}, user).filter(Finding.updated_at >= start, Finding.updated_at <= end).subquery()
     q = (
-        db.session.query(
-            Vulnerability.updated_at,
-            Vulnerability.severity,
-            Vulnerability.status,
-            Vulnerability.sla_due_at,
-            Vulnerability.risk_accepted,
-            Vulnerability.risk_accepted_until,
-            Product.id,
-            Product.name,
-            ProductVersion.id,
-            ProductVersion.version,
-        )
-        .select_from(Vulnerability)
-        .join(VulnerabilityVersion, VulnerabilityVersion.vulnerability_id == Vulnerability.id)
-        .join(ProductVersion, ProductVersion.id == VulnerabilityVersion.product_version_id)
+        db.session.query(Finding, Product.id, Product.name, ProductVersion.id, ProductVersion.version)
+        .join(findings, findings.c.id == Finding.id)
+        .join(SystemDeployment, SystemDeployment.system_id == Finding.system_id)
+        .join(ProductVersion, ProductVersion.id == SystemDeployment.product_version_id)
         .join(Product, Product.id == ProductVersion.product_id)
-        .filter(Vulnerability.updated_at >= start)
-        .filter(Vulnerability.updated_at <= end)
+        .options(selectinload(Finding.vulnerability))
     )
-
-    if base_query is not None:
-        q = q.filter(Vulnerability.id.in_(base_query.with_entities(Vulnerability.id)))
+    q = team_scope(q, Product, user)
     if product_ids:
         q = q.filter(Product.id.in_(product_ids))
     if product_version_ids:
         q = q.filter(ProductVersion.id.in_(product_version_ids))
 
-    rows = q.all()
     now = datetime.now(timezone.utc)
     grouped = {}
-
-    from .sla import risk_acceptance_active
-
-    for (updated_at, severity, status, sla_due_at, risk_accepted, risk_accepted_until,
-         product_id, product_name, product_version_id, product_version) in rows:
-        accepted = risk_acceptance_active(
-            SimpleNamespace(risk_accepted=risk_accepted, risk_accepted_until=risk_accepted_until), now,
-        )
-        if not updated_at:
-            continue
+    for finding, product_id, product_name, version_id, version in q.all():
+        updated = _aware(finding.updated_at)
         if bucket == "day":
-            bucket_value = updated_at.strftime("%Y-%m-%d")
+            bucket_value = updated.strftime("%Y-%m-%d")
         elif bucket == "week":
-            iso_year, iso_week, _ = updated_at.isocalendar()
+            iso_year, iso_week, _ = updated.isocalendar()
             bucket_value = f"{iso_year}-W{iso_week:02d}"
         else:
-            bucket_value = updated_at.strftime("%Y-%m")
-
-        key = (product_id, product_version_id, bucket_value)
-        entry = grouped.get(key)
-        if entry is None:
-            entry = {
-                "product_id": product_id,
-                "product_name": product_name,
-                "product_version_id": product_version_id,
-                "product_version": product_version,
-                "bucket": bucket_value,
-                "open_critical_count": 0,
-                "overdue_sla_count": 0,
-                "weighted_risk_score": 0,
-            }
-            grouped[key] = entry
-
-        is_open = status in OPEN_STATUSES
+            bucket_value = updated.strftime("%Y-%m")
+        key = (product_id, version_id, bucket_value)
+        entry = grouped.setdefault(key, {
+            "product_id": product_id, "product_name": product_name,
+            "product_version_id": version_id, "product_version": version,
+            "bucket": bucket_value, "open_critical_count": 0, "overdue_sla_count": 0, "weighted_risk_score": 0,
+        })
+        severity = finding.effective_severity
+        is_open = finding.status in OPEN_STATUSES
         if is_open and severity == "Critical":
             entry["open_critical_count"] += 1
-        if is_open and not accepted and sla_due_at and _as_utc(sla_due_at) < now:
+        due = _aware(finding.sla_due_at)
+        if is_open and due and due < now and not risk_acceptance_active(finding, now):
             entry["overdue_sla_count"] += 1
-        entry["weighted_risk_score"] += SEVERITY_WEIGHTS.get(severity, 0)
+        if is_open:
+            entry["weighted_risk_score"] += SEVERITY_WEIGHTS.get(severity, 0)
 
-    trend_rows = sorted(grouped.values(), key=lambda item: (item["product_name"] or "", item["product_version"] or "", item["bucket"]))
-    top_risk = sorted(trend_rows, key=lambda item: (item["weighted_risk_score"], item["open_critical_count"], item["overdue_sla_count"]), reverse=True)[:5]
-    return {
-        "bucket": bucket,
-        "start_date": start.isoformat(),
-        "end_date": end.isoformat(),
-        "items": trend_rows,
-        "top_risk_products": top_risk,
-    }
+    rows = sorted(grouped.values(), key=lambda i: (i["product_name"] or "", i["product_version"] or "", i["bucket"]))
+    top = sorted(rows, key=lambda i: (i["weighted_risk_score"], i["open_critical_count"], i["overdue_sla_count"]), reverse=True)[:5]
+    return {"bucket": bucket, "start_date": start.isoformat(), "end_date": end.isoformat(),
+            "items": rows, "top_risk_products": top}
 
 
 def _mean(values):
@@ -410,54 +349,41 @@ def _median(values):
 OPEN_AGE_BUCKETS = (("0-7", 7), ("8-30", 30), ("31-90", 90), ("90+", None))
 
 
-def remediation_metrics(filters, *, base_query=None):
-    """Remediation-velocity metrics: MTTR and open-vulnerability aging.
-
-    MTTR is computed from ``resolved_at`` (stamped on the transition into
-    Resolved/Closed) minus ``created_at``, over vulns resolved inside the
-    requested range. Open aging buckets days-since-creation for currently
-    Open / In Progress vulns. ``base_query`` should already be team-scoped.
-    """
-    range_value = filters.get("range") or "Last 90 days"
+def remediation_metrics(filters, *, user):
+    """Remediation velocity over findings: time to remediate (``resolved_at``
+    minus ``first_seen_at``) for findings resolved in the range, and the age
+    of open findings since first seen."""
+    range_value = validate_range(filters.get("range") or "Last 90 days")
     start = range_start(range_value)
     now = datetime.now(timezone.utc)
+    base = _finding_query(filters, user, drop=("page", "page_size", "status", "range"))
+    sev = func.coalesce(Finding.severity_override, Vulnerability.severity)
 
-    base = base_query if base_query is not None else Vulnerability.query
-
-    resolved = (
-        base.filter(
-            Vulnerability.resolved_at.isnot(None),
-            Vulnerability.resolved_at >= start,
-        )
-        .all()
-    )
-
-    resolved_days_all = []
-    resolved_by_severity = {}
-    for vuln in resolved:
-        if not vuln.created_at:
+    resolved_days_all, resolved_by_severity = [], {}
+    for first_seen, resolved_at, severity in base.filter(
+        Finding.resolved_at.isnot(None), Finding.resolved_at >= start,
+    ).with_entities(Finding.first_seen_at, Finding.resolved_at, sev):
+        if not first_seen:
             continue
-        days = max((vuln.resolved_at - vuln.created_at).total_seconds() / 86400.0, 0.0)
+        days = max((_aware(resolved_at) - _aware(first_seen)).total_seconds() / 86400.0, 0.0)
         resolved_days_all.append(days)
-        resolved_by_severity.setdefault(vuln.severity, []).append(days)
+        resolved_by_severity.setdefault(severity, []).append(days)
 
-    open_vulns = base.filter(Vulnerability.status.in_(list(OPEN_STATUSES))).all()
+    open_rows = base.filter(Finding.status.in_(list(OPEN_STATUSES))).with_entities(Finding.first_seen_at, sev).all()
     open_age_buckets = {label: 0 for label, _ in OPEN_AGE_BUCKETS}
     open_age_by_severity = {}
-    for vuln in open_vulns:
-        if not vuln.created_at:
+    for first_seen, severity in open_rows:
+        if not first_seen:
             continue
-        age_days = max((now - vuln.created_at).total_seconds() / 86400.0, 0.0)
+        age_days = max((now - _aware(first_seen)).total_seconds() / 86400.0, 0.0)
         for label, upper in OPEN_AGE_BUCKETS:
             if upper is None or age_days <= upper:
                 open_age_buckets[label] += 1
-                severity_buckets = open_age_by_severity.setdefault(
-                    vuln.severity, {bucket_label: 0 for bucket_label, _ in OPEN_AGE_BUCKETS}
-                )
-                severity_buckets[label] += 1
+                open_age_by_severity.setdefault(severity, {b: 0 for b, _ in OPEN_AGE_BUCKETS})[label] += 1
                 break
 
     return {
+        "subject": "findings",
         "range": range_value,
         "start_date": start.isoformat(),
         "resolved": {
@@ -465,16 +391,12 @@ def remediation_metrics(filters, *, base_query=None):
             "mttr_days_avg": _mean(resolved_days_all),
             "mttr_days_median": _median(resolved_days_all),
             "by_severity": {
-                severity: {
-                    "count": len(days),
-                    "mttr_days_avg": _mean(days),
-                    "mttr_days_median": _median(days),
-                }
+                severity: {"count": len(days), "mttr_days_avg": _mean(days), "mttr_days_median": _median(days)}
                 for severity, days in sorted(resolved_by_severity.items())
             },
         },
         "open": {
-            "count": len(open_vulns),
+            "count": len(open_rows),
             "age_buckets": open_age_buckets,
             "age_buckets_by_severity": open_age_by_severity,
         },

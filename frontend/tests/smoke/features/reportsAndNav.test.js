@@ -1,23 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  choiceFitsReport,
   describeFilters,
   matchFilterChoice,
   reportFilterChoices,
 } from "../../../src/features/reports/reportFilters.js";
 
-test("report filter choices include saved filters and match by value", () => {
-  const choices = reportFilterChoices([{ id: 7, name: "Payments", filter_json: { product_id: "4", status: "", severity: "High" } }]);
-  assert.equal(choices.at(-1).id, "saved:7");
-  assert.deepEqual(choices.at(-1).filters, { product_id: "4", severity: "High" });
-  assert.equal(matchFilterChoice({}, choices).id, "all");
-  assert.equal(matchFilterChoice({ status: "Open,In Progress" }, choices).id, "unresolved");
-  assert.equal(matchFilterChoice({ severity: "High", product_id: 4 }, choices).id, "saved:7");
-  assert.equal(matchFilterChoice({ severity: "Low" }, choices), null);
+test("report filter choices follow the report type and match by value", () => {
+  const findings = reportFilterChoices("findings");
+  assert.equal(matchFilterChoice({}, findings).id, "all");
+  assert.equal(matchFilterChoice({ status: "Open,In Progress" }, findings).id, "unresolved");
+  assert.equal(matchFilterChoice({ severity: "Low" }, findings), null);
+
+  const catalog = reportFilterChoices("vulnerabilities");
+  assert.equal(matchFilterChoice({}, catalog).id, "catalog:all");
+  assert.equal(matchFilterChoice({ known_exploited: true }, catalog).id, "catalog:kev");
+
+  const both = reportFilterChoices();
+  assert.ok(both.some((c) => c.label === "Catalog: Known exploited (KEV)"));
+  const kev = both.find((c) => c.id === "catalog:kev");
+  assert.equal(choiceFitsReport(kev, "vulnerabilities"), true);
+  assert.equal(choiceFitsReport(kev, "findings"), false);
+  assert.equal(choiceFitsReport(both.find((c) => c.id === "urgent"), "dashboard_summary"), true);
 });
 
 test("describeFilters reads like a sentence", () => {
   assert.equal(describeFilters({}), "All findings");
+  assert.equal(describeFilters({}, { kind: "vulnerabilities" }), "All vulnerabilities");
   assert.equal(
     describeFilters({ status: "Open,In Progress", sla_state: "breached,due_soon", product_id: "4" }, { productNames: { 4: "Payments" } }),
     "Status: Open, In Progress · SLA: breached, due soon · Product: Payments",

@@ -127,8 +127,9 @@
           <th>Title</th>
           <th>Severity</th>
           <th>CVSS</th>
-          <th>Status</th>
-          <th>Assigned</th>
+          <th>EPSS</th>
+          <th>KEV</th>
+          <th>Your systems</th>
           <th>Published</th>
         </tr>
       </thead>
@@ -139,8 +140,9 @@
           <td>{{ r.title }}</td>
           <td class="sev-{{ r.severity }}">{{ r.severity }}</td>
           <td>{{ r.cvss_score if r.cvss_score != "" else "—" }}</td>
-          <td>{{ r.status }}</td>
-          <td>{{ r.assigned_to if r.assigned_to != "" else "—" }}</td>
+          <td>{{ "%.1f%%"|format(r.get("epss_score") * 100) if r.get("epss_score") not in ("", none) else "—" }}</td>
+          <td>{{ "yes" if r.get("known_exploited") else "—" }}</td>
+          <td>{{ r.get("affected_systems") or "—" }}</td>
           <td>{{ r.published_date[:10] if r.published_date else "—" }}</td>
         </tr>
       {% endfor %}

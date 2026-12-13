@@ -100,11 +100,16 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    show vulnerabilities per version. Ingested CVEs are shared catalog rows.
 5. **Remove the v3 instance model.** Drop workflow columns from
    `vulnerabilities`, old endpoints and UI, dedup/merge of instances.
+   Two releases. ✅ v4.6.0: dashboard, risk trends, remediation metrics,
+   the executive-summary PDF and scheduled summaries are computed from
+   findings; the vulnerability export is a catalog export (EPSS, KEV, CWE,
+   open findings, affected systems; no status/assignee); product cards
+   count unmitigated app-version links instead of v3 status. Next (v4.6.1):
+   remove the v3 workflow endpoints, notifications and columns (migration).
 6. **Team isolation hardening.** No auto-enroll, per-user default team, OIDC
    group mapping, no NULL-team products; scope review with tests per endpoint.
    Known from step 4: notes (comments) and watchers on a shared CVE row are
-   visible across teams (the UI says so); the product card's "open
-   findings" chips still count v3 vulnerability rows. (Links from a CVE to
+   visible across teams (the UI says so). (Links from a CVE to
    app versions, per-version attack vectors and the list's `product_id`
    filter are already scoped to the caller's products, v4.5.0.)
 7. **Deployments → findings** (approved 2026-12-13). When a system runs a product version
@@ -113,6 +118,11 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    system moves to a fixed version.
 
 ## Decided along the way
+
+- 2026-12-13 (v4.6.0): the executive summary is a findings report, so its
+  PDF layout moved to the findings export; product cards count
+  vulnerabilities marked affecting a version and not yet "Mitigated" or
+  "Not Applicable" there (app-level tracking), since status lives on findings.
 
 - 2026-12-13: automatic findings from deployments (step 7) approved.
 - 2026-12-13: app-level vulnerability links (`vulnerability_versions`) get an

@@ -70,7 +70,7 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | `notifications.py` | `/api/notifications` | In-app notification CRUD, read-all |
 | `live_notifications.py` | `/api/notifications/stream` | SSE real-time event stream |
 | `sla_policy.py` | `/api/sla_policy` | SLA policy get/set |
-| `report_exports.py` | `/api/reports` | Vulnerability/dashboard export (CSV/JSON/PDF), artifact status + download, risk trends |
+| `report_exports.py` | `/api/reports`, `/api/dashboard/summary` | Dashboard summary, risk trends and remediation metrics (all over findings since v4.6.0); vulnerability-catalog and findings-summary exports (CSV/JSON/PDF); artifact status + download |
 | `report_templates.py` | `/api/reports/templates` | Report template CRUD |
 | `report_schedules.py` | `/api/reports/schedules` | Report schedule CRUD + manual run |
 | `dashboard_layout_presets.py` | `/api/dashboard/layout-presets` | Dashboard layout preset CRUD |
@@ -110,7 +110,7 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `oidc.py` | OIDC authorization flow, user creation from claims |
 | `oidc_mapping.py` | Maps OIDC group claims to UVT roles |
 | `password_reset.py` | Forgot-password / reset-password token lifecycle |
-| `reporting_service.py` | Aggregates vulnerability data for reports — `dashboard_aggregate()`, `risk_trends()`, `executive_summary()` (KPIs + severity + SLA buckets), `remediation_metrics()` (MTTR + open aging) |
+| `reporting_service.py` | Dashboard and report numbers over the caller's findings (v4.6.0), accepting the `/api/findings` filters; severity is the effective one (override wins) — `dashboard_aggregate()`, `risk_trends()` (findings on systems that run each product version, via deployments), `executive_summary()` (KPIs + severity + SLA buckets + most affected packages), `remediation_metrics()` (time to remediate = `resolved_at − first_seen_at`, open aging since first seen) |
 | `url_guard.py` | SSRF guard for operator-supplied delivery URLs (Slack/Jira/notification webhooks); syntactic-only, `OUTBOUND_ALLOW_PRIVATE_URLS` opt-out |
 | `pdf_renderer.py` | F17 Slice 1: WeasyPrint + Jinja2 renderer. Auto-loads `OrganizationBranding` row, exposes `render_pdf(layout_name, context) -> bytes` |
 | `pdf_charts.py` | F17 Slice 2: Matplotlib (`Agg` backend) chart helpers — `severity_donut()`, `sla_bar()` returning base64 PNG data URIs |
@@ -305,12 +305,12 @@ Three components work together to produce branded PDFs:
 1. **`services/pdf_renderer.py`** — `render_pdf(layout_name, context)` looks up `backend/templates/reports/<layout_name>.html`, renders it with Jinja2, and pipes the HTML through WeasyPrint. Auto-loads the `OrganizationBranding` row when no explicit `branding` key is in the context.
 2. **`services/pdf_charts.py`** — Matplotlib helpers for severity donut and SLA bar that emit base64-encoded PNG data URIs (so templates stay self-contained).
 3. **`templates/reports/`** — Jinja layouts:
-   - `default.html` — parity with the pre-F17 output (vuln table or dashboard summary), branded header rule and footer.
-   - `executive_summary.html` — KPI tiles (open / critical open / SLA compliance / new in period), severity donut + SLA bar, full vulnerability appendix on its own page.
+   - `default.html` — findings table, vulnerability-catalog table (CVSS, EPSS, KEV, your systems) or findings summary; branded header rule and footer.
+   - `executive_summary.html` — a findings report: KPI tiles (open / critical open / SLA compliance / first seen in period), severity donut + SLA bar, most affected packages, findings appendix on its own page.
 
 ### Sync vs. async path
 
-`/api/reports/{vulnerabilities,dashboard}/export?format=pdf&pdf_layout={default,executive_summary}`:
+`/api/reports/{findings,vulnerabilities,dashboard}/export?format=pdf&pdf_layout={default,executive_summary}` (`executive_summary` only on the findings export; the catalog export answers it with a 400 that says so):
 
 - When `CELERY_ENABLED=false` (default in dev / tests): renders inline and returns `200` with a ready artifact.
 - When `CELERY_ENABLED=true`: creates a `pending` `ReportArtifact`, dispatches `uvt.generate_report` with `artifact_id`, returns **`202 Accepted`**. The worker calls `_finalize_pdf_artifact()`, which re-applies `team_scope()` using `artifact.created_by` (no request context), renders, writes the file, and flips status to `ready` (or `failed` with an `error` message ≤ 500 chars).

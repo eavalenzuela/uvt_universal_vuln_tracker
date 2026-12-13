@@ -12,7 +12,10 @@ from backend.database import db
 from backend.models import (
     Product,
     ProductVersion,
+    Finding,
     ReportSchedule,
+    System,
+    SystemDeployment,
     Team,
     UserTeam,
     Vulnerability,
@@ -47,6 +50,11 @@ def world(app, user_factory, admin_user):
             db.session.add(vuln)
             db.session.flush()
             db.session.add(VulnerabilityVersion(vulnerability_id=vuln.id, product_version_id=version.id))
+            system = System(name=f"host-{key}", system_type="host", identifier=f"host-{key}", team_id=team.id)
+            db.session.add(system)
+            db.session.flush()
+            db.session.add(SystemDeployment(system_id=system.id, product_version_id=version.id))
+            db.session.add(Finding(vulnerability_id=vuln.id, system_id=system.id, team_id=team.id, status="Open"))
             ids[f"product_{key}"] = product.id
             ids[f"version_{key}"] = version.id
             ids[f"vuln_{key}"] = vuln.id

@@ -109,6 +109,56 @@ def test_findings_export_pdf_renders(client, auth_header, world):
     assert _download(client, h, resp.get_json()["artifact"]).startswith(b"%PDF")
 
 
+def test_dashboard_numbers_count_the_users_findings(client, auth_header, world):
+    h = auth_header(world["analyst"])
+    summary = client.get("/api/dashboard/summary", headers=h).get_json()
+    assert summary["subject"] == "findings" and summary["total"] == 3
+    assert summary["by_status"] == {"Open": 1, "In Progress": 1, "Resolved": 1}
+
+    resp = client.get("/api/reports/dashboard/export?format=csv", headers=h)
+    body = _download(client, h, resp.get_json()["artifact"]).decode()
+    assert "total,all,3" in body and "severity,Critical,2" in body
+
+    metrics = client.get("/api/reports/remediation-metrics?range=Last 30 days", headers=h).get_json()
+    assert metrics["open"]["count"] == 2 and metrics["resolved"]["count"] == 1
+
+    assert client.get("/api/dashboard/summary?status=Bogus", headers=h).status_code == 400
+
+
+def test_executive_summary_counts_the_users_findings(app, world):
+    from backend.models import User
+    from backend.services.reporting_service import executive_summary
+
+    with app.app_context():
+        data = executive_summary({}, user=db.session.get(User, world["analyst"].id))
+        assert data["kpi"]["total_open"] == 2 and data["kpi"]["critical_open"] == 1
+        assert data["sla_status"] == {"on_track": 0, "at_risk": 0, "breached": 1}
+        assert data["top_components"] == [{"name": "libfoo", "ecosystem": "host", "open_count": 1}]
+        assert {f.system.name for f in data["findings"]} == {"web-alpha-01", "api-alpha-image"}
+
+
+def test_catalog_export_carries_finding_numbers(client, auth_header, world):
+    h = auth_header(world["analyst"])
+    resp = client.get("/api/reports/vulnerabilities/export?format=csv", headers=h)
+    rows = {r["cve_id"]: r for r in csv.DictReader(io.StringIO(_download(client, h, resp.get_json()["artifact"]).decode()))}
+    # Team Bravo's open finding on CVE-2099-4001 is not counted for this analyst.
+    assert rows["CVE-2099-4001"]["open_findings"] == "1"
+    assert rows["CVE-2099-4001"]["affected_systems"] == "1"
+    assert rows["CVE-2099-4001"]["known_exploited"] == "True"
+    assert "status" not in rows["CVE-2099-4001"]
+
+    # "On your systems": only CVEs with open findings for this analyst.
+    resp = client.get("/api/reports/vulnerabilities/export?format=json&in_environment=true", headers=h)
+    data = json.loads(_download(client, h, resp.get_json()["artifact"]))
+    assert {r["cve_id"] for r in data} == {"CVE-2099-4001", "CVE-2099-4002"}
+    with client.application.app_context():
+        db.session.add(Vulnerability(title="Not deployed anywhere", cve_id="CVE-2099-4999", severity="High"))
+        db.session.commit()
+    resp = client.get("/api/reports/vulnerabilities/export?format=json&in_environment=true", headers=h)
+    assert "CVE-2099-4999" not in {r["cve_id"] for r in json.loads(_download(client, h, resp.get_json()["artifact"]))}
+    assert client.get("/api/reports/vulnerabilities/export?in_environment=maybe", headers=h).status_code == 400
+
+
 def test_findings_schedule_is_scoped_to_its_creator(app, client, auth_header, world, monkeypatch):
     with app.app_context():
         schedule = ReportSchedule(name="weekly findings", report_type="findings", recipient="me@example.com",

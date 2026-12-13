@@ -512,3 +512,24 @@ _(updated as items land)_
   Fixed: native `replaceChildren` turned conditional `null` sections into
   "null" text on the v4.4.0 pages (a system without cloud details showed it);
   new `setChildren` helper in `ui/dom/el.js`.
+- **2026-12-13 — v4.6.0** (v4 step 5, part 1: reports on findings). The
+  dashboard summary, risk trends, remediation metrics, the executive-summary
+  PDF and scheduled summaries are computed from findings, scoped to the
+  caller's teams and accepting the `/api/findings` filters (a bad filter is a
+  400). Severity is the finding's effective severity. Risk trends reach
+  products through system deployments; remediation time is
+  `resolved_at − first_seen_at`. The executive summary is a findings report:
+  its PDF layout moved to `/api/reports/findings/export` (the catalog export
+  answers it with a 400 that says so), and its appendix lists findings and
+  the most affected packages. The vulnerability export is a catalog export:
+  EPSS, KEV, CWE, open findings and affected systems for the caller, no
+  status or assignee; `in_environment=true` works there too, through one
+  `catalog_export_query` used by the export, the PDF worker and schedules.
+  Dashboard widgets list findings and link into the Findings page ("Top
+  affected assets" is now top systems, from the findings summary); the
+  never-shown high-risk widget and the live metric deltas (fed by v3
+  vulnerability events) are gone. The Reports page offers Findings,
+  Findings summary and Vulnerability catalog, each with filters that fit it;
+  v3 saved list filters are no longer offered. Product cards count
+  vulnerabilities affecting a version and not yet mitigated there, instead of
+  v3 status. New `sample_findings` test fixture.

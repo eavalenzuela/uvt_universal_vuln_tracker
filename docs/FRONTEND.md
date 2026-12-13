@@ -85,19 +85,19 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 
 ### Dashboard (`/`)
 
-Seven default widgets, all configurable:
+Seven default widgets, all configurable. Since v4.6.0 every number is about findings on your teams' systems, and lists link into Findings (`features/dashboard/view/dashboardWidgets.js`):
 
 | Widget | Content |
 |--------|---------|
-| Risk Overview | KPI cards by severity/status with trend sparklines |
-| Recently Updated | Vulnerabilities changed in last 7 days |
-| SLA / Due Soon | Vulns approaching SLA deadlines |
-| Top Affected Assets | Products with most vulnerabilities |
-| Risk Trends | Line chart over time (day/week/month grouping) |
-| Top Risk Products | Highest weighted risk product versions |
-| My Work | Vulnerabilities assigned to current user |
+| Risk Overview | Findings by severity (`GET /api/dashboard/summary`), findings updated per day as a sparkline. Polls every 30 seconds |
+| Recently Updated Findings | Latest-changed findings |
+| SLA / Due Soon | Open findings by SLA due date, plus breaches by severity and owner |
+| Top Affected Systems | Systems (or system types) with the most open findings, from `GET /api/findings/summary` |
+| Risk Trends | Weighted risk per product version over time (day/week/month), from findings on systems that run it |
+| Top Risk Products | Product versions whose systems carry the most weighted risk |
+| My Assigned Work | Findings assigned to you, soonest due first |
 
-Features: drag-to-reorder, toggle visibility, save/load layout presets (local + server), per-widget filters, export summary as CSV/JSON/PDF. Polls every 30 seconds.
+Each widget's filter takes statuses and severities ("Open,Critical"). Features: drag-to-reorder, toggle visibility, save/load layout presets (local + server), export the findings summary as CSV/JSON/PDF.
 
 ### Vulnerability catalog (`/vulnerabilities`, `/vulnerabilities/:id`)
 
@@ -143,7 +143,7 @@ Per-rule: adapter (slack/email/webhook/jira), severity threshold, event triggers
 
 ### Reports (`/reports`)
 
-Download now (report type, a built-in or saved filter, CSV/JSON/PDF). Scheduled reports table for Admins and Analysts (Analysts see and manage their own; Admins see all in their teams): create/edit in a form (findings filter picked from built-ins or saved filters, frequency, email recipients or a Slack webhook), send now, delete. Templates in a collapsed section. Viewers get the download card only.
+Download now: Findings, Findings summary (counts) or Vulnerability catalog; a built-in filter that fits the type (`reportFilterChoices(kind)` in `features/reports/reportFilters.js`); CSV/JSON/PDF, with the executive-summary PDF layout for findings. Scheduled reports table for Admins and Analysts (Analysts see and manage their own; Admins see all in their teams): create/edit in a form (report type, filter — "Catalog:" choices are for the catalog report and the form says so if they're mixed up —, frequency, email recipients or a Slack webhook), send now, delete. Templates in a collapsed section. Viewers get the download card only. Saved list filters from the v3 vulnerability list are no longer offered; schedules that used one keep it as "Keep current: …".
 
 ### Admin: Teams (`/admin/teams`, F15 Phase 2)
 

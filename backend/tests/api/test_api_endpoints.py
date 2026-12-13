@@ -1883,7 +1883,7 @@ def test_reports_export_endpoints_apply_filters_and_schema(app, client):
     export_download = client.get(export_payload["artifact"]["download_url"], headers=headers)
     assert export_download.status_code == 200
     body = export_download.get_data(as_text=True)
-    assert "id,cve_id,title,severity,cvss_score,status" in body
+    assert "id,cve_id,title,severity,cvss_score,epss_score,known_exploited" in body
     assert "Critical item" in body
     assert "Low item" not in body
 
@@ -1894,7 +1894,8 @@ def test_reports_export_endpoints_apply_filters_and_schema(app, client):
     assert dashboard_download.status_code == 200
     dashboard_csv = dashboard_download.get_data(as_text=True)
     assert "metric,group,value" in dashboard_csv
-    assert "severity,Critical,1" in dashboard_csv
+    # v4: the dashboard counts findings; none were recorded here.
+    assert "total,all,0" in dashboard_csv
 
 
 def test_report_schedule_permissions_and_run(app, client, monkeypatch):

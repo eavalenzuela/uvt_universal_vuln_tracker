@@ -16,16 +16,28 @@ export const BUILTIN_REPORT_FILTERS = [
   },
 ];
 
-/** Built-ins plus the user's saved list filters, as { id, label, filters }. */
-export function reportFilterChoices(savedFilters = []) {
-  return [
-    ...BUILTIN_REPORT_FILTERS,
-    ...savedFilters.map((f) => ({
-      id: `saved:${f.id}`,
-      label: `Saved: ${f.name}`,
-      filters: cleanFilters(f.filter_json || {}),
-    })),
-  ];
+/** Filters for the vulnerability catalog report (CVEs, not findings). */
+export const CATALOG_REPORT_FILTERS = [
+  { id: "catalog:all", label: "All vulnerabilities", filters: {}, kind: "vulnerabilities" },
+  { id: "catalog:mine", label: "Vulnerabilities on your systems", filters: { in_environment: "true" }, kind: "vulnerabilities" },
+  { id: "catalog:kev", label: "Known exploited (KEV)", filters: { known_exploited: "true" }, kind: "vulnerabilities" },
+  { id: "catalog:critical_high", label: "Critical + High", filters: { severity: "Critical,High" }, kind: "vulnerabilities" },
+];
+
+/** The choices that fit a report type: catalog filters for the vulnerability
+ * catalog, finding filters for everything else. With no type, both (catalog
+ * ones labelled as such), for forms where the type can still change. */
+export function reportFilterChoices(kind = null) {
+  const findings = BUILTIN_REPORT_FILTERS.map((c) => ({ ...c, kind: "findings" }));
+  if (kind === "vulnerabilities") return CATALOG_REPORT_FILTERS;
+  if (kind) return findings;
+  return [...findings, ...CATALOG_REPORT_FILTERS.map((c) => ({ ...c, label: `Catalog: ${c.label}` }))];
+}
+
+/** Whether a filter choice can be used with a report type. */
+export function choiceFitsReport(choice, reportType) {
+  if (!choice?.kind) return true;
+  return (choice.kind === "vulnerabilities") === (reportType === "vulnerabilities");
 }
 
 /** Drop empty values so equal filters compare equal. */
@@ -66,16 +78,20 @@ const LABELS = {
   assigned_to: "Assignee",
   component_name: "Component",
   component_ecosystem: "Ecosystem",
+  system_type: "System type",
+  environment: "Environment",
+  in_environment: "On your systems",
 };
 
 const VALUE_LABELS = {
   sla_state: { breached: "breached", due_soon: "due soon", on_track: "on track", accepted: "risk accepted", met: "met" },
   risk_accepted: { true: "yes", false: "no" },
   known_exploited: { true: "yes", false: "no" },
+  in_environment: { true: "yes", false: "no" },
 };
 
 /** "Status: Open, In Progress · SLA: breached, due soon", or "All findings". */
-export function describeFilters(filters, { productNames = {} } = {}) {
+export function describeFilters(filters, { productNames = {}, kind = null } = {}) {
   const parts = [];
   for (const [key, raw] of Object.entries(cleanFilters(filters))) {
     const label = LABELS[key] || key.replace(/_/g, " ");
@@ -85,5 +101,6 @@ export function describeFilters(filters, { productNames = {} } = {}) {
     });
     parts.push(`${label}: ${values.join(", ")}`);
   }
-  return parts.length ? parts.join(" · ") : "All findings";
+  if (parts.length) return parts.join(" · ");
+  return kind === "vulnerabilities" ? "All vulnerabilities" : "All findings";
 }

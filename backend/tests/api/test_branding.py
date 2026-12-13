@@ -100,7 +100,7 @@ def test_logo_upload_rejects_unknown_extension(client, auth_header, admin_user, 
     assert resp.status_code == 400
 
 
-def test_branding_injected_into_rendered_pdf(client, auth_header, admin_user, sample_vulnerabilities, app):
+def test_branding_injected_into_rendered_pdf(client, auth_header, admin_user, sample_findings, app):
     """The renderer should pick up the configured branding row when no
     explicit branding is passed in the context."""
     client.put(
@@ -111,7 +111,7 @@ def test_branding_injected_into_rendered_pdf(client, auth_header, admin_user, sa
 
     # Render a PDF and confirm it's a PDF — the renderer pulls branding from DB.
     resp = client.get(
-        "/api/reports/vulnerabilities/export?format=pdf&pdf_layout=executive_summary",
+        "/api/reports/findings/export?format=pdf&pdf_layout=executive_summary",
         headers=auth_header(admin_user),
     )
     assert resp.status_code == 200
