@@ -444,3 +444,33 @@ _(updated as items land)_
   `ListFindings` with an assumed role) and EventBridge-friendly webhook auth.
   Backend 561 (SQLite); new and affected tests also on PostgreSQL (69);
   frontend 59; browser-checked on the Docker stack.
+- **2026-12-13 — v4.3.0** (AWS follow-ups: pull connector, EventBridge
+  webhooks). New plugin `aws-security-findings` pulls Security Hub
+  (`GetFindings`, ACTIVE and ARCHIVED, sorted by UpdatedAt), Inspector
+  (`ListFindings`, ACTIVE and CLOSED), GuardDuty (`ListFindings` +
+  `GetFindings` per detector) and ECR basic scans (newest N tagged images per
+  repository) into systems and findings via the existing parsers. Credentials
+  from the default AWS chain; `sts:AssumeRole` per configured role ARN with
+  optional external ID; no AWS keys stored. Per-account team mapping, minimum
+  severity (server-side filters), optional control checks, incremental
+  cursors in `external_source_state` (per source/account/region, advanced per
+  page where AWS sorts), a per-run cap that resumes, and per-region error
+  isolation (a run fails only if every pull fails). Inspector/GuardDuty are
+  excluded from the Security Hub pull when pulled directly, so nothing is
+  ingested twice. Every request the connector makes is checked in tests
+  against botocore's service models. Webhook endpoints gain `auth_mode`
+  (migration 0008): `api_key` accepts the secret in `X-UVT-Webhook-Key` /
+  Bearer (stored only as SHA-256) for EventBridge API destinations, and
+  refuses EventBridge events older than 24 hours so captured events cannot be
+  replayed. ECR "Image Scan" events (counts only) get an explanatory 422.
+  Webhook UI: auth mode and step-by-step EventBridge setup with the rule
+  pattern; plugin settings show field help and required markers, with labels
+  tied to inputs. New dependency boto3 (lock regenerated; only boto3,
+  botocore, jmespath, s3transfer, urllib3 added). Operator guide
+  `docs/AWS.md` (IAM permissions, trust policy, EventBridge, CLI exports).
+  **Fixed while verifying:** the Plugins page's own dialogs ignored Escape
+  and stayed over the next page after navigating away, blocking every click;
+  they now close on Escape and on navigation. Backend 573 (SQLite); new
+  tests and migration 0008 also on PostgreSQL; frontend 60; Docker image
+  rebuilt from the new lock; static-key EventBridge delivery verified end to
+  end over HTTP on the stack.

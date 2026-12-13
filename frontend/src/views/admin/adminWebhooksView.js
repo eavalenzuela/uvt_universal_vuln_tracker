@@ -70,9 +70,36 @@ function copyRow(label, value) {
   return el("div", { class: "flex-col-4" }, el("span", { class: "muted", text: label }), el("div", { class: "row gap-6" }, input, btn));
 }
 
+export const AUTH_MODES = [
+  { value: "hmac", label: "Signed requests (HMAC, recommended)" },
+  { value: "api_key", label: "Static key header (for Amazon EventBridge)" },
+];
+
+/** EventBridge rule patterns for the AWS sender formats. */
+export const EVENTBRIDGE_PATTERNS = {
+  aws_guardduty: { source: ["aws.guardduty"], "detail-type": ["GuardDuty Finding"] },
+  aws_securityhub: { source: ["aws.securityhub"], "detail-type": ["Security Hub Findings - Imported"] },
+  aws_inspector: { source: ["aws.inspector2"], "detail-type": ["Inspector2 Finding"] },
+};
+
+/** Step-by-step EventBridge API destination setup for a static-key endpoint. */
+export function eventBridgeSteps(url, sourceType) {
+  const pattern = EVENTBRIDGE_PATTERNS[sourceType];
+  return [
+    "1. EventBridge → Integration → Connections → Create connection:",
+    "   Authorization type API Key; API key name X-UVT-Webhook-Key; value = the secret above.",
+    `2. API destinations → Create: endpoint ${url}, method POST, that connection.`,
+    "3. Rules → Create rule on the default event bus (in each region you use), event pattern:",
+    `   ${pattern ? JSON.stringify(pattern) : "(match the events this endpoint's format expects)"}`,
+    "   Target: the API destination; leave the input as the matched event.",
+    "Events older than 24 hours are refused, so a captured event cannot be replayed later.",
+  ].join("\n");
+}
+
 function showSecret(endpoint, { rotated = false } = {}) {
   const url = ingestUrl(endpoint.ingest_url || `/api/webhooks/ingest/${endpoint.id}`);
-  const example = signingExample(url, endpoint.secret);
+  const staticKey = endpoint.auth_mode === "api_key";
+  const example = staticKey ? eventBridgeSteps(url, endpoint.source_type) : signingExample(url, endpoint.secret);
   return infoModal({
     title: rotated ? `New secret for "${endpoint.name}"` : `Webhook "${endpoint.name}" created`,
     wide: true,
@@ -83,10 +110,12 @@ function showSecret(endpoint, { rotated = false } = {}) {
         rotated ? ", and the old secret has stopped working." : "."),
       copyRow("Ingest URL", url),
       copyRow("Secret", endpoint.secret),
-      el("details", {},
-        el("summary", {}, "How to sign requests"),
-        el("p", { class: "muted", text: "Send X-UVT-Timestamp (unix seconds) and X-UVT-Signature: sha256=<hex>, an HMAC-SHA256 of “<timestamp>.<raw body>” keyed with sha256(secret) in lowercase hex. Requests more than 5 minutes off server time are refused." }),
-        el("pre", { class: "code-block" }, example),
+      el("details", { open: staticKey ? "" : null },
+        el("summary", {}, staticKey ? "Connect Amazon EventBridge" : "How to sign requests"),
+        el("p", { class: "muted", text: staticKey
+          ? "Senders put the secret in an X-UVT-Webhook-Key header (or Authorization: Bearer). Keep the URL and secret private: anyone holding both can post findings."
+          : "Send X-UVT-Timestamp (unix seconds) and X-UVT-Signature: sha256=<hex>, an HMAC-SHA256 of “<timestamp>.<raw body>” keyed with sha256(secret) in lowercase hex. Requests more than 5 minutes off server time are refused." }),
+        el("pre", { class: staticKey ? "code-block code-block-wrap" : "code-block" }, example),
         el("div", { class: "row" }, el("button", {
           class: "btn btn-sm", type: "button",
           onclick: () => copyText(example).then(() => toast({ title: "Copied", message: "Example copied.", variant: "success" })),
@@ -157,6 +186,11 @@ export async function AdminWebhooksView() {
         options: SOURCE_TYPES.filter((s) => !s.legacy),
       });
     }
+    fields.push({
+      name: "auth_mode", label: "Authentication", type: "select", options: AUTH_MODES,
+      value: endpoint?.auth_mode || "hmac",
+      help: "EventBridge API destinations cannot sign each request; use the static key for them.",
+    });
     // An endpoint's findings stay in its team, so only that team's systems.
     const teamSystems = endpoint ? systems.filter((s) => s.team_id === endpoint.team_id) : systems;
     fields.push({
@@ -182,6 +216,7 @@ export async function AdminWebhooksView() {
       name: values.name.trim(),
       product_version_id: values.product_version_id ? Number(values.product_version_id) : null,
       system_id: values.system_id ? Number(values.system_id) : null,
+      auth_mode: values.auth_mode,
     };
     if (!endpoint && payload.system_id) {
       // A new endpoint belongs to the chosen system's team.
@@ -256,7 +291,11 @@ export async function AdminWebhooksView() {
     tableWrap.appendChild(createDataTable({
       columns: [
         { key: "name", label: "Name", sortable: false, render: (w) => el("strong", { text: w.name }) },
-        { key: "source_type", label: "Format", sortable: false, render: (w) => labelOf(w.source_type) },
+        {
+          key: "source_type", label: "Format", sortable: false,
+          render: (w) => el("div", { class: "flex-col-4" }, el("span", { text: labelOf(w.source_type) }),
+            w.auth_mode === "api_key" ? el("span", { class: "muted", text: "Static key" }) : null),
+        },
         {
           key: "system_id", label: "Findings go to", sortable: false,
           render: (w) => el("div", { class: "flex-col-4" },

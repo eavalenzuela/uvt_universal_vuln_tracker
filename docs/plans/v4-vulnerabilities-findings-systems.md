@@ -72,10 +72,10 @@ Systems carry `cloud_provider`, `cloud_account_id`, `cloud_region`,
 `cloud_resource_type` and the ARN (`cloud_resource_id`), and match on the ARN
 (ECR images on repository:tag, so a re-pushed tag is the same system). When AWS
 reports a finding archived/resolved/passed, the finding is resolved here too.
-Next: a pull connector (Security Hub `GetFindings`, Inspector `ListFindings`
-via an assumed role) and EventBridge-friendly webhook auth (API destinations
-send a static header, not an HMAC; today an EventBridge rule needs a small
-Lambda relay that signs).
+✅ v4.3.0: pull connector (plugin `aws-security-findings`: Security Hub,
+Inspector, GuardDuty, ECR basic; assumed role per account, per-account teams,
+incremental cursors) and EventBridge-friendly webhook auth (static-key
+endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
 
 ## Steps (each a v4.x minor, shipped working)
 

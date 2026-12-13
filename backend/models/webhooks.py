@@ -11,6 +11,7 @@ class WebhookEndpoint(db.Model):
             "'aws_securityhub', 'aws_guardduty', 'aws_inspector', 'aws_ecr')",
             name="ck_webhook_endpoints_source_type",
         ),
+        db.CheckConstraint("auth_mode IN ('hmac', 'api_key')", name="ck_webhook_endpoints_auth_mode"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -27,6 +28,14 @@ class WebhookEndpoint(db.Model):
     # nothing recoverable at rest. The plaintext column is gone again.
     secret_hash = db.Column(db.String(128), unique=True, nullable=False, index=True)
     is_enabled = db.Column(db.Boolean, default=True, nullable=False, index=True)
+    # How senders authenticate. "hmac" (default): X-UVT-Timestamp +
+    # X-UVT-Signature over the body. "api_key": the raw secret in a static
+    # header, for senders that cannot sign per request, e.g. an Amazon
+    # EventBridge API destination (connection auth type API_KEY). Weaker (no
+    # per-request binding), so opt-in; event age is checked where the payload
+    # carries one. A database dump still leaks nothing usable: only
+    # sha256(secret) is stored, and api_key senders must present the secret.
+    auth_mode = db.Column(db.String(16), default="hmac", server_default="hmac", nullable=False)
 
     product_version_id = db.Column(
         db.Integer,

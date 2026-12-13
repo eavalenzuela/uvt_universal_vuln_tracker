@@ -428,7 +428,13 @@ def parse_inspector(payload: Any) -> Iterable[NormalizedVuln]:
 # ECR basic scanning
 # ---------------------------------------------------------------------------
 
-def parse_ecr_scan(payload: Any) -> Iterable[NormalizedVuln]:
+def parse_ecr_scan(payload: Any, *, region: str | None = None) -> Iterable[NormalizedVuln]:
+    if isinstance(payload, Mapping) and payload.get("detail-type") == "ECR Image Scan":
+        raise AwsPayloadError(
+            "ECR 'Image Scan' events carry only severity counts, not findings: use the AWS connector, "
+            "upload 'aws ecr describe-image-scan-findings' output, or turn on enhanced scanning "
+            "(Inspector findings)"
+        )
     if not isinstance(payload, Mapping) or not isinstance(payload.get("imageScanFindings"), Mapping):
         raise AwsPayloadError("expected 'aws ecr describe-image-scan-findings' output (imageScanFindings)")
     scan = payload["imageScanFindings"]
@@ -437,7 +443,8 @@ def parse_ecr_scan(payload: Any) -> Iterable[NormalizedVuln]:
         yield from _inspector_findings(enhanced)
     image = payload.get("imageId") or {}
     asset = ecr_asset(account=payload.get("registryId"), repository=payload.get("repositoryName") or "unknown",
-                      digest=image.get("imageDigest"), tags=[image.get("imageTag")] if image.get("imageTag") else [])
+                      digest=image.get("imageDigest"), tags=[image.get("imageTag")] if image.get("imageTag") else [],
+                      region=region)
     for f in scan.get("findings") or []:
         if not isinstance(f, Mapping) or not f.get("name"):
             continue

@@ -54,3 +54,7 @@ redis>=6.1,<7.0
 WeasyPrint>=70.0,<71.0
 Jinja2>=3.1,<4.0
 matplotlib>=3.8,<4.0
+
+# AWS security findings connector (plugin aws-security-findings): Security
+# Hub, Inspector, GuardDuty and ECR APIs, with sts:AssumeRole per account.
+boto3>=1.35,<2.0

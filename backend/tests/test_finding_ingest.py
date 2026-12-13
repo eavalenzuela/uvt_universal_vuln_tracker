@@ -519,3 +519,60 @@ def test_systems_api_exposes_and_filters_cloud_fields(app, client, auth_header, 
     resp = client.post("/api/systems", json={"name": "bucket", "system_type": "cloud_resource",
                                              "cloud_provider": "aws", "cloud_resource_id": "arn:aws:s3:::logs"}, headers=h)
     assert resp.status_code == 201 and resp.get_json()["cloud_resource_id"] == "arn:aws:s3:::logs"
+
+
+# --- EventBridge-friendly webhook auth (static key) -------------------------
+
+def _eventbridge(event, *, hours_old=0):
+    from datetime import datetime, timedelta, timezone
+    event = dict(event)
+    event["time"] = (datetime.now(timezone.utc) - timedelta(hours=hours_old)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return event
+
+
+def test_api_key_endpoint_accepts_static_key_and_refuses_stale_events(app, client, auth_header, teams):
+    admin = auth_header(teams["admin"])
+    ep = _endpoint(client, admin, "aws_guardduty", team_id=teams["a"], auth_mode="api_key")
+    assert ep["auth_mode"] == "api_key" and ep["signing"]["mode"] == "api_key"
+    url = f"/api/webhooks/ingest/{ep['id']}"
+    fresh = json.dumps(_eventbridge(_guardduty_ecs())).encode()
+
+    # Neither a signature nor a missing/wrong key gets in.
+    assert client.post(url, data=fresh, headers=_signed_headers(ep["secret"], fresh)).status_code == 401
+    assert client.post(url, data=fresh, headers={"Content-Type": "application/json",
+                                                 "X-UVT-Webhook-Key": ep["secret"] + "x"}).status_code == 401
+
+    resp = client.post(url, data=fresh, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
+    assert resp.status_code == 202, resp.get_json()
+    assert resp.get_json()["findings_created"] == 1
+    resp = client.post(url, data=fresh, headers={"Content-Type": "application/json",
+                                                 "Authorization": f"Bearer {ep['secret']}"})
+    assert resp.status_code == 202 and resp.get_json()["findings_updated"] == 1
+
+    stale = json.dumps(_eventbridge(_guardduty_ecs(), hours_old=25)).encode()
+    resp = client.post(url, data=stale, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
+    assert resp.status_code == 401 and "old" in resp.get_json()["error"]
+
+
+def test_hmac_endpoint_ignores_static_key_and_mode_is_editable(client, auth_header, teams):
+    admin = auth_header(teams["admin"])
+    ep = _endpoint(client, admin, "aws_guardduty", team_id=teams["a"])
+    assert ep["auth_mode"] == "hmac"
+    body = json.dumps(_eventbridge(_guardduty_ecs())).encode()
+    url = f"/api/webhooks/ingest/{ep['id']}"
+    resp = client.post(url, data=body, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
+    assert resp.status_code == 401
+    assert client.patch(f"/api/webhooks/{ep['id']}", json={"auth_mode": "nope"}, headers=admin).status_code == 400
+    assert client.patch(f"/api/webhooks/{ep['id']}", json={"auth_mode": "api_key"}, headers=admin).get_json()["auth_mode"] == "api_key"
+    resp = client.post(url, data=body, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
+    assert resp.status_code == 202
+
+
+def test_ecr_scan_event_explains_itself(client, auth_header, teams):
+    admin = auth_header(teams["admin"])
+    ep = _endpoint(client, admin, "aws_ecr", team_id=teams["a"], auth_mode="api_key")
+    event = _eventbridge({"detail-type": "ECR Image Scan", "source": "aws.ecr",
+                          "detail": {"finding-severity-counts": {"HIGH": 2}}})
+    resp = client.post(f"/api/webhooks/ingest/{ep['id']}", data=json.dumps(event).encode(),
+                       headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
+    assert resp.status_code == 422 and "severity counts" in resp.get_json()["error"]

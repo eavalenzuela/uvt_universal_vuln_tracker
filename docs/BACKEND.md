@@ -189,7 +189,7 @@ the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `OrganizationBranding` — singleton row with `primary_color`, `footer_text`, `logo_path`. `logo_data_uri()` helper inlines the logo as base64 so WeasyPrint never needs filesystem access from templates.
 
 **Webhooks** (`models/webhooks.py`, F14):
-- `WebhookEndpoint` — token-authenticated inbound endpoint (scoped per format); `team_id` owns what it creates, optional `system_id` sends every finding to one system (must be in the endpoint's team)
+- `WebhookEndpoint` — token-authenticated inbound endpoint (scoped per format); `team_id` owns what it creates, optional `system_id` sends every finding to one system (must be in the endpoint's team); `auth_mode` `hmac` (signed, default) or `api_key` (static `X-UVT-Webhook-Key`, for EventBridge API destinations; EventBridge events older than 24 h refused)
 - `WebhookDeliveryLog` — per-payload ingest results
 
 **User Preferences** (`models/user_preferences.py`, F16):
@@ -260,6 +260,7 @@ Default-team posture (Phase 1 of F15) stamps every existing row with the auto-cr
 | `cis_controls` | ControlsImport | CIS controls framework |
 | `pci_dss_controls` | ControlsImport | PCI-DSS controls framework |
 | `stig_controls` | ControlsImport | STIG controls framework |
+| `aws-security-findings` | Findings source | Pulls Security Hub, Inspector, GuardDuty and ECR basic-scan findings (assumed role per account, incremental cursors) into systems and findings; see [AWS.md](AWS.md) |
 
 Custom plugins loaded via `PLUGIN_IMPORT_PATHS` env var.
 

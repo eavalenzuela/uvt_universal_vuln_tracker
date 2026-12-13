@@ -50,6 +50,9 @@ bp = Blueprint("webhooks_api", __name__, url_prefix="/api")
 # tolerate ordinary clock drift, narrow enough that a captured request stops
 # being useful quickly.
 REPLAY_WINDOW_SECONDS = 300
+EVENT_MAX_AGE_SECONDS = 24 * 3600
+API_KEY_HEADER = "X-UVT-Webhook-Key"
+AUTH_MODES = ("hmac", "api_key")
 
 
 # ---------------------------------------------------------------------------
@@ -90,6 +93,7 @@ def _endpoint_json(endpoint: WebhookEndpoint, *, include_secret: str | None = No
         "id": endpoint.id,
         "name": endpoint.name,
         "source_type": endpoint.source_type,
+        "auth_mode": endpoint.auth_mode,
         "is_enabled": endpoint.is_enabled,
         "product_version_id": endpoint.product_version_id,
         "system_id": endpoint.system_id,
@@ -105,13 +109,21 @@ def _endpoint_json(endpoint: WebhookEndpoint, *, include_secret: str | None = No
         # retrieve it, because only its digest is stored.
         data["secret"] = include_secret
         data["ingest_url"] = f"/api/webhooks/ingest/{endpoint.id}"
-        data["signing"] = {
-            "algorithm": "HMAC-SHA256",
-            "key": "sha256(secret) as lowercase hex",
-            "signed_payload": "{X-UVT-Timestamp}.{raw_request_body}",
-            "headers": ["X-UVT-Timestamp", "X-UVT-Signature: sha256=<hex>"],
-            "max_clock_skew_seconds": REPLAY_WINDOW_SECONDS,
-        }
+        if endpoint.auth_mode == "api_key":
+            data["signing"] = {
+                "mode": "api_key",
+                "headers": [f"{API_KEY_HEADER}: <secret>", "or Authorization: Bearer <secret>"],
+                "max_event_age_seconds": EVENT_MAX_AGE_SECONDS,
+            }
+        else:
+            data["signing"] = {
+                "mode": "hmac",
+                "algorithm": "HMAC-SHA256",
+                "key": "sha256(secret) as lowercase hex",
+                "signed_payload": "{X-UVT-Timestamp}.{raw_request_body}",
+                "headers": ["X-UVT-Timestamp", "X-UVT-Signature: sha256=<hex>"],
+                "max_clock_skew_seconds": REPLAY_WINDOW_SECONDS,
+            }
     return data
 
 
@@ -167,6 +179,10 @@ def create_webhook():
             "unsupported source_type", field="source_type", details={"supported": sorted(WEBHOOK_SOURCE_TYPES)},
         )
 
+    auth_mode = data.get("auth_mode") or "hmac"
+    if auth_mode not in AUTH_MODES:
+        return error_response(f"auth_mode must be one of {list(AUTH_MODES)}", field="auth_mode")
+
     product_version_id = data.get("product_version_id")
     if product_version_id is not None and not isinstance(product_version_id, int):
         return error_response("product_version_id must be an integer", field="product_version_id")
@@ -195,6 +211,7 @@ def create_webhook():
         secret_hash=_hash_secret(raw_secret),
         product_version_id=product_version_id,
         system_id=system_id,
+        auth_mode=auth_mode,
         owner_id=getattr(request.user, "id", None),
         team_id=req_team,
     )
@@ -205,7 +222,7 @@ def create_webhook():
         "webhook.create",
         "webhook_endpoints",
         endpoint.id,
-        new_values={"name": endpoint.name, "source_type": endpoint.source_type},
+        new_values={"name": endpoint.name, "source_type": endpoint.source_type, "auth_mode": endpoint.auth_mode},
     )
     db.session.commit()
 
@@ -231,6 +248,10 @@ def update_webhook(endpoint_id: int):
         if pvid is not None and db.session.get(ProductVersion, pvid) is None:
             return error_response("product version not found", field="product_version_id")
         endpoint.product_version_id = pvid
+    if "auth_mode" in data:
+        if data["auth_mode"] not in AUTH_MODES:
+            return error_response(f"auth_mode must be one of {list(AUTH_MODES)}", field="auth_mode")
+        endpoint.auth_mode = data["auth_mode"]
     if "system_id" in data:
         system_id, err = _parse_system_id(data, endpoint.team_id)
         if err is not None:
@@ -242,7 +263,8 @@ def update_webhook(endpoint_id: int):
         "webhook.update",
         "webhook_endpoints",
         endpoint.id,
-        new_values={"name": endpoint.name, "is_enabled": endpoint.is_enabled, "system_id": endpoint.system_id},
+        new_values={"name": endpoint.name, "is_enabled": endpoint.is_enabled, "system_id": endpoint.system_id,
+                    "auth_mode": endpoint.auth_mode},
     )
     db.session.commit()
     return jsonify(_endpoint_json(endpoint))
@@ -298,8 +320,82 @@ def list_webhook_deliveries(endpoint_id: int):
     })
 
 
+def _verify_hmac(endpoint: WebhookEndpoint, raw_body: bytes) -> str | None:
+    """Check X-UVT-Timestamp / X-UVT-Signature; return the problem, if any."""
+    signature_header = request.headers.get("X-UVT-Signature", "")
+    timestamp_header = request.headers.get("X-UVT-Timestamp", "")
+    if not signature_header:
+        return "missing X-UVT-Signature header"
+
+    # Replay protection. Signing the body alone meant a captured request stayed
+    # valid forever; binding a timestamp into the signed material and refusing
+    # stale ones bounds the replay window to REPLAY_WINDOW_SECONDS.
+    if not timestamp_header:
+        return "missing X-UVT-Timestamp header"
+    try:
+        sent_at = int(timestamp_header)
+    except ValueError:
+        return "X-UVT-Timestamp must be a unix timestamp in seconds"
+
+    skew = abs(int(datetime.now(timezone.utc).timestamp()) - sent_at)
+    if skew > REPLAY_WINDOW_SECONDS:
+        return (
+            f"X-UVT-Timestamp is {skew}s away from server time "
+            f"(maximum {REPLAY_WINDOW_SECONDS}s)"
+        )
+
+    # The HMAC key is sha256(secret), which the sender derives from the raw
+    # secret it holds.
+    signed_payload = timestamp_header.encode("utf-8") + b"." + raw_body
+    expected = hmac.new(
+        key=endpoint.secret_hash.encode("utf-8"),
+        msg=signed_payload,
+        digestmod=hashlib.sha256,
+    ).hexdigest()
+    provided = signature_header.removeprefix("sha256=").strip()
+    if not hmac.compare_digest(expected, provided):
+        return "invalid signature"
+    return None
+
+
+def _verify_api_key(endpoint: WebhookEndpoint) -> str | None:
+    """Static-key mode: the raw secret in X-UVT-Webhook-Key (or a Bearer
+    token). Compared by digest, so only sha256(secret) is ever stored."""
+    provided = request.headers.get(API_KEY_HEADER, "").strip()
+    if not provided:
+        auth = request.headers.get("Authorization", "")
+        if auth[:7].lower() == "bearer ":
+            provided = auth[7:].strip()
+    if not provided:
+        return f"missing {API_KEY_HEADER} header"
+    if not hmac.compare_digest(_hash_secret(provided), endpoint.secret_hash):
+        return "invalid key"
+    return None
+
+
+def _stale_event(payload) -> str | None:
+    """In api_key mode nothing binds a request to a moment, so refuse
+    EventBridge events older than EventBridge's own 24-hour retry limit: an
+    old captured event cannot be replayed to reopen what has since been
+    resolved."""
+    if not (isinstance(payload, dict) and "detail-type" in payload and isinstance(payload.get("time"), str)):
+        return None
+    try:
+        sent = datetime.fromisoformat(payload["time"].replace("Z", "+00:00"))
+    except ValueError:
+        return "event time is not an ISO-8601 timestamp"
+    if sent.tzinfo is None:
+        sent = sent.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - sent).total_seconds()
+    if age > EVENT_MAX_AGE_SECONDS:
+        return f"event is {int(age // 3600)}h old (maximum {EVENT_MAX_AGE_SECONDS // 3600}h)"
+    if age < -REPLAY_WINDOW_SECONDS:
+        return "event time is in the future"
+    return None
+
+
 # ---------------------------------------------------------------------------
-# Ingest (unauthenticated, HMAC-verified)
+# Ingest (no session; HMAC-signed or, if the endpoint allows, a static key)
 # ---------------------------------------------------------------------------
 
 def _ingest_rate_key() -> str:
@@ -320,8 +416,6 @@ def ingest_webhook(endpoint_id: int):
         return error_response("webhook not found or disabled", status_code=404)
 
     raw_body = request.get_data(cache=True) or b""
-    signature_header = request.headers.get("X-UVT-Signature", "")
-    timestamp_header = request.headers.get("X-UVT-Timestamp", "")
 
     def _reject(message: str, status_code: int = 401):
         endpoint.failure_count += 1
@@ -335,39 +429,12 @@ def ingest_webhook(endpoint_id: int):
         db.session.commit()
         return error_response(message, status_code=status_code)
 
-    if not signature_header:
-        return _reject("missing X-UVT-Signature header")
-
-    # Replay protection. Signing the body alone meant a captured request stayed
-    # valid forever; binding a timestamp into the signed material and refusing
-    # stale ones bounds the replay window to REPLAY_WINDOW_SECONDS.
-    if not timestamp_header:
-        return _reject("missing X-UVT-Timestamp header")
-    try:
-        sent_at = int(timestamp_header)
-    except ValueError:
-        return _reject("X-UVT-Timestamp must be a unix timestamp in seconds")
-
-    skew = abs(int(datetime.now(timezone.utc).timestamp()) - sent_at)
-    if skew > REPLAY_WINDOW_SECONDS:
-        return _reject(
-            f"X-UVT-Timestamp is {skew}s away from server time "
-            f"(maximum {REPLAY_WINDOW_SECONDS}s)"
-        )
-
-    # The HMAC key is sha256(secret), which the sender derives from the raw
-    # secret it holds. Keeping the raw secret out of the database costs
-    # nothing here and means a database dump leaks no signing keys.
-    signed_payload = timestamp_header.encode("utf-8") + b"." + raw_body
-    expected = hmac.new(
-        key=endpoint.secret_hash.encode("utf-8"),
-        msg=signed_payload,
-        digestmod=hashlib.sha256,
-    ).hexdigest()
-    provided = signature_header.removeprefix("sha256=").strip()
-
-    if not hmac.compare_digest(expected, provided):
-        return _reject("invalid signature")
+    if endpoint.auth_mode == "api_key":
+        problem = _verify_api_key(endpoint)
+    else:
+        problem = _verify_hmac(endpoint, raw_body)
+    if problem:
+        return _reject(problem)
 
     try:
         payload = json.loads(raw_body.decode("utf-8")) if raw_body else None
@@ -394,6 +461,11 @@ def ingest_webhook(endpoint_id: int):
         )
         db.session.commit()
         return error_response("payload must be a JSON object", status_code=400)
+
+    if endpoint.auth_mode == "api_key":
+        problem = _stale_event(payload)
+        if problem:
+            return _reject(problem)
 
     try:
         target = endpoint.system

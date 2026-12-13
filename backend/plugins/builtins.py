@@ -5,6 +5,7 @@ from typing import Any
 from backend.services.jira_sync import JiraApiError, JiraClient
 from backend.services.slack_alerts import SlackWebhookClient, SlackWebhookError
 
+from .aws_security import AwsSecurityFindingsPlugin
 from .base import BasePlugin
 from .controls_import_plugins import (
     CisControlsImportPlugin,
@@ -198,4 +199,5 @@ BUILTIN_PLUGINS: tuple[type[BasePlugin], ...] = (
     CisControlsImportPlugin,
     PciDssControlsImportPlugin,
     StigControlsImportPlugin,
+    AwsSecurityFindingsPlugin,
 )

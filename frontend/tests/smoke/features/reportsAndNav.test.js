@@ -57,3 +57,12 @@ test("describeIngestResult summarises systems and findings", async () => {
   assert.match(msg, /Systems: 1 new, 1 known\./);
   assert.match(describeIngestResult({ vulnerabilities_ingested: 2, results_without_system: 2 }), /are you in a team/);
 });
+
+test("EventBridge setup steps carry the URL and the rule pattern", async () => {
+  const { eventBridgeSteps, AUTH_MODES } = await import("../../../src/views/admin/adminWebhooksView.js");
+  assert.deepEqual(AUTH_MODES.map((m) => m.value), ["hmac", "api_key"]);
+  const steps = eventBridgeSteps("https://uvt.example/api/webhooks/ingest/7", "aws_guardduty");
+  assert.match(steps, /https:\/\/uvt\.example\/api\/webhooks\/ingest\/7/);
+  assert.match(steps, /"source":\["aws\.guardduty"\]/);
+  assert.match(steps, /X-UVT-Webhook-Key/);
+});

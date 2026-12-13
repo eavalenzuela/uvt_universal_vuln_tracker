@@ -14,6 +14,24 @@ function isMaskedValue(value) {
   return typeof value === "string" && MASKED_VALUES.has(value.trim());
 }
 
+/**
+ * Show a hand-built dialog overlay. Escape closes it, and so does leaving the
+ * page: the overlay lives on <body>, so before this it stayed over whatever
+ * page you navigated to and swallowed every click.
+ */
+function mountOverlay(overlay) {
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+    window.removeEventListener("hashchange", close);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", close);
+  document.body.append(overlay);
+  return close;
+}
+
 function normalizeFields(schema) {
   if (!schema) return [];
   const fields = schema.fields ?? schema;
@@ -25,6 +43,7 @@ function normalizeFields(schema) {
       secret: Boolean(field.secret),
       required: Boolean(field.required),
       defaultValue: field.default,
+      help: field.help || field.description || "",
     }));
   }
   if (fields && typeof fields === "object") {
@@ -37,6 +56,7 @@ function normalizeFields(schema) {
         secret: Boolean(spec.secret),
         required: Boolean(spec.required),
         defaultValue: spec.default,
+        help: spec.help || spec.description || "",
       };
     });
   }
@@ -237,7 +257,7 @@ export async function AdminPluginsView() {
 
     const nextBtn = el("button", { class: "btn primary", text: "Validate" });
     const backBtn = el("button", { class: "btn", text: "Back" });
-    const cancelBtn = el("button", { class: "btn", text: "Cancel", onClick: closeModal });
+    const cancelBtn = el("button", { class: "btn", text: "Cancel", onClick: () => closeModal() });
 
     function setButtonsLoading(loading) {
       nextBtn.disabled = loading;
@@ -427,12 +447,9 @@ export async function AdminPluginsView() {
       ),
     );
 
-    function closeModal() {
-      overlay.remove();
-    }
+    const closeModal = mountOverlay(overlay);
 
     overlay.append(modal);
-    document.body.append(overlay);
     renderStep();
     initializeSources();
   }
@@ -475,6 +492,7 @@ export async function AdminPluginsView() {
             checkbox,
             el("span", { text: field.label }),
           ));
+          if (field.help) form.appendChild(el("div", { class: "muted", text: field.help }));
           return;
         }
 
@@ -486,16 +504,21 @@ export async function AdminPluginsView() {
           placeholder: isMasked ? "Configured" : "",
         });
         fieldInputs.set(field.name, { type: "string", input, masked: isMasked, secret: field.secret });
+        const inputId = `plugin-field-${field.name}`;
+        input.id = inputId;
+        const help = field.help ? el("div", { class: "muted", id: `${inputId}-help`, text: field.help }) : null;
+        if (help) input.setAttribute("aria-describedby", help.id);
         form.appendChild(el("div", { class: "flex-col-6" },
-          el("label", { text: field.label }),
+          el("label", { for: inputId, text: field.label + (field.required ? " *" : "") }),
           input,
+          help,
         ));
       });
     }
 
     const statusRow = el("div", { class: "muted" });
     const saveBtn = el("button", { class: "btn primary", text: "Save" });
-    const cancelBtn = el("button", { class: "btn", text: "Cancel", onClick: closeModal });
+    const cancelBtn = el("button", { class: "btn", text: "Cancel", onClick: () => closeModal() });
 
     saveBtn.addEventListener("click", async () => {
       if (!fields.length) {
@@ -546,12 +569,9 @@ export async function AdminPluginsView() {
       ),
     );
 
-    function closeModal() {
-      overlay.remove();
-    }
+    const closeModal = mountOverlay(overlay);
 
     overlay.append(modal);
-    document.body.append(overlay);
   }
 
   await loadPlugins();

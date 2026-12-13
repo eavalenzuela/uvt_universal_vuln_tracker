@@ -158,6 +158,7 @@ or is shorter than 32 characters.
 | `IMPERSONATION_TOKEN_MINUTES` | `15` | Lifetime of Admin impersonation tokens. Tokens carry `impersonation` / `impersonated_by` claims. |
 | `OUTBOUND_ALLOW_PRIVATE_URLS` | `false` | Allow Slack/Jira/notification-webhook deliveries to loopback/private/link-local targets (SSRF guard opt-out for intranet deployments). |
 | `PLUGIN_IMPORT_PATHS` | — | Comma-separated Python module paths for custom plugins |
+| `AWS_*` (standard SDK variables) | — | Only for the `aws-security-findings` connector, and only if the container has no task role or instance profile. The connector uses the default AWS credential chain of the process running plugins (backend, or the Celery worker when plugins run there) and assumes the configured roles; see [AWS.md](AWS.md). |
 | `PLUGIN_DATA_DIR` | — | When set, plugin `file_path` config values must resolve inside this directory. Empty keeps the legacy unrestricted behavior. |
 
 ### File storage
