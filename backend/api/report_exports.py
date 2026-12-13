@@ -4,7 +4,6 @@ import io
 import json
 import os
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from uuid import uuid4
 
 from flask import Blueprint, current_app, jsonify, request, Response, send_file
@@ -13,6 +12,7 @@ from sqlalchemy import func
 
 from ..auth import login_required
 from ..database import db
+from ..storage import storage_dir
 from ..models import ReportArtifact, Vulnerability
 from ..rate_limiter import rate_limit
 from ..services.team_scope import team_scope as _team_scope
@@ -292,9 +292,7 @@ def _report_serializer():
 
 
 def _report_dir():
-    root = current_app.config.get("REPORT_ARTIFACT_DIR") or os.path.join(current_app.instance_path, "report_artifacts")
-    Path(root).mkdir(parents=True, exist_ok=True)
-    return root
+    return str(storage_dir("REPORT_ARTIFACT_DIR", "report_artifacts"))
 
 
 def _build_export_artifact(*, report_type, export_format, filters, payload, filename_prefix, created_by_user_id=None, pdf_layout="default"):

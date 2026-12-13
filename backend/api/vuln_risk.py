@@ -23,6 +23,7 @@ from werkzeug.utils import secure_filename
 
 from ..auth import login_required, role_required
 from ..database import db
+from ..storage import storage_dir
 from ..models import VulnerabilityAttachment
 from ..services.audit import record_audit
 from ..services.epss import enrich_vulnerabilities_with_epss
@@ -45,9 +46,7 @@ MAX_ACCEPTANCE_DAYS = 365
 
 
 def _attachment_dir() -> Path:
-    path = Path(current_app.instance_path) / "vuln_attachments"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return storage_dir("ATTACHMENT_DIR", "vuln_attachments")
 
 
 def _attachment_json(row: VulnerabilityAttachment) -> dict:

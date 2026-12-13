@@ -20,8 +20,8 @@ from ..auth import (
     PasswordTooWeakError,
 )
 from ..rate_limiter import get_client_ip, rate_limit
-from ..services.audit import record_audit
-from ..services.oidc import build_login_redirect, complete_oidc_login, oidc_enabled, validate_next_path
+from ..services.audit import log_audit_event, record_audit
+from ..services.oidc import OIDCLoginRefused, build_login_redirect, complete_oidc_login, oidc_enabled
 from ..services.password_reset import (
     create_reset_token,
     validate_reset_token,
@@ -57,6 +57,9 @@ def _auth_response(user, access_token, refresh_token=None):
     if refresh_token:
         payload["refresh_token"] = refresh_token
     return payload
+
+
+OIDC_BINDING_COOKIE = "uvt_oidc_binding"
 
 
 def _generate_csrf_token():
@@ -396,7 +399,21 @@ def oidc_login():
         return error_response("OIDC disabled", status_code=404)
 
     next_path = request.args.get("next", "/")
-    return redirect(build_login_redirect(current_app.config, next_path), code=302)
+    authorize_url, binding = build_login_redirect(current_app.config, next_path)
+    response = redirect(authorize_url, code=302)
+    # Ties the state to this browser (login-CSRF defence); checked and cleared
+    # by the callback. SameSite=Lax still sends it on the IdP's top-level
+    # redirect back to us.
+    response.set_cookie(
+        OIDC_BINDING_COOKIE,
+        binding,
+        httponly=True,
+        secure=current_app.config.get("AUTH_COOKIE_SECURE", True),
+        samesite="Lax",
+        max_age=10 * 60,
+        path="/api/auth/oidc",
+    )
+    return response
 
 
 @bp.get("/oidc/callback")
@@ -449,17 +466,35 @@ def oidc_callback():
         return error_response("Missing OIDC callback parameters", status_code=400)
 
     try:
-        result = complete_oidc_login(current_app.config, code, state)
+        result = complete_oidc_login(
+            current_app.config, code, state, request.cookies.get(OIDC_BINDING_COOKIE)
+        )
+    except OIDCLoginRefused as exc:
+        current_app.logger.warning("OIDC login refused: %s", exc)
+        return error_response("OIDC authentication failed", status_code=401)
     except Exception:
         current_app.logger.exception("OIDC callback failed")
         return error_response("OIDC authentication failed", status_code=401)
 
-    frontend_redirect = current_app.config.get("FRONTEND_LOGIN_SUCCESS_URL", "http://127.0.0.1:5173/login")
-    next_path = validate_next_path((result.get("state") or {}).get("next"), None)
-    if next_path:
-        frontend_redirect = f"{frontend_redirect.rstrip('/')}{next_path}"
+    db.session.add(log_audit_event(
+        actor_id=result["user"]["id"],
+        action="OIDC_LOGIN",
+        resource="users",
+        record_id=result["user"]["id"],
+        new_values={"username": result["user"]["username"]},
+    ))
+    db.session.commit()
+
+    # The frontend uses hash routing, so the stored next path can't simply be
+    # appended to the URL; the login view sees the session and moves on.
+    frontend_redirect = current_app.config.get("FRONTEND_LOGIN_SUCCESS_URL") or (
+        f"{current_app.config.get('FRONTEND_URL', '').rstrip('/')}/#/login"
+    )
     response = redirect(frontend_redirect, code=302)
-    return _set_auth_cookie(response, result["token"])
+    response.delete_cookie(OIDC_BINDING_COOKIE, path="/api/auth/oidc")
+    _set_auth_cookie(response, result["token"])
+    # Without a CSRF cookie every write from an SSO session was rejected.
+    return _set_csrf_cookie(response, _issue_csrf_token())
 
 
 @bp.post("/register")

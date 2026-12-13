@@ -23,6 +23,16 @@ def test_load_role_mapping_returns_empty_for_invalid_json():
     assert load_role_mapping({"OIDC_ROLE_MAPPING": "not json"}) == {}
 
 
+def test_load_role_mapping_accepts_group_role_pairs():
+    """The format .env.example documented; the JSON-only parser dropped it silently."""
+    assert load_role_mapping({"OIDC_ROLE_MAPPING": "sec-admins:Admin, sec-analysts:Analyst"}) == {
+        "sec-admins": "Admin",
+        "sec-analysts": "Analyst",
+    }
+    # Group names may themselves contain colons (e.g. URNs); the role is the last segment.
+    assert load_role_mapping({"OIDC_ROLE_MAPPING": "urn:grp:admins:Admin"}) == {"urn:grp:admins": "Admin"}
+
+
 def test_load_role_mapping_returns_empty_for_non_dict_json():
     assert load_role_mapping({"OIDC_ROLE_MAPPING": '["a", "b"]'}) == {}
 

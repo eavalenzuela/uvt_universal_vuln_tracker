@@ -17,12 +17,14 @@ from backend.uvt_app import create_app
 
 
 @pytest.fixture()
-def app(monkeypatch):
+def app(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
     monkeypatch.setenv("ALLOW_PUBLIC_REGISTRATION", "true")
     monkeypatch.setenv("FLASK_ENV", "testing")
     app = create_app()
-    app.config.update(TESTING=True)
+    # Runtime files (exports, logos, attachments) go to a per-test temp dir,
+    # never into the repo's instance/ folder (which may not even be writable).
+    app.config.update(TESTING=True, DATA_DIR=str(tmp_path / "uvt-data"))
 
     # Build the schema from metadata and stamp it at head. test_migrations.py
     # separately proves the real revisions produce this same schema.

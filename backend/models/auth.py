@@ -4,6 +4,9 @@ from ..database import db, TZDateTime
 
 class User(db.Model):
     __tablename__ = "users"
+    __table_args__ = (
+        db.UniqueConstraint("oidc_issuer", "oidc_subject", name="uq_users_oidc_identity"),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(100), unique=True, nullable=False, index=True)
@@ -37,6 +40,12 @@ class User(db.Model):
     mfa_secret = db.Column(db.String(64))
     mfa_recovery_codes = db.Column(db.JSON, default=list, nullable=False)
     mfa_enrolled_at = db.Column(TZDateTime)
+
+    # Stable OIDC identity (issuer + subject). SSO logins are matched on this
+    # pair, never on username, and an email match only binds it when the IdP
+    # asserts email_verified — see services/oidc.py.
+    oidc_issuer = db.Column(db.String(255))
+    oidc_subject = db.Column(db.String(255))
 
     refresh_tokens = db.relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
     api_tokens = db.relationship("ApiToken", back_populates="owner", cascade="all, delete-orphan")

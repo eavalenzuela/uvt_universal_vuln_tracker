@@ -6,6 +6,8 @@ reintroduces it fails here rather than in production.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from backend.auth import LOCKOUT_MINUTES, MAX_FAILED_LOGINS, create_api_token
@@ -286,7 +288,9 @@ def test_risk_acceptance_records_who_why_and_until(app, client, admin_user, auth
         f"/api/vulnerabilities/{vuln_id}/risk-acceptance",
         json={
             "reason": "Mitigated by the WAF rule shipped in change CHG-4471.",
-            "until": "2026-12-01T00:00:00Z",
+            # Relative, not a fixed date: a hard-coded "2026-12-01" turned into a
+            # past date (rejected) once the calendar caught up.
+            "until": (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         },
         headers=auth_header(admin_user),
     )

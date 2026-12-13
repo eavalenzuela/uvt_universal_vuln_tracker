@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:smoke": "node --test frontend/tests/**/*.test.js"
+    "test:smoke": "node --test \"tests/**/*.test.js\""
   }
 }

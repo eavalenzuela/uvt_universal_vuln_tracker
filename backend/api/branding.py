@@ -10,10 +10,11 @@ import os
 import re
 from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 
 from ..auth import admin_required, login_required
 from ..database import db
+from ..storage import storage_dir
 from ..models import OrganizationBranding
 from .validation import error_response
 
@@ -26,11 +27,7 @@ HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def _branding_dir() -> str:
-    root = current_app.config.get("BRANDING_DIR") or os.path.join(
-        current_app.instance_path, "branding"
-    )
-    Path(root).mkdir(parents=True, exist_ok=True)
-    return root
+    return str(storage_dir("BRANDING_DIR", "branding"))
 
 
 def _serialize(row: OrganizationBranding) -> dict:

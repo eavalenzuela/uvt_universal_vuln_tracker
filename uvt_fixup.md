@@ -20,29 +20,33 @@ Status legend: `[ ]` todo · `[x]` done · `[~]` partial / deferred with note
 Broken-today defects and cross-team data leaks. No design decisions required.
 
 ### A1. Dependencies & build
-- [ ] **Celery worker crash-loops on fresh build.** `kombu` floated to 5.7, which
+- [x] **Celery worker crash-loops on fresh build.** `kombu` floated to 5.7, which
   requires `redis>=6.1`; `requirements.txt` caps `redis<6`. Plugins, scans, async
   PDFs, retention purge all dead; `/api/health` still green.
-- [ ] **No lockfile** — every dep is a range, which is how A1 happened. Generate a
+- [x] **No lockfile** — every dep is a range, which is how A1 happened. Generate a
   hashed lock (`uv pip compile`) and install from it in the Dockerfile.
-- [ ] Pin `nginx`, `postgres`, `redis` images to a minor version.
+- [x] Pin `nginx`, `postgres`, `redis` images to a minor version. _(nginx 1.31, redis 7.4; postgres stays on 16 — minor releases are bugfix-only)_
 
 ### A2. File storage in Docker
-- [ ] Container user `app` can't create `/app/instance` (root-owned `/app`), so report
+- [x] Container user `app` can't create `/app/instance` (root-owned `/app`), so report
   exports, branding uploads, attachments fail.
-- [ ] No shared volume: async PDFs written by the worker can't be served by the backend.
-- [ ] `REPORT_ARTIFACT_DIR` / `BRANDING_DIR` read from `app.config` but never loaded
+- [x] No shared volume: async PDFs written by the worker can't be served by the backend.
+- [x] `REPORT_ARTIFACT_DIR` / `BRANDING_DIR` read from `app.config` but never loaded
   from env (`config.py`).
 
 ### A3. OIDC / SSO
-- [ ] Nonce stored in state but never sent in the authorize URL, then required back
+- [x] Nonce stored in state but never sent in the authorize URL, then required back
   (`services/oidc.py:49-55,141`) — every real IdP login fails.
-- [ ] `FRONTEND_LOGIN_SUCCESS_URL` never loaded from env → redirects to
+- [x] `FRONTEND_LOGIN_SUCCESS_URL` never loaded from env → redirects to
   `127.0.0.1:5173` (`auth_routes.py:457`).
-- [ ] Account linking by email *or* `preferred_username`/`name` with no
+- [x] Account linking by email *or* `preferred_username`/`name` with no
   `email_verified` check — takeover path (`oidc.py:89-95`).
-- [ ] Every OIDC login re-activates admin-disabled users (`oidc.py:107`).
-- [ ] `OIDC_ROLE_MAPPING` example in `.env.example` isn't valid JSON → silently Viewer.
+- [x] Every OIDC login re-activates admin-disabled users (`oidc.py:107`).
+- [x] `OIDC_ROLE_MAPPING` example in `.env.example` isn't valid JSON → silently Viewer.
+- [x] _(found while fixing)_ Token exchange POSTed JSON; RFC 6749 requires
+  form-encoding and major IdPs reject JSON.
+- [x] _(found while fixing)_ OIDC state not bound to the browser (login CSRF);
+  SSO callback set no CSRF cookie, so every write from an SSO session failed.
 
 ### A4. Frontend workflow bugs
 - [ ] Editing a vuln/product **wipes its description** — `el("textarea", {value})`
@@ -69,16 +73,16 @@ Broken-today defects and cross-team data leaks. No design decisions required.
   `vuln_feed_plugins.py:199`, `controls_import_plugins.py:169`).
 
 ### A6. Insecure defaults
-- [ ] `.env.example` ships `FLASK_ENV=development`, which skips the secret check;
+- [x] `.env.example` ships `FLASK_ENV=development`, which skips the secret check;
   the placeholder `CHANGE-ME-…` secrets pass the production check anyway
   (`config.py:305-307`). Reject short / placeholder secrets.
-- [ ] Compose publishes Postgres (`uvt_pass`) and Redis (no auth) on all interfaces.
+- [x] Compose publishes Postgres (`uvt_pass`) and Redis (no auth) on all interfaces.
 - [ ] `/api/health` doesn't reflect Celery worker liveness.
 
 ### A7. Tests & CI
-- [ ] CI runs only 28/43 frontend tests — `**` glob without globstar
+- [x] CI runs only 28/43 frontend tests — `**` glob without globstar
   (`repo-hygiene.yml:57`, `package.json`).
-- [ ] Two time-bombed / environment-dependent backend tests (hard-coded
+- [x] Two time-bombed / environment-dependent backend tests (hard-coded
   `2026-12-01`; attachment test writes into repo `instance/`).
 - [ ] CI never builds/boots the Docker image and never runs against Postgres —
   either would have caught A1/A2.
@@ -173,3 +177,14 @@ already implemented.
 ## Progress log
 
 _(updated as items land)_
+
+- **2026-12-13 — batch 1** (A1, A2, A3, A6 partial, A7 partial). Hashed
+  `requirements.lock` + `redis>=6.1`; worker verified healthy on a fresh build.
+  `DATA_DIR` storage root + `uvt-data` volume shared by backend/worker; async PDF
+  verified end-to-end on the Postgres stack (worker renders, backend serves).
+  OIDC rewritten: nonce sent, form-encoded token request, `(iss, sub)` identity
+  (migration 0003), verified-email-only linking, no re-activation, role sync only
+  with a mapping, browser-bound state, CSRF cookie on callback, login audited.
+  Production refuses placeholder/short secrets; `.env.example` defaults to
+  production; DB/Redis ports loopback-only. Frontend CI glob fixed (43/43 run);
+  test data dir isolated; dated test fixed. Backend: 454 passed.

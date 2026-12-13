@@ -14,15 +14,23 @@ RUN apt-get update \
         fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt requirements-postgres.txt ./
-RUN pip install --no-cache-dir -r requirements.txt -r requirements-postgres.txt
+# Install from the hashed lockfile, not the ranges in requirements.txt: ranges
+# let a rebuild silently pick up new transitive releases (kombu 5.7 vs redis<6
+# crash-looped the worker). --require-hashes also rejects tampered wheels.
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 COPY backend/ backend/
 COPY migrations/ migrations/
 COPY docker/entrypoint.sh /usr/local/bin/uvt-entrypoint
 RUN chmod +x /usr/local/bin/uvt-entrypoint
 
-RUN useradd --no-log-init --create-home app
+# /app is root-owned, so the app user could not create its instance folder and
+# every runtime write (report exports, logos, attachments) failed. Pre-create
+# it owned by app; a named volume mounted here inherits that ownership.
+RUN useradd --no-log-init --create-home app \
+    && mkdir -p /app/instance \
+    && chown app:app /app/instance
 USER app
 
 ENV FLASK_APP=backend.uvt_app:create_app
@@ -59,7 +67,7 @@ CMD ["gunicorn", \
      "backend.uvt_app:create_app()"]
 
 
-FROM nginx:alpine AS frontend
+FROM nginx:1.31-alpine AS frontend
 
 COPY frontend/ /usr/share/nginx/html/
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf

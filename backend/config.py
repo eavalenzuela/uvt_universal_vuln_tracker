@@ -206,6 +206,27 @@ class AppConfig:
 
     # Frontend
     frontend_url: str = "http://127.0.0.1:5173"
+    # Where the OIDC callback sends the browser once the session cookie is set.
+    # Empty = FRONTEND_URL + "/#/login" (the login view sees the session and
+    # forwards to the dashboard).
+    frontend_login_success_url: str = ""
+
+    # File storage. DATA_DIR is the root for every runtime file the app writes
+    # (report artifacts, branding logos, vulnerability attachments); empty =
+    # Flask's instance folder. In multi-container deployments it must be a
+    # volume shared by the backend AND the Celery worker, because async PDFs
+    # are written by the worker and downloaded through the backend. Each
+    # subdirectory can be overridden individually.
+    data_dir: str = ""
+    report_artifact_dir: str = ""
+    branding_dir: str = ""
+    attachment_dir: str = ""
+
+    # OIDC account linking. When true (default) an IdP login may only be
+    # linked to an existing local account by email if the IdP asserts
+    # email_verified — otherwise anyone able to set an arbitrary email at the
+    # IdP could take over the matching local account.
+    oidc_require_email_verified: bool = True
 
     # Outbound deliveries (Slack / Jira / notification webhooks). When false
     # (default), delivery URLs pointing at loopback/private/link-local targets
@@ -232,6 +253,23 @@ class AppConfig:
 # ---------------------------------------------------------------------------
 # Loader
 # ---------------------------------------------------------------------------
+
+MIN_SECRET_LENGTH = 32
+_DEV_SECRET_DEFAULTS = {"dev-secret", "dev-jwt-secret"}
+_PLACEHOLDER_MARKERS = ("change-me", "changeme", "change_me", "replace-me")
+
+
+def _weak_secret_reason(value: str) -> str | None:
+    """Return why a signing secret is unacceptable in production, or None."""
+    if value in _DEV_SECRET_DEFAULTS:
+        return "is still set to its development default"
+    lowered = value.lower()
+    if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
+        return "is still a template placeholder"
+    if len(value) < MIN_SECRET_LENGTH:
+        return f"is shorter than {MIN_SECRET_LENGTH} characters"
+    return None
+
 
 def load_config() -> AppConfig:
     """Read all env vars, validate, and return a frozen config object."""
@@ -298,19 +336,30 @@ def load_config() -> AppConfig:
         celery_worker_max_tasks_per_child=_int("CELERY_WORKER_MAX_TASKS_PER_CHILD", 100),
         metrics_token=_str("METRICS_TOKEN", ""),
         frontend_url=_str("FRONTEND_URL", "http://127.0.0.1:5173"),
+        frontend_login_success_url=_str("FRONTEND_LOGIN_SUCCESS_URL", ""),
+        data_dir=_str("DATA_DIR", ""),
+        report_artifact_dir=_str("REPORT_ARTIFACT_DIR", ""),
+        branding_dir=_str("BRANDING_DIR", ""),
+        attachment_dir=_str("ATTACHMENT_DIR", ""),
+        oidc_require_email_verified=_bool("OIDC_REQUIRE_EMAIL_VERIFIED", True),
         outbound_allow_private_urls=_bool("OUTBOUND_ALLOW_PRIVATE_URLS", False),
         plugin_import_paths=_parse_plugin_paths(),
         plugin_data_dir=_str("PLUGIN_DATA_DIR", ""),
     )
 
-    # Fail fast: production must not use dev defaults for secrets
+    # Fail fast: outside dev/test, refuse weak signing secrets. Checking only
+    # for the literal dev defaults let the .env.example placeholder
+    # ("CHANGE-ME-to-a-random-string") through, so a straight copy of the
+    # template signed every JWT with a publicly known key.
     if not cfg.is_dev:
-        for attr, dev_default in [("secret_key", "dev-secret"), ("jwt_secret", "dev-jwt-secret")]:
-            if getattr(cfg, attr) == dev_default:
+        for attr in ("secret_key", "jwt_secret"):
+            problem = _weak_secret_reason(getattr(cfg, attr))
+            if problem:
                 env_key = attr.upper()
                 raise RuntimeError(
-                    f"{env_key} is still set to its development default. "
-                    f"Set the {env_key} environment variable before running in production."
+                    f"{env_key} {problem}. Generate one with "
+                    f"`python -c 'import secrets; print(secrets.token_urlsafe(48))'` "
+                    f"and set it in the environment before running in production."
                 )
 
         # Not fatal — a deployment may terminate TLS somewhere this process
@@ -390,6 +439,14 @@ def apply_config(app, cfg: AppConfig) -> None:
 
     app.config["METRICS_TOKEN"] = cfg.metrics_token
     app.config["FRONTEND_URL"] = cfg.frontend_url
+    app.config["FRONTEND_LOGIN_SUCCESS_URL"] = (
+        cfg.frontend_login_success_url or f"{cfg.frontend_url.rstrip('/')}/#/login"
+    )
+    app.config["DATA_DIR"] = cfg.data_dir
+    app.config["REPORT_ARTIFACT_DIR"] = cfg.report_artifact_dir
+    app.config["BRANDING_DIR"] = cfg.branding_dir
+    app.config["ATTACHMENT_DIR"] = cfg.attachment_dir
+    app.config["OIDC_REQUIRE_EMAIL_VERIFIED"] = cfg.oidc_require_email_verified
     app.config["OUTBOUND_ALLOW_PRIVATE_URLS"] = cfg.outbound_allow_private_urls
 
     app.config["SQLALCHEMY_DATABASE_URI"] = cfg.database_url

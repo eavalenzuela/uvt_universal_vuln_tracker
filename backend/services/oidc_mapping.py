@@ -1,18 +1,44 @@
 import json
+import logging
 from typing import Iterable
 
 VALID_ROLES = {"Admin", "Analyst", "Viewer"}
 
 
+logger = logging.getLogger(__name__)
+
+
+def _parse_pairs(raw: str) -> dict | None:
+    """Parse ``group:Role,group2:Role`` — the format .env.example used to show.
+
+    The JSON-only parser silently returned {} for it, so every SSO user fell
+    back to the default role with nothing logged.
+    """
+    mapping = {}
+    for chunk in raw.split(","):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        group, sep, role = chunk.rpartition(":")
+        if not sep or not group.strip():
+            return None
+        mapping[group.strip()] = role.strip()
+    return mapping
+
+
 def load_role_mapping(config):
-    raw = config.get("OIDC_ROLE_MAPPING", "")
+    raw = (config.get("OIDC_ROLE_MAPPING", "") or "").strip()
     if not raw:
         return {}
-    try:
-        mapping = json.loads(raw)
-    except json.JSONDecodeError:
-        return {}
+    if raw.startswith("{"):
+        try:
+            mapping = json.loads(raw)
+        except json.JSONDecodeError:
+            mapping = None
+    else:
+        mapping = _parse_pairs(raw)
     if not isinstance(mapping, dict):
+        logger.warning("OIDC_ROLE_MAPPING is not valid JSON or group:Role pairs; ignoring it")
         return {}
 
     normalized = {}

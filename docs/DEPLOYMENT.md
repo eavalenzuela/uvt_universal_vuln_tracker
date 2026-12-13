@@ -59,7 +59,9 @@ All services include health checks; `backend` and `frontend` use `restart: unles
 
 ### Secrets (required in production)
 
-The app **refuses to start** if these are left at their dev defaults.
+Outside `FLASK_ENV=development`/`testing`, the app **refuses to start** if either
+secret is a dev default, still contains a template placeholder (`CHANGE-ME`…),
+or is shorter than 32 characters.
 
 | Variable | Description |
 |----------|-------------|
@@ -104,7 +106,9 @@ The app **refuses to start** if these are left at their dev defaults.
 | `OIDC_SCOPES` | `openid profile email` | Space-separated scopes |
 | `OIDC_GROUPS_CLAIM` | `groups` | JWT claim containing user groups |
 | `OIDC_DEFAULT_ROLE` | `Viewer` | Role for users not matching any group mapping |
-| `OIDC_ROLE_MAPPING` | — | JSON object: `{"group-name": "Admin", "analysts": "Analyst"}` |
+| `OIDC_ROLE_MAPPING` | — | Group → role, as JSON (`{"group-name": "Admin", "analysts": "Analyst"}`) or pairs (`group-name:Admin,analysts:Analyst`). When set, each SSO login re-syncs the user's role; when unset, existing users keep their role. |
+| `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | An SSO login is linked to an existing local account by email only if the IdP asserts `email_verified`. SSO identities are otherwise matched on issuer + subject, never username. Disabled accounts stay disabled. |
+| `FRONTEND_LOGIN_SUCCESS_URL` | `FRONTEND_URL/#/login` | Where the browser is sent after a successful SSO callback. |
 
 ### CORS
 
@@ -151,6 +155,20 @@ The app **refuses to start** if these are left at their dev defaults.
 | `OUTBOUND_ALLOW_PRIVATE_URLS` | `false` | Allow Slack/Jira/notification-webhook deliveries to loopback/private/link-local targets (SSRF guard opt-out for intranet deployments). |
 | `PLUGIN_IMPORT_PATHS` | — | Comma-separated Python module paths for custom plugins |
 | `PLUGIN_DATA_DIR` | — | When set, plugin `file_path` config values must resolve inside this directory. Empty keeps the legacy unrestricted behavior. |
+
+### File storage
+
+All runtime files live under one root so you mount and back up a single volume.
+With Celery enabled, **the backend and the worker must share it**: async PDFs are
+rendered by the worker and downloaded through the backend. docker-compose mounts
+the named volume `uvt-data` at `/app/instance` on both.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DATA_DIR` | Flask instance folder (`/app/instance` in Docker) | Root for report artifacts, branding logos, and vulnerability attachments. |
+| `REPORT_ARTIFACT_DIR` | `DATA_DIR/report_artifacts` | Override for generated exports. |
+| `BRANDING_DIR` | `DATA_DIR/branding` | Override for uploaded PDF logos. |
+| `ATTACHMENT_DIR` | `DATA_DIR/vuln_attachments` | Override for vulnerability evidence files. |
 
 ---
 

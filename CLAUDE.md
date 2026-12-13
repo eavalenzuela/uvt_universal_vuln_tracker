@@ -46,7 +46,7 @@ pytest backend/tests/test_auth.py
 pytest backend/tests/test_auth.py::test_function_name -v
 
 # Frontend smoke tests
-node --test frontend/tests/**/*.test.js
+node --test "frontend/tests/**/*.test.js"   # quoted: Node expands the glob
 # or: npm run test:smoke
 ```
 

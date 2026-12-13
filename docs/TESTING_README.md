@@ -29,7 +29,7 @@ What this covers:
 Run lightweight smoke checks for router guard behavior and API adapter contracts:
 
 ```bash
-node --test frontend/tests/**/*.test.js
+node --test "frontend/tests/**/*.test.js"   # quoted: Node expands the glob
 ```
 
 Smoke tests focus on:
