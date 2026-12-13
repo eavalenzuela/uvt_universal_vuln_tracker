@@ -82,6 +82,57 @@ export async function VulnListView(params = {}) {
   const selectedIds = new Set();
   let currentItems = [];
 
+  // Paging + sorting. The list used to request page 1 only, so analysts could
+  // never reach anything past the 25 most recently updated records.
+  const paging = { page: 1, pageSize: 25, pages: 1 };
+  const sortSelect = el("select", { class: "input max-w-170", "aria-label": "Sort by" },
+    ...[
+      ["updated_at", "Last updated"],
+      ["severity", "Severity"],
+      ["cvss_score", "CVSS"],
+      ["epss_score", "EPSS"],
+      ["sla_due_at", "SLA due"],
+      ["created_at", "Created"],
+      ["status", "Status"],
+      ["title", "Title"],
+    ].map(([value, text]) => el("option", { value, text })),
+  );
+  const orderSelect = el("select", { class: "input max-w-120", "aria-label": "Sort order" },
+    el("option", { value: "desc", text: "Descending" }),
+    el("option", { value: "asc", text: "Ascending" }),
+  );
+  const pageSizeSelect = el("select", { class: "input max-w-120", "aria-label": "Rows per page" },
+    ...["25", "50", "100"].map((n) => el("option", { value: n, text: `${n} / page` })),
+  );
+  const prevPageBtn = el("button", { class: "btn", type: "button", "aria-label": "Previous page" }, "‹ Prev");
+  const nextPageBtn = el("button", { class: "btn", type: "button", "aria-label": "Next page" }, "Next ›");
+  const pageLabel = el("span", { class: "muted", "aria-live": "polite", text: "" });
+  const pager = el("nav", { class: "flex-row-8 flex-wrap mt-8", "aria-label": "Vulnerability pages" },
+    prevPageBtn, pageLabel, nextPageBtn,
+  );
+  const sortBar = el("div", { class: "flex-row-6" },
+    el("span", { class: "filter-label", text: "Sort" }), sortSelect, orderSelect, pageSizeSelect,
+  );
+  const goToPage = (page) => {
+    paging.page = Math.min(Math.max(1, page), paging.pages || 1);
+    load();
+  };
+  prevPageBtn.addEventListener("click", () => goToPage(paging.page - 1));
+  nextPageBtn.addEventListener("click", () => goToPage(paging.page + 1));
+  sortSelect.addEventListener("change", () => {
+    // Sensible default direction per field: urgent-first for severity and
+    // scores, soonest-first for SLA due dates, A→Z for titles.
+    orderSelect.value = sortSelect.value === "sla_due_at" || sortSelect.value === "title" ? "asc" : "desc";
+    paging.page = 1;
+    load();
+  });
+  orderSelect.addEventListener("change", () => { paging.page = 1; load(); });
+  pageSizeSelect.addEventListener("change", () => {
+    paging.pageSize = Number(pageSizeSelect.value) || 25;
+    paging.page = 1;
+    load();
+  });
+
   const selectAllCheckbox = el("input", { type: "checkbox" });
   const selectedCountLabel = el("span", { class: "muted", text: "0 selected" });
   const bulkSeveritySelect = el(
@@ -202,25 +253,37 @@ export async function VulnListView(params = {}) {
     list.innerHTML = "";
     list.appendChild(el("div", { class: "muted", text: "Loading vulnerabilities..." }));
     try {
-      const data = await listVulnerabilities(collectFilterValues({
-        searchInput,
-        statusSelect,
-        severitySelect,
-        attackComplexitySelect,
-        confidentialitySelect,
-        integritySelect,
-        availabilitySelect,
-        componentEcosystemInput,
-        componentNameInput,
-        componentDepthInput,
-      }));
+      const data = await listVulnerabilities({
+        ...collectFilterValues({
+          searchInput,
+          statusSelect,
+          severitySelect,
+          attackComplexitySelect,
+          confidentialitySelect,
+          integritySelect,
+          availabilitySelect,
+          componentEcosystemInput,
+          componentNameInput,
+          componentDepthInput,
+        }),
+        sort: sortSelect.value,
+        order: orderSelect.value,
+        page: paging.page,
+        page_size: paging.pageSize,
+      });
 
       list.innerHTML = "";
       const total = Number(data?.total ?? data?.items?.length ?? 0);
       const shown = data?.items?.length || 0;
+      paging.pages = Math.max(1, Math.ceil(total / paging.pageSize));
+      const first = total ? (paging.page - 1) * paging.pageSize + 1 : 0;
       resultCount.textContent = total
-        ? `Showing ${shown} of ${total} ${total === 1 ? "vulnerability" : "vulnerabilities"}`
+        ? `Showing ${first}–${first + shown - 1} of ${total} ${total === 1 ? "vulnerability" : "vulnerabilities"}`
         : "";
+      pageLabel.textContent = `Page ${paging.page} of ${paging.pages}`;
+      prevPageBtn.disabled = paging.page <= 1;
+      nextPageBtn.disabled = paging.page >= paging.pages;
+      pager.hidden = paging.pages <= 1;
 
       if (!data?.items?.length) {
         currentItems = [];
@@ -248,7 +311,8 @@ export async function VulnListView(params = {}) {
   }
 
   const applyBtn = el("button", { class: "btn" }, "Apply filters");
-  applyBtn.addEventListener("click", load);
+  // New filters mean a new result set: start again from page 1.
+  applyBtn.addEventListener("click", () => { paging.page = 1; load(); });
 
   const exportFormatSelect = el("select", { class: "input max-w-120", "aria-label": "Export format" },
     el("option", { value: "csv", text: "CSV" }),
@@ -350,19 +414,7 @@ export async function VulnListView(params = {}) {
         }),
         visibility,
       });
-      // Populate the assignee picker from the directory endpoint. Every role can
-  // read it now, so this works for Analysts and Viewers too.
-  try {
-    const users = await listActiveUsers();
-    const items = Array.isArray(users) ? users : (users?.items ?? []);
-    items.forEach((u) => bulkAssigneeSelect.appendChild(
-      el("option", { value: String(u.id), text: u.full_name || u.username || u.email || `User ${u.id}` }),
-    ));
-  } catch {
-    // Non-fatal: the rest of the toolbar still works without the picker.
-  }
-
-  await refreshSavedFilters();
+      await refreshSavedFilters();
       toast({ title: "Saved", message: "Filter preset saved." });
     } catch (e) {
       toast({ title: "Save failed", message: e?.message || "Unable to save filter preset" });
@@ -598,7 +650,25 @@ export async function VulnListView(params = {}) {
     headerActions.appendChild(addBtn);
   }
 
-  await refreshSavedFilters();
+  // Populate the bulk assignee picker once, at view load. This block used to
+  // sit inside the "Save current filter" click handler, so the picker stayed
+  // empty until a filter was saved and gained duplicates on every later save.
+  try {
+    const users = await listActiveUsers();
+    const items = Array.isArray(users) ? users : (users?.items ?? []);
+    items.forEach((u) => bulkAssigneeSelect.appendChild(
+      el("option", { value: String(u.id), text: u.full_name || u.username || u.email || `User ${u.id}` }),
+    ));
+  } catch {
+    // Non-fatal: the rest of the toolbar still works without the picker.
+  }
+
+  // A failure here used to throw out of the view and leave the page blank.
+  try {
+    await refreshSavedFilters();
+  } catch (e) {
+    toast({ title: "Saved filters unavailable", message: e?.message || "Could not load saved filters." });
+  }
   try {
     const defaultPayload = await getDefaultVulnerabilityFilter();
     const defaultFilter = defaultPayload?.default;
@@ -633,9 +703,10 @@ export async function VulnListView(params = {}) {
       headerActions,
     ),
     controls,
-    resultCount,
+    el("div", { class: "flex-between flex-wrap gap-12" }, resultCount, sortBar),
     writable ? bulkToolbar : null,
     creationCard,
     list,
+    pager,
   );
 }

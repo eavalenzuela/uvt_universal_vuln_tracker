@@ -263,7 +263,7 @@ def list_vulnerabilities():
           schema:
             type: string
             default: updated_at
-            enum: [id, cve_id, title, severity, cvss_score, status, published_date, last_modified_date, created_at, updated_at, assigned_to]
+            enum: [id, cve_id, title, severity, cvss_score, status, published_date, last_modified_date, created_at, updated_at, assigned_to, sla_due_at, epss_score]
           description: Field to sort by
         - in: query
           name: order

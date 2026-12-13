@@ -1,7 +1,7 @@
 from flask import Blueprint, current_app, jsonify, request
 
 from ..auth import login_required, role_required
-from ..cache import cache_get, cache_set, cache_invalidate
+from ..cache import cache_get, cache_invalidate, cache_set, request_scope_key
 from ..services.product_service import (
     create_product as svc_create_product,
     create_version as svc_create_version,
@@ -66,7 +66,13 @@ def list_products():
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    cache_params = {"page": request.args.get("page", "1"), "per_page": request.args.get("per_page", "25")}
+    # Scoped list: the cache key must carry the caller's scope, or the first
+    # caller's product list is served to everyone (cross-team disclosure).
+    cache_params = {
+        "page": request.args.get("page", "1"),
+        "per_page": request.args.get("per_page", "25"),
+        "_scope": request_scope_key(),
+    }
     cached = cache_get("products_list", cache_params)
     if cached is not None:
         return jsonify(cached)

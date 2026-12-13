@@ -18,13 +18,6 @@ from ..rate_limiter import rate_limit
 from ..services.team_scope import team_scope as _team_scope
 
 
-def _cache_scope_key() -> str:
-    user = getattr(request, "user", None)
-    if user is not None and getattr(user, "role", None) == "Admin":
-        return "admin"
-    return f"user:{getattr(user, 'id', None)}"
-
-
 def _scoped_vuln_base():
     return _team_scope(
         Vulnerability.query,
@@ -942,7 +935,7 @@ def dashboard_summary():
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    from ..cache import cache_get, cache_set
+    from ..cache import cache_get, cache_set, request_scope_key
     filters = request.args
     group_by = request.args.get("group_by") or "Severity"
     range_value = request.args.get("range") or "Last 14 days"
@@ -952,7 +945,7 @@ def dashboard_summary():
         "group_by": group_by,
         "range": range_value,
         **dict(filters),
-        "_scope": _cache_scope_key(),
+        "_scope": request_scope_key(),
     }
     cached = cache_get("dashboard_summary", cache_params)
     if cached is not None:

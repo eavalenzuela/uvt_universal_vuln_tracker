@@ -49,13 +49,13 @@ Broken-today defects and cross-team data leaks. No design decisions required.
   SSO callback set no CSRF cookie, so every write from an SSO session failed.
 
 ### A4. Frontend workflow bugs
-- [ ] Editing a vuln/product **wipes its description** — `el("textarea", {value})`
+- [x] Editing a vuln/product **wipes its description** — `el("textarea", {value})`
   uses `setAttribute`, which textareas ignore (`vulnCard.js:111`,
   `productCard.js:451`, `vulnVersions.js:20`).
-- [ ] Bulk "Assign to" picker is populated inside the *Save filter* click handler
+- [x] Bulk "Assign to" picker is populated inside the *Save filter* click handler
   (`vulnListView.js:353`) — empty until a filter is saved, duplicates after.
-- [ ] Vulnerability list hard-capped at 25 with no pagination or sorting; products at 50.
-- [ ] One failing `refreshSavedFilters()` blanks the whole vuln page (`vulnListView.js:601`).
+- [x] Vulnerability list hard-capped at 25 with no pagination or sorting; products at 50.
+- [x] One failing `refreshSavedFilters()` blanks the whole vuln page (`vulnListView.js:601`).
 
 ### A5. Cross-team data leaks (team scoping)
 - [x] `PATCH /api/vulnerabilities/bulk` + `/batch` load by raw ID, unscoped, uncapped
@@ -68,6 +68,8 @@ Broken-today defects and cross-team data leaks. No design decisions required.
 - [x] Merge candidates list every vuln system-wide and load the full table per
   request (`services/dedup.py:98-103`).
 - [x] Component compare unscoped (`api/components.py:207`).
+- [x] _(found while fixing)_ Products list cache key ignored the caller (scoped
+  query, unscoped key) — cross-team disclosure whenever `CACHE_ENABLED=true`.
 - [x] Analysts can edit org-wide plugin config / `config_override`; feed URLs use raw
   `urlopen` (no `url_guard`, `file://` works) (`plugins.py:269,381`,
   `vuln_feed_plugins.py:199`, `controls_import_plugins.py:169`).
@@ -201,3 +203,11 @@ _(updated as items land)_
   old code. Backend: 466 passed.
   _Open note:_ schedule recipients are still free-form addresses (content is now
   scoped to the creator); consider a recipient-domain allowlist.
+- **2026-12-13 — batch 3** (A4 complete). `el()` writes textarea values as
+  text content (descriptions/notes no longer wiped on edit); bulk assignee picker
+  filled at load; saved-filter failure no longer blanks the page. Vuln list gets
+  paging (25/50/100) + sort (severity, CVSS, EPSS, SLA due, created, status,
+  title); backend sorts severity/status by rank, NULLs last, id tiebreak for
+  stable pages; `sla_due_at`/`epss_score` sortable. Products list paged.
+  Products/dashboard cache keys carry the caller scope. Verified in the browser
+  on the Postgres stack. Backend 469 passed; frontend 44/44.

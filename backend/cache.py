@@ -44,6 +44,26 @@ def _get_client():
         return None
 
 
+def request_scope_key() -> str:
+    """Visibility scope of the current caller, for cache keys of scoped data.
+
+    Team-scoped payloads cached under a key without this were served to every
+    later caller with the same query string — whoever filled the cache first
+    decided what everyone else saw. Admins share one scope (they see all);
+    everyone else is keyed per user, since team membership is per user and the
+    active team header can change what a request sees.
+    """
+    from flask import has_request_context, request
+
+    if not has_request_context():
+        return "system"
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "role", None) == "Admin":
+        return "admin"
+    team = request.headers.get("X-UVT-Team-Id", "")
+    return f"user:{getattr(user, 'id', None)}:team:{team}"
+
+
 def _cache_key(prefix: str, params: dict) -> str:
     """Build a deterministic cache key from a prefix and parameters."""
     raw = json.dumps(params, sort_keys=True, default=str)

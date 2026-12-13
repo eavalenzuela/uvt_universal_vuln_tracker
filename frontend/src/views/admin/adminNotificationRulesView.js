@@ -103,7 +103,8 @@ export async function AdminNotificationRulesView() {
   async function refresh() {
     [rules, products, logs] = await Promise.all([
       listNotificationRules(),
-      listProducts(),
+      // Rule targeting picker: fetch the API maximum, not the default page.
+      listProducts({ per_page: 200 }),
       listNotificationDeliveryLogs(25),
     ]);
     render();

@@ -80,3 +80,13 @@ test('withLoading skips if button is already disabled', async () => {
   await handler({ currentTarget: btn });
   assert.equal(called, false);
 });
+
+test('el() puts a textarea value into its text content, not an ignored attribute', async () => {
+  const { el } = await import('../../src/ui/dom/el.js');
+  const area = el('textarea', { class: 'input', value: 'existing description' });
+  assert.equal(area.textContent, 'existing description');
+  assert.equal(area.getAttribute('value'), undefined);
+
+  const input = el('input', { value: 'kept as attribute' });
+  assert.equal(input.getAttribute('value'), 'kept as attribute');
+});

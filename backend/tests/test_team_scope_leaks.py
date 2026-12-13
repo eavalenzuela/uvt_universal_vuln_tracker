@@ -215,3 +215,53 @@ def test_ingest_title_match_is_team_local(app, world):
         )
         db.session.commit()
         assert again_from_a.id == from_a.id
+
+
+# ---------------------------------------------------------------------------
+# List sorting: severity/status by rank, NULLs last, stable paging.
+# ---------------------------------------------------------------------------
+
+def test_severity_sort_is_by_rank_not_alphabet(app, client, auth_header, admin_user):
+    with app.app_context():
+        for i, sev in enumerate(["Low", "Critical", "Medium", "High"]):
+            db.session.add(Vulnerability(title=f"sev-{i}", severity=sev, status="Open"))
+        db.session.commit()
+    resp = client.get(
+        "/api/vulnerabilities",
+        query_string={"sort": "severity", "order": "desc", "search": "sev-"},
+        headers=auth_header(admin_user),
+    )
+    assert resp.status_code == 200
+    assert [v["severity"] for v in resp.get_json()["items"]] == ["Critical", "High", "Medium", "Low"]
+
+
+def test_paging_is_stable_when_sort_keys_tie(app, client, auth_header, admin_user):
+    with app.app_context():
+        for i in range(30):
+            db.session.add(Vulnerability(title=f"tie-{i:02d}", severity="High", status="Open"))
+        db.session.commit()
+    seen = []
+    for page in (1, 2, 3):
+        resp = client.get(
+            "/api/vulnerabilities",
+            query_string={"sort": "severity", "search": "tie-", "page": page, "page_size": 10},
+            headers=auth_header(admin_user),
+        )
+        seen.extend(v["id"] for v in resp.get_json()["items"])
+    assert len(seen) == 30 and len(set(seen)) == 30
+
+
+def test_cache_scope_key_separates_callers(app, world, admin_user):
+    from flask import request
+
+    from backend.cache import request_scope_key
+
+    keys = set()
+    for user in (world["analyst"], admin_user, None):
+        with app.test_request_context("/api/products"):
+            request.user = user
+            keys.add(request_scope_key())
+    assert len(keys) == 3
+    with app.test_request_context("/api/products", headers={"X-UVT-Team-Id": "7"}):
+        request.user = world["analyst"]
+        assert request_scope_key().endswith("team:7")

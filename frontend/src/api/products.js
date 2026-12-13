@@ -1,7 +1,8 @@
 import { apiFetch } from "./client.js";
 
-export async function listProducts() {
-  return apiFetch("/api/products", { method: "GET" });
+export async function listProducts({ page = 1, per_page = 50 } = {}) {
+  const params = new URLSearchParams({ page: String(page), per_page: String(per_page) });
+  return apiFetch(`/api/products?${params.toString()}`, { method: "GET" });
 }
 
 export async function createProduct(data) {

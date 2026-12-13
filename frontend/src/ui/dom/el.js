@@ -6,6 +6,10 @@ export function el(tag, attrs = {}, ...children) {
     else if (k === "text") node.textContent = v;
     else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
     else if (v === false || v === null || v === undefined) continue;
+    // A <textarea>'s value lives in its text content; setAttribute("value")
+    // is ignored. Every edit form built with el("textarea", { value }) opened
+    // empty, and saving then wiped the stored description/notes.
+    else if (k === "value" && String(tag).toLowerCase() === "textarea") node.textContent = String(v);
     else node.setAttribute(k, String(v));
   }
 

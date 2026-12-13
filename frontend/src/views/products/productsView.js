@@ -13,12 +13,29 @@ export async function ProductsView() {
     el("div", { class: "muted", text: "Loading products..." }),
   );
 
+  // Paging: the list used to show only the API's first page (50 products)
+  // with no way to reach the rest.
+  const paging = { page: 1, perPage: 50, pages: 1 };
+  const prevPageBtn = el("button", { class: "btn", type: "button", "aria-label": "Previous page" }, "‹ Prev");
+  const nextPageBtn = el("button", { class: "btn", type: "button", "aria-label": "Next page" }, "Next ›");
+  const pageLabel = el("span", { class: "muted", "aria-live": "polite", text: "" });
+  const pager = el("nav", { class: "flex-row-8 flex-wrap mt-8", "aria-label": "Product pages", hidden: "hidden" },
+    prevPageBtn, pageLabel, nextPageBtn,
+  );
+  prevPageBtn.addEventListener("click", () => { paging.page = Math.max(1, paging.page - 1); load(); });
+  nextPageBtn.addEventListener("click", () => { paging.page = Math.min(paging.pages, paging.page + 1); load(); });
+
   async function load() {
     list.innerHTML = "";
     list.appendChild(el("div", { class: "muted", text: "Loading products..." }));
     try {
-      const res = await listProducts();
+      const res = await listProducts({ page: paging.page, per_page: paging.perPage });
       const products = Array.isArray(res) ? res : (res?.items || []);
+      paging.pages = Math.max(1, Number(res?.pages) || 1);
+      pageLabel.textContent = `Page ${paging.page} of ${paging.pages}`;
+      prevPageBtn.disabled = paging.page <= 1;
+      nextPageBtn.disabled = paging.page >= paging.pages;
+      pager.hidden = paging.pages <= 1;
       list.innerHTML = "";
       if (!products.length) {
         list.appendChild(el("div", { class: "muted", text: "No products found." }));
@@ -141,5 +158,6 @@ export async function ProductsView() {
     controls,
     editable ? formCard : null,
     list,
+    pager,
   );
 }
