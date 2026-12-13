@@ -24,6 +24,10 @@ import { ProductDependencyGraphView } from "../views/products/productDependencyG
 import { ControlsView } from "../views/controls/controlsView.js";
 import { NotificationsView } from "../views/notifications/notificationsView.js";
 import { SettingsView } from "../views/settings/settingsView.js";
+import { FindingsView } from "../views/findings/findingsView.js";
+import { FindingDetailView } from "../views/findings/findingDetailView.js";
+import { SystemsView } from "../views/systems/systemsView.js";
+import { SystemDetailView } from "../views/systems/systemDetailView.js";
 
 export const ROUTES = [
   { path: "/login", view: LoginView, public: true },
@@ -37,6 +41,12 @@ export const ROUTES = [
   { path: "/vulnerabilities", view: VulnListView, guard: () => requireAuth() },
 
   { path: "/vulnerabilities/:id", view: VulnDetailView, guard: () => requireAuth() },
+
+  // v4: findings (a vulnerability on a system) and the systems inventory.
+  { path: "/findings", view: FindingsView, guard: () => requireAuth() },
+  { path: "/findings/:id", view: FindingDetailView, guard: () => requireAuth() },
+  { path: "/systems", view: SystemsView, guard: () => requireAuth() },
+  { path: "/systems/:id", view: SystemDetailView, guard: () => requireAuth() },
 
   // placeholders for later:
   { path: "/controls", view: ControlsView, guard: () => requireAuth() },

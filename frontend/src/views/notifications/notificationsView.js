@@ -1,5 +1,5 @@
 import { el } from "../../ui/dom/el.js";
-import { deleteNotification, listNotifications, markAllNotificationsRead, markNotificationRead } from "../../api/notifications.js";
+import { deleteNotification, listNotifications, markAllNotificationsRead, markNotificationRead, notificationLink } from "../../api/notifications.js";
 import { removeNotification, setNotifications } from "../../state/store.js";
 
 export function NotificationsView() {
@@ -28,7 +28,9 @@ export function NotificationsView() {
     items.forEach((item) => {
       list.appendChild(el("div", { class: `row gap-8 items-start p-8 ${item.is_read ? "notification-item-read" : "notification-item-unread"}` },
         el("div", { class: "stack flex-1" },
-          el("div", {}, item.message || "Notification"),
+          notificationLink(item)
+            ? el("a", { href: `#${notificationLink(item)}`, text: item.message || "Notification" })
+            : el("div", {}, item.message || "Notification"),
           el("div", { class: "muted" }, item.created_at ? new Date(item.created_at).toLocaleString() : ""),
         ),
         el("button", {

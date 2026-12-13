@@ -371,6 +371,13 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
             "created_by": _user_brief(f.creator),
             "comment_count": len(f.comments),
             "attachment_count": len(f.attachments),
+            # Latest sightings: which scan or webhook delivery saw it, when.
+            "observations": [
+                {"source": o.source, "source_ref": o.source_ref, "observed_at": _iso(o.observed_at)}
+                for o in sorted(f.observations, key=lambda o: (o.observed_at or datetime.min.replace(tzinfo=timezone.utc), o.id),
+                                reverse=True)[:20]
+            ],
+            "observation_count": len(f.observations),
         })
         if v:
             data["vulnerability"].update({

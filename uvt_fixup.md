@@ -474,3 +474,20 @@ _(updated as items land)_
   tests and migration 0008 also on PostgreSQL; frontend 60; Docker image
   rebuilt from the new lock; static-key EventBridge delivery verified end to
   end over HTTP on the stack.
+- **2026-12-13 — v4.4.0** (v4 step 4, first half: findings and systems UI).
+  New pages `/findings` (filters in the URL, summary tiles that apply
+  filters, bulk status/assign, CSV export, scan import), `/findings/:id`
+  (status, severity override with reason, assignee, SLA, risk accept/revoke,
+  admin sign-off/withdraw, vulnerability card, sightings, comments, history),
+  `/systems` and `/systems/:id` (identity and matching key, AWS account,
+  region, ARN with copy and console link, deployed product versions, the
+  system's findings, record a manual finding). Sidebar entries and `g f` /
+  `g y` shortcuts. API: `GET /api/findings/:id/activity`; finding detail
+  includes the latest 20 observations. Notifications about a finding link to
+  it. GuardDuty findings record the ECS task or access key as the location.
+  Fixed along the way: the `hidden` attribute now always wins over component
+  `display` rules (the empty bulk bar showed as a blank strip); history shows
+  user names for `accepted_by` and similar fields. Remaining in step 4: the
+  Vulnerabilities page as the CVE catalog, products per version.
+  Backend 574 (SQLite); findings/systems/ingest/connector tests also on
+  PostgreSQL (59); frontend 68; browser-checked on the Docker stack.

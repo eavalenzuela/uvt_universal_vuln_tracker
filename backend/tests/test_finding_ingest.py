@@ -249,6 +249,7 @@ def test_guardduty_ecs_task_is_recorded_on_its_service():
     assert item.asset.system_type == "service"
     assert item.asset.identifier == f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/prod/payments-api"
     assert "crypto miner" in item.details
+    assert item.location == "task 0f1"
 
 
 def test_securityhub_suppressed_skipped_and_passed_resolves():
@@ -576,3 +577,19 @@ def test_ecr_scan_event_explains_itself(client, auth_header, teams):
     resp = client.post(f"/api/webhooks/ingest/{ep['id']}", data=json.dumps(event).encode(),
                        headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
     assert resp.status_code == 422 and "severity counts" in resp.get_json()["error"]
+
+
+def test_finding_detail_lists_sightings_and_activity(app, client, auth_header, teams):
+    h = auth_header(teams["analyst_a"])
+    _import(client, h, "nessus", NESSUS, "weekly.nessus")
+    _import(client, h, "nessus", NESSUS_RESCAN, "rescan.nessus", resolve_missing="true")
+    _import(client, h, "nessus", NESSUS, "again.nessus")
+    with app.app_context():
+        fid = Finding.query.join(Vulnerability).filter(Vulnerability.cve_id == "CVE-2099-0002").one().id
+    detail = client.get(f"/api/findings/{fid}", headers=h).get_json()
+    assert detail["observation_count"] == 2
+    assert detail["observations"][0]["source_ref"] == "nessus-plugin:1001"
+    activity = client.get(f"/api/findings/{fid}/activity", headers=h).get_json()
+    assert [a["action"] for a in activity] == ["finding.reopened", "finding.auto_resolved", "finding.create"]
+    # Another team cannot read it.
+    assert client.get(f"/api/findings/{fid}/activity", headers=auth_header(teams["analyst_b"])).status_code == 404

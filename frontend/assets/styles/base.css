@@ -170,3 +170,6 @@ a { color: inherit; text-decoration: none; }
 button, input { font: inherit; }
 :focus { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .hidden { display: none !important; }
+
+/* The hidden attribute must win over component display rules (e.g. .action-bar). */
+[hidden] { display: none !important; }

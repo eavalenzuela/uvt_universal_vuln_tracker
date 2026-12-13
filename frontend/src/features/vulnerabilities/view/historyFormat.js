@@ -18,6 +18,15 @@ const FIELD_LABELS = {
   reason: "Reason",
   team_id: "Team",
   body: "Comment",
+  accepted_by: "Accepted by",
+  note: "Note",
+  severity_override: "Severity override",
+  severity_override_reason: "Override reason",
+  package_name: "Package",
+  installed_version: "Installed version",
+  fixed_version: "Fixed version",
+  vulnerability_id: "Vulnerability",
+  system_id: "System",
 };
 
 const ACTION_LABELS = {
@@ -27,10 +36,27 @@ const ACTION_LABELS = {
   "vulnerability.risk_accepted": "Risk accepted",
   "vulnerability.risk_acceptance_revoked": "Risk acceptance revoked",
   "vulnerability.risk_acceptance_expired": "Risk acceptance expired",
+  "finding.create": "Finding recorded",
+  "finding.update": "Updated",
+  "finding.bulk_update": "Updated (bulk)",
+  "finding.reopened": "Reopened: seen again by a scan",
+  "finding.auto_resolved": "Resolved: no longer reported by the scanner",
+  "finding.resolved_at_source": "Resolved at the source",
+  "finding.risk_accepted": "Risk accepted",
+  "finding.risk_revoked": "Risk acceptance revoked",
+  "finding.risk_acceptance_expired": "Risk acceptance expired",
+  "finding.risk_signed_off": "Risk acceptance signed off",
+  "finding.risk_signoff_withdrawn": "Sign-off withdrawn",
+  "finding.comment_add": "Comment added",
+  "finding.comment_delete": "Comment deleted",
+  "finding.attachment_add": "Evidence attached",
+  "finding.attachment_delete": "Evidence removed",
 };
 
 // Bookkeeping that changes on every save and says nothing to a reader.
-const IGNORED_FIELDS = new Set(["field_diff", "updated_at", "created_at", "id"]);
+const IGNORED_FIELDS = new Set(["field_diff", "updated_at", "created_at", "id", "previous_signoff_cleared"]);
+// Fields holding a user id, shown as the user's name.
+const USER_FIELDS = new Set(["assigned_to", "accepted_by", "risk_accepted_by", "severity_override_by", "signed_off_by", "author_id"]);
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const MAX_TEXT = 80;
 
@@ -50,7 +76,7 @@ export function actionLabel(action, tableName) {
 
 export function formatValue(field, value, userName = () => null) {
   if (value === null || value === undefined || value === "") return "—";
-  if (field === "assigned_to") return userName(value) || `User ${value}`;
+  if (USER_FIELDS.has(field)) return userName(value) || `User ${value}`;
   if (typeof value === "string" && ISO_DATETIME.test(value)) {
     // The user's local date, matching the date they picked.
     const d = new Date(value);

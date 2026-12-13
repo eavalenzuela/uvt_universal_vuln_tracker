@@ -28,3 +28,12 @@ export async function markAllNotificationsRead() {
 export async function deleteNotification(notificationId, mode = "delete") {
   return apiFetch(`/api/notifications/${notificationId}${qp({ mode })}`, { method: "DELETE" });
 }
+
+/** Where a notification (or live-event payload) points: its finding when it
+ * is about one, otherwise its vulnerability; null when neither. */
+export function notificationLink(item) {
+  const findingId = item?.finding_id ?? item?.finding?.id;
+  if (findingId) return `/findings/${findingId}`;
+  if (item?.vulnerability_id) return `/vulnerabilities/${item.vulnerability_id}`;
+  return null;
+}

@@ -16,6 +16,12 @@ export function exportVulnerabilities(filters = {}, format = "csv", options = {}
   return apiFetch(withParams("/api/reports/vulnerabilities/export", params), { method: "GET" });
 }
 
+export function exportFindings(filters = {}, format = "csv", options = {}) {
+  const params = { ...filters, format };
+  if (options.pdfLayout) params.pdf_layout = options.pdfLayout;
+  return apiFetch(withParams("/api/reports/findings/export", params), { method: "GET" });
+}
+
 export function exportDashboardSummary(filters = {}, format = "csv", options = {}) {
   const params = { ...filters, format };
   if (options.pdfLayout) params.pdf_layout = options.pdfLayout;

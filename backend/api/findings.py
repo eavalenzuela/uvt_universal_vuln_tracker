@@ -20,6 +20,7 @@ from werkzeug.utils import secure_filename
 from ..auth import login_required, role_required
 from ..database import db
 from ..models import (
+    AuditLog,
     Finding,
     FindingAttachment,
     FindingComment,
@@ -303,6 +304,43 @@ def get_finding(finding_id: int):
           description: Not found or not visible
     """
     return jsonify(finding_json(get_finding_or_404(finding_id), detail=True))
+
+
+@bp.get("/findings/<int:finding_id>/activity")
+@login_required
+def finding_activity(finding_id: int):
+    """History of one finding: created, updated, reopened, auto-resolved,
+    risk decisions (newest first, at most 250).
+    ---
+    get:
+      summary: Finding activity
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: "[{id, action, old_values, new_values, created_at, user}]"
+        404:
+          description: Not found or not visible
+    """
+    finding = get_finding_or_404(finding_id)
+    logs = (
+        AuditLog.query.filter(AuditLog.table_name == "findings", AuditLog.record_id == finding.id)
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .limit(250)
+        .all()
+    )
+    return jsonify([
+        {
+            "id": log.id,
+            "action": log.action,
+            "table_name": log.table_name,
+            "old_values": log.old_values,
+            "new_values": log.new_values,
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+            "user": {"id": log.user.id, "username": log.user.username} if log.user else None,
+        }
+        for log in logs
+    ])
 
 
 @bp.patch("/findings/<int:finding_id>")

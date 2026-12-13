@@ -91,10 +91,13 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    import UI gains a target system and "resolve what the scan no longer
    reports". AWS resources and findings are first-class (Security Hub,
    Inspector/ECR enhanced, ECR basic, GuardDuty; files and EventBridge events).
-4. **Frontend.** Systems inventory (list, detail with its findings); Findings
-   list (dense table, filters in URL) and detail (triage bar, sign-off);
-   Vulnerabilities page becomes the CVE catalog (facts, affected app versions,
-   findings across systems); products show vulnerabilities per version.
+4. **Frontend.** ✅ v4.4.0: Systems inventory (list, detail with its findings,
+   cloud identity, deployments); Findings list (dense table, filters in URL,
+   summary tiles, bulk triage) and detail (triage bar, severity override,
+   risk acceptance and sign-off, sightings, comments, history); notifications
+   link to findings. Still to do: Vulnerabilities page becomes the CVE catalog
+   (facts, affected app versions, findings across systems); products show
+   vulnerabilities per version.
 5. **Remove the v3 instance model.** Drop workflow columns from
    `vulnerabilities`, old endpoints and UI, dedup/merge of instances.
 6. **Team isolation hardening.** No auto-enroll, per-user default team, OIDC

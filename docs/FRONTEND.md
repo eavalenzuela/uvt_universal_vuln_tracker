@@ -45,6 +45,10 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 | `/` | DashboardView | Multi-widget executive summary with configurable layout |
 | `/vulnerabilities` | VulnListView | Filtered list with bulk operations, saved presets, export |
 | `/vulnerabilities/:id` | VulnDetailView | Full detail: metadata, versions, vectors, impacts, comments, watchers, merge |
+| `/findings` | FindingsView | Findings (a vulnerability on a system): filters in the URL, summary tiles, bulk triage, CSV export, scan import |
+| `/findings/:id` | FindingDetailView | Triage (status, severity override, assignee), risk acceptance and admin sign-off, sightings, comments, history |
+| `/systems` | SystemsView | Systems inventory (hosts, images, containers, services, AWS resources) with open-finding counts |
+| `/systems/:id` | SystemDetailView | Identity and cloud details (ARN, console link), deployed product versions, the system's findings, record a manual finding |
 | `/products` | ProductsView | Product catalog as cards with create/edit/delete |
 | `/products/:id` | ProductDetailView | Product metadata, versions, components per version |
 | `/products/component-diff` | ProductComponentDiffView | Side-by-side component comparison between two versions |
@@ -98,6 +102,16 @@ Features: drag-to-reorder, toggle visibility, save/load layout presets (local + 
 ### Vulnerability List (`/vulnerabilities`)
 
 Filters: search (title/CVE), status, severity, attack complexity, CIA impact, component ecosystem/name/depth. Cards with expandable details and inline editing. Bulk toolbar for batch severity/status/assignee/SLA updates. Saved filter presets, pagination, sortable, export.
+
+### Findings (`/findings`, `/findings/:id`)
+
+A finding is one vulnerability on one system (v4 model). The list keeps every filter in the URL (`findingFiltersToQuery` in `features/findings/findingShared.js`), so links from the dashboard, systems and notifications land on a filtered view. Default status filter is "Open,In Progress". Summary tiles come from `GET /api/findings/summary` with the current filters minus status and paging; clicking one applies it. Bulk bar: set status, assign to me, unassign.
+
+The detail page shows the effective severity (and the scanner's, when overridden with a reason), the SLA, the risk banner (accept/revoke for analysts; sign off/withdraw for admins, non-blocking), the vulnerability card, sightings (`observations`, latest 20), comments, and history from `GET /api/findings/:id/activity`.
+
+### Systems (`/systems`, `/systems/:id`)
+
+Imports create systems automatically; "Add system" covers anything no scanner reports. The detail page shows the matching key imports use, the cloud identity (provider, account, region, resource type, ARN with copy and an AWS console link for ECS services, EC2 instances and Lambda functions), deployed product versions (add/remove), and the system's findings (unresolved by default). Keyboard: `g f` Findings, `g y` Systems.
 
 ### Vulnerability Detail (`/vulnerabilities/:id`)
 
@@ -169,12 +183,14 @@ Per-user preferences: timezone, default vulnerability filter, notification chann
 | `users.js` | User CRUD, invite, impersonate, toggle active, export, API tokens, active user list |
 | `auditLogs.js` | Audit log listing with filters |
 | `plugins.js` | Plugin listing, config, import sources, validate, register |
-| `reports.js` | Export vulns/dashboard (CSV/JSON/PDF), `waitForReportArtifact()` polling helper, templates, schedules, dashboard summary, risk trends |
+| `reports.js` | Export vulns/findings/dashboard (CSV/JSON/PDF), `waitForReportArtifact()` polling helper, templates, schedules, dashboard summary, risk trends |
 | `dashboardLayoutPresets.js` | Layout preset CRUD |
 | `teams.js` | Team CRUD + member management (F15) |
 | `branding.js` | PDF branding GET/PUT + logo upload/delete (F17 Slice 3) |
 | `userPreferences.js` | Per-user preferences GET/PATCH (F16) |
 | `search.js` | Cross-entity search (F9) |
+| `findings.js` | Findings list/summary/detail/update/bulk, activity, risk accept/revoke, admin sign-off, comments (v4) |
+| `systems.js` | Systems CRUD and deployments (v4) |
 
 ---
 

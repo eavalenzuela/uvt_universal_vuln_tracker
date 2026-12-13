@@ -24,6 +24,8 @@ const ICONS = {
   send: "M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z",
   clock: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2",
   link: "M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7",
+  target: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 18a6 6 0 100-12 6 6 0 000 12zM12 14a2 2 0 100-4 2 2 0 000 4z",
+  server: "M20 3H4a1 1 0 00-1 1v5a1 1 0 001 1h16a1 1 0 001-1V4a1 1 0 00-1-1zM20 14H4a1 1 0 00-1 1v5a1 1 0 001 1h16a1 1 0 001-1v-5a1 1 0 00-1-1zM7 6.5h.01M7 17.5h.01",
   image: "M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2zM8.5 10a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM21 15l-5-5L5 21",
 };
 
@@ -47,6 +49,7 @@ export const NAV_GROUPS = [
     label: "Work",
     items: [
       { label: "Dashboard", path: "/", icon: "dashboard" },
+      { label: "Findings", path: "/findings", icon: "target" },
       { label: "Vulnerabilities", path: "/vulnerabilities", icon: "shield" },
       { label: "Notifications", path: "/notifications", icon: "bell" },
     ],
@@ -54,6 +57,7 @@ export const NAV_GROUPS = [
   {
     label: "Inventory",
     items: [
+      { label: "Systems", path: "/systems", icon: "server" },
       { label: "Products", path: "/products", icon: "box" },
       { label: "Component diff", path: "/products/component-diff", icon: "compare" },
       { label: "Controls", path: "/controls", icon: "check" },
@@ -126,7 +130,9 @@ function eventSummary(entry) {
     return `Rule event on vulnerability #${payload?.vulnerability_id || "?"}`;
   }
   if (type === "scheduled_scan_escalation_logged") {
-    return `Escalation step ${payload?.escalation_step || 0} on #${payload?.vulnerability_id || "?"}`;
+    return payload?.finding_id
+      ? `Escalation step ${payload?.escalation_step || 0} on finding #${payload.finding_id}`
+      : `Escalation step ${payload?.escalation_step || 0} on #${payload?.vulnerability_id || "?"}`;
   }
   if (type === "risk_acceptance_expired") {
     return `Risk acceptance expired on #${payload?.vulnerability_id || "?"}`;

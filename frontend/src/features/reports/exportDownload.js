@@ -1,6 +1,7 @@
 import {
   downloadReportArtifact,
   exportDashboardSummary,
+  exportFindings,
   exportVulnerabilities,
   waitForReportArtifact,
 } from "../../api/reports.js";
@@ -8,6 +9,7 @@ import {
 const EXPORTERS = {
   vulnerabilities: exportVulnerabilities,
   dashboard_summary: exportDashboardSummary,
+  findings: exportFindings,
 };
 
 /**

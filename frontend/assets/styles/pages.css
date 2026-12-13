@@ -10,3 +10,47 @@
 .muted { color: var(--color-text-muted); }
 .form-grid { display: grid; gap: var(--spacing-md); }
 .form-actions { display: flex; gap: var(--spacing-sm); margin-top: var(--spacing-md); }
+
+/* ---------------------------------------------------------------------------
+ * v4: Systems and Findings pages
+ * ------------------------------------------------------------------------- */
+.items-center { align-items: center; }
+.gap-4 { gap: 4px; }
+.text-truncate { display: block; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Clickable headline numbers above a list; each applies a filter. */
+.summary-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--spacing-sm); }
+.summary-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-surface); color: inherit; font: inherit; text-align: left;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer;
+}
+.summary-tile:hover, .summary-tile:focus-visible { border-color: var(--color-primary-border); }
+.summary-value { font-size: 1.4rem; font-weight: 600; line-height: 1.2; }
+.summary-label { font-size: 0.8rem; color: var(--color-text-muted); }
+.summary-tile.tile-critical .summary-value { color: var(--severity-critical); }
+.summary-tile.tile-high .summary-value { color: var(--severity-high); }
+.summary-tile.tile-breached .summary-value { color: var(--color-danger); }
+
+/* Removable filter chips ("System: web-01 ×"). */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: var(--spacing-sm);
+  padding: 2px 4px 2px 10px; border-radius: 999px;
+  background: var(--color-accent-subtle); border: 1px solid var(--color-primary-border); font-size: 0.85rem;
+}
+.chip-remove {
+  border: 0; background: transparent; color: inherit; cursor: pointer;
+  font-size: 1rem; line-height: 1; padding: 2px 6px; border-radius: 999px;
+}
+.chip-remove:hover, .chip-remove:focus-visible { background: var(--color-surface-raised); }
+
+/* Label/value facts in two columns, wrapping to one on narrow screens. */
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--spacing-md) var(--spacing-lg); }
+.facts dt { font-size: 0.8rem; color: var(--color-text-muted); }
+.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.mb-0 { margin-bottom: 0; }
+/* Two cards side by side on wide screens. */
+.grid-2-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 var(--spacing-md); }
+.plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--spacing-xs); }
+.code-wrap { display: block; overflow-wrap: anywhere; white-space: normal; margin-top: 2px; }

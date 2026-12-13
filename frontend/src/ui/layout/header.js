@@ -1,6 +1,6 @@
 import { el } from "../dom/el.js";
 import { logout } from "../../api/auth.js";
-import { listNotifications, markAllNotificationsRead, markNotificationRead } from "../../api/notifications.js";
+import { listNotifications, markAllNotificationsRead, markNotificationRead, notificationLink } from "../../api/notifications.js";
 import { getState, logoutSession, markAllNotificationsReadLocal, setCurrentTeam, setNotifications } from "../../state/store.js";
 import { isAuthed } from "../../state/permissions.js";
 import { navigate, route } from "../../router/router.js";
@@ -300,9 +300,8 @@ export function renderHeader() {
                 }
                 dropdownOpen = false;
                 renderHeader();
-                if (item.vulnerability_id) {
-                  navigate(`/vulnerabilities/${item.vulnerability_id}`);
-                }
+                const target = notificationLink(item);
+                if (target) navigate(target);
               },
             },
             `${item.message || "Notification"} ${relativeTime(item.created_at) ? `· ${relativeTime(item.created_at)}` : ""}`),

@@ -322,6 +322,17 @@ def guardduty_asset(resource: Mapping, *, account: str | None, region: str | Non
                     identifier=f"aws:{account}:{region}:{rtype}", cloud_resource_type=str(rtype), **base)
 
 
+def _guardduty_location(resource: Mapping) -> str | None:
+    """Where on the system: the ECS task, or the access key, when known."""
+    task = _g(_g(resource, "EcsClusterDetails") or {}, "TaskDetails") or {}
+    if _g(task, "Arn"):
+        return "task " + str(_g(task, "Arn")).split("/")[-1][:120]
+    key = _g(resource, "AccessKeyDetails") or {}
+    if _g(key, "AccessKeyId"):
+        return f"access key {_g(key, 'AccessKeyId')}"
+    return None
+
+
 def parse_guardduty(payload: Any) -> Iterable[NormalizedVuln]:
     findings = _envelope(payload, list_keys=("Findings", "findings"),
                          single_marker=lambda p: bool(_g(p, "Type")) and isinstance(_g(p, "Resource"), Mapping))
@@ -338,7 +349,7 @@ def parse_guardduty(payload: Any) -> Iterable[NormalizedVuln]:
             cve_id=None, title=f"GuardDuty: {ftype}"[:255], severity=_guardduty_severity(_g(f, "Severity")),
             description=f"Amazon GuardDuty finding type {ftype}.",
             raw_payload={"finding_id": _g(f, "Id"), "arn": _g(f, "Arn"), "type": ftype},
-            asset=asset, details=f"{title}\n\n{description}".strip(), location=_g(resource, "ResourceType"),
+            asset=asset, details=f"{title}\n\n{description}".strip(), location=_guardduty_location(resource),
             source_ref=_g(f, "Arn") or _g(f, "Id"), state="resolved" if archived else "open",
         )
 

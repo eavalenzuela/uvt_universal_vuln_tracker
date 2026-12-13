@@ -86,7 +86,9 @@ function startLiveNotificationStream() {
     handleLiveEvent(evt, (payload) => {
       toast({
         title: "Escalation logged",
-        message: `Vulnerability #${payload?.vulnerability_id || "?"} escalation step ${payload?.escalation_step || 0}.`,
+        message: payload?.finding_id
+          ? `Finding #${payload.finding_id} escalation step ${payload?.escalation_step || 0}.`
+          : `Vulnerability #${payload?.vulnerability_id || "?"} escalation step ${payload?.escalation_step || 0}.`,
       });
     });
   });
