@@ -856,3 +856,32 @@ input[type="radio"] {
   height: 20px;
   margin: 2px;
 }
+
+/* ── Vulnerability detail: triage bar, risk banner, timeline ── */
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+}
+.action-field select { min-width: 140px; }
+.action-bar-end { margin-left: auto; display: flex; gap: var(--spacing-sm); flex-wrap: wrap; }
+.risk-banner { border-left: 4px solid var(--severity-high); }
+.risk-banner-expired { border-left-color: var(--color-danger); }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 var(--spacing-md); border-left: 2px solid var(--color-border-subtle); }
+.timeline-item { position: relative; padding: 0 0 var(--spacing-md) var(--spacing-sm); }
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--spacing-md) - 5px);
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.change-list { margin: var(--spacing-xs) 0 0; padding-left: var(--spacing-lg); }
+.change-list li { overflow-wrap: anywhere; }
+details.card > summary { cursor: pointer; }

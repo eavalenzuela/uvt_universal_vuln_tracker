@@ -203,3 +203,11 @@ export async function watchVulnerability(id) {
 export async function unwatchVulnerability(id, userId) {
   return apiFetch(`/api/vulnerabilities/${id}/watch/${userId}`, { method: "DELETE" });
 }
+
+export async function acceptVulnerabilityRisk(id, { reason, until }) {
+  return apiFetch(`/api/vulnerabilities/${id}/risk-acceptance`, { method: "POST", body: { reason, until } });
+}
+
+export async function revokeVulnerabilityRiskAcceptance(id) {
+  return apiFetch(`/api/vulnerabilities/${id}/risk-acceptance`, { method: "DELETE" });
+}

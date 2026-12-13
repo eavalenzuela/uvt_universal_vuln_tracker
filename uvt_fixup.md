@@ -117,9 +117,13 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 
 - [ ] Vulnerability list → dense sortable/paged **table** (shared `dataTable` exists);
   collapse filter/saved-filter/bulk toolbars; filters in the URL.
-- [ ] Vulnerability detail: action bar (status, assignee, severity, SLA, accept risk);
+- [x] Vulnerability detail: action bar (status, assignee, severity, SLA, accept risk);
   cap merge candidates (top 5, min score) in a collapsible section; render history
   as a readable timeline instead of raw JSON; confirm comment delete.
+  _(found while fixing: risk acceptance had a complete API but no UI at all;
+  PUT ignores `sla_due_at` although its OpenAPI lists it — SLA is policy-derived,
+  so the bar shows it read-only; SLA still shows "breached" while risk is
+  accepted — belongs to the risk-acceptance workflow item below.)_
 - [ ] Single-item edit form gains assignee; real `<label>`s on all edit forms.
 - [ ] Import UI: SBOM upload per product version; scanner import (Nessus/Qualys/Trivy).
 - [ ] UIs for webhooks and SLA policy.
@@ -244,3 +248,14 @@ _(updated as items land)_
   for the ~200 legacy calls), dismiss button, longer error timeout, pause on
   hover, capped at five. All verified in the browser. Backend 484, frontend 49;
   CI green for batch 4 including the new Postgres and Docker smoke jobs.
+- **2026-12-13 — batch 6** (vulnerability detail). Triage bar on the detail page:
+  status, severity, assignee (+ "Assign to me"), SLA at a glance, accept/revoke
+  risk (form with reason ≥10 chars and a review-by date, default 90 days, max
+  365) — the backend API existed but nothing in the UI called it. Risk banner
+  (amber; red when expired). Possible duplicates folded into a collapsed section,
+  top 5. History and Activity (which listed every event twice) merged into one
+  readable timeline ("Severity: High → Critical", user names, local dates) —
+  no raw JSON left. Comment delete asks first. Dates show the user's local day
+  (slicing UTC showed the 14th for a choice of the 13th). Viewers keep the
+  read-only page. New `formModal` for multi-field dialogs. Browser-verified;
+  frontend 53.
