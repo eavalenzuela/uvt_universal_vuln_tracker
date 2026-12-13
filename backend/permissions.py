@@ -126,6 +126,9 @@ ROUTE_SCOPES: dict[str, tuple[str, str]] = {
     "/api/controls": _rw(SCOPE_CONTROLS_READ, SCOPE_CONTROLS_WRITE),
     "/api/attack_vectors": _rw(SCOPE_ATTACK_VECTORS_READ, SCOPE_ATTACK_VECTORS_WRITE),
     "/api/terminal_impacts": _rw(SCOPE_TERMINAL_IMPACTS_READ, SCOPE_TERMINAL_IMPACTS_WRITE),
+    # Systems are inventory alongside products; findings are vulnerability work.
+    "/api/systems": _rw(SCOPE_PRODUCTS_READ, SCOPE_PRODUCTS_WRITE),
+    "/api/findings": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
 
     # --- search spans vulnerabilities, products and comments, so it needs the
     # --- broadest read of the three, not the weakest.

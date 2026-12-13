@@ -348,3 +348,17 @@ _(updated as items land)_
   new product link brings a stricter override; feed imports (NVD/KEV) are left
   alone. Webhook create/update reject a nonexistent version. First tests for
   webhook ingest and scanner import. Browser-verified; backend 504, frontend 58.
+- **2026-12-13 — v4.0.0** (findings model, step 1 of the
+  [v4 plan](docs/plans/v4-vulnerabilities-findings-systems.md)). Phase B
+  decisions recorded above. New `systems`, `system_deployments`, `findings`,
+  `finding_comments`, `finding_attachments`, `finding_observations` (migration
+  0004, additive; up/down/up verified on PostgreSQL). `/api/systems` (CRUD,
+  open counts by effective severity, deployments of team-visible product
+  versions; moving a system moves its findings) and `/api/findings` (filters
+  incl. SLA state, effective severity, system type/environment, assignee
+  me/unassigned, awaiting sign-off; bulk; severity override with a required
+  reason that re-dates the SLA; risk acceptance in effect immediately; Admin
+  sign-off and withdrawal, cleared when the acceptance is replaced or revoked;
+  comments; attachments). Isolated from the start: no NULL team, assignees must
+  be in the finding's team. All writes audited. The v3 vulnerability workflow
+  is untouched until step 5. Backend 521 (new tests also on PostgreSQL).

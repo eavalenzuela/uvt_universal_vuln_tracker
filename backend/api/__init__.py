@@ -30,6 +30,8 @@ from .user_preferences import bp as user_preferences_bp
 from .scanner_imports import bp as scanner_imports_bp
 from .teams import bp as teams_bp
 from .branding import bp as branding_bp
+from .systems import bp as systems_bp
+from .findings import bp as findings_bp
 
 
 _BLUEPRINTS = [
@@ -65,6 +67,8 @@ _BLUEPRINTS = [
     scanner_imports_bp,
     teams_bp,
     branding_bp,
+    systems_bp,
+    findings_bp,
 ]
 
 

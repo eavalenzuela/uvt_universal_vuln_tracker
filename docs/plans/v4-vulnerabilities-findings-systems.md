@@ -57,7 +57,7 @@ system can be auto-resolved (per-import option, later step).
 
 ## Steps (each a v4.x minor, shipped working)
 
-1. **Schema + API foundation.** Models and migration 0004 for `systems`,
+1. ✅ **Schema + API foundation** (v4.0.0). Models and migration 0004 for `systems`,
    `system_deployments`, `findings`, `finding_comments`,
    `finding_attachments`, `finding_observations`. `/api/systems` CRUD,
    `/api/findings` list/filter/detail/update/bulk, comments, attachments, risk

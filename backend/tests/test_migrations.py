@@ -88,7 +88,7 @@ def test_migrated_schema_has_expected_tables(migrated_app):
     with migrated_app.app_context():
         tables = set(inspect(db.engine).get_table_names())
 
-    for expected in ("users", "vulnerabilities", "products", "teams",
+    for expected in ("users", "vulnerabilities", "products", "teams", "systems", "findings",
                      "webhook_endpoints", "alembic_version"):
         assert expected in tables, f"migrations did not create {expected!r}"
 

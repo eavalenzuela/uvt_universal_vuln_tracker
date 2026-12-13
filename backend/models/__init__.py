@@ -40,6 +40,18 @@ from .vulnerabilities import (
     VulnerabilityAttachment,
 )
 
+from .systems import (
+    System,
+    SystemDeployment,
+)
+
+from .findings import (
+    Finding,
+    FindingComment,
+    FindingAttachment,
+    FindingObservation,
+)
+
 from .notifications import (
     Notification,
     NotificationRule,
@@ -83,6 +95,12 @@ from .branding import (
 )
 
 __all__ = [
+    "System",
+    "SystemDeployment",
+    "Finding",
+    "FindingComment",
+    "FindingAttachment",
+    "FindingObservation",
     "Team",
     "UserTeam",
     "User",

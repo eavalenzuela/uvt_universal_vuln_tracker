@@ -43,7 +43,7 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 
 ### API Blueprints (`api/`)
 
-31 route modules organized by domain. Every route is also reachable under `/api/v1/*` via WSGI alias middleware (F18).
+33 route modules organized by domain. Every route is also reachable under `/api/v1/*` via WSGI alias middleware (F18).
 
 | Module | Prefix | Purpose |
 |--------|--------|---------|
@@ -54,6 +54,8 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | `attack_vectors.py` | `/api/attack_vectors` | Attack vector CRUD + vulnerability mapping |
 | `terminal_impacts.py` | `/api/terminal_impacts` | Terminal impact CRUD + vulnerability mapping |
 | `vuln_crud.py` | `/api/vulnerabilities` | Vulnerability CRUD, merge, enrich, activity/history |
+| `systems.py` | `/api/systems` | Systems (hosts, VMs, containers, images, cloud resources, services): CRUD, open-finding counts, deployments of product versions (v4) |
+| `findings.py` | `/api/findings` | Findings (a vulnerability in a system): list/filter, CRUD, bulk, severity override, risk acceptance + Admin sign-off, comments, attachments (v4) |
 | `vuln_comments.py` | `/api/vulnerabilities` | Comment threads on vulnerabilities |
 | `vuln_versions.py` | `/api/vulnerabilities` | Affected product version associations |
 | `vuln_bulk.py` | `/api/vulnerabilities` | Batch/bulk updates, watchers |
@@ -88,6 +90,7 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `vulnerability_service.py` | Vulnerability CRUD with validation and SLA recomputation |
 | `vulnerability_query.py` | Dynamic query builder for vulnerability filtering |
 | `vuln_ingest.py` | Normalized vulnerability ingestion from any source |
+| `findings.py` | Systems and findings: team resolution, effective severity, finding SLA, list query builder (v4) |
 | `product_service.py` | Product CRUD, versions, owners, control associations |
 | `sbom_ingest.py` | CycloneDX/SPDX SBOM parsing, component + dependency creation |
 | `component_correlation.py` | Links vulnerabilities to affected components (PURL/CPE matching) |
@@ -150,6 +153,14 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 - `SlaPolicy` — severity-based SLA policy (JSON)
 - `SavedVulnerabilityFilter` — saved filter presets (private/team)
 - `DashboardLayoutPreset` — dashboard widget layout presets
+
+**Systems and findings** (`models/systems.py`, `models/findings.py`, v4; see
+[the v4 plan](plans/v4-vulnerabilities-findings-systems.md)). A vulnerability is
+the CVE; a finding is that vulnerability in one system and carries the workflow:
+- `System` — host / vm / container / image / cloud_resource / service / other; `identifier` (import matching key, unique per team and type), hostname, FQDN, IPs, image ref, environment, criticality; always owned by one team
+- `SystemDeployment` — a system runs a product version
+- `Finding` — unique per (vulnerability, system); status, SLA, `severity_override` + reason (effective severity drives SLA and filters), package/version/location, first/last seen, risk acceptance (in effect immediately) and a separate Admin sign-off (`risk_signoff_by/at/note`, cleared when the acceptance is replaced or revoked); `team_id` follows the system
+- `FindingComment`, `FindingAttachment`, `FindingObservation`
 
 **Notifications** (`models/notifications.py`):
 - `Notification` — per-user in-app notifications
