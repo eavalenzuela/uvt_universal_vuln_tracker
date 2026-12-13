@@ -122,6 +122,7 @@ or is shorter than 32 characters.
 |----------|---------|-------------|
 | `RATE_LIMIT_ENABLED` | `true` | Master switch |
 | `RATE_LIMIT_BACKEND` | `memory` | Use `redis` for multi-worker/multi-instance deployments |
+| `RATE_LIMIT_TRUSTED_PROXIES` | `1` | Reverse proxies in front of the backend that append to `X-Forwarded-For`. Used for rate limiting, audit IPs and webhook logs. See [Client IPs behind proxies](#client-ips-behind-proxies) |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection URL |
 | `RATE_LIMIT_AUTH_LOGIN_LIMIT` | `5` | Login attempts per window |
 | `RATE_LIMIT_AUTH_LOGIN_WINDOW_SECONDS` | `60` | Login window (seconds) |
@@ -187,7 +188,8 @@ The included `docker-compose.yml` runs all four services. Suitable for single-se
 2. Set `CORS_ALLOWED_ORIGINS` to your actual domain
 3. Set `FRONTEND_URL` to your actual frontend URL
 4. Set `RATE_LIMIT_BACKEND=redis`
-5. Consider placing an external reverse proxy (Caddy, Traefik, or cloud LB) in front for TLS termination
+5. Consider placing an external reverse proxy (Caddy, Traefik, or cloud LB) in front for TLS termination,
+   and if you do, set `RATE_LIMIT_TRUSTED_PROXIES=2` (see below)
 6. Use a named volume or external PostgreSQL for data durability
 
 **TLS termination example with Caddy:**
@@ -199,7 +201,27 @@ your-domain.com {
 }
 ```
 
-Then set `CORS_ALLOWED_ORIGINS=https://your-domain.com` and `AUTH_COOKIE_SECURE=true`.
+Then set `CORS_ALLOWED_ORIGINS=https://your-domain.com`, `AUTH_COOKIE_SECURE=true`
+and `RATE_LIMIT_TRUSTED_PROXIES=2`.
+
+#### Client IPs behind proxies
+
+The backend takes the client address from `X-Forwarded-For`, trusting only the
+rightmost `RATE_LIMIT_TRUSTED_PROXIES` entries: each proxy you run appends the
+address it received the request from, and anything further left was written by
+the client and can be forged. The number must match your topology exactly:
+
+| Topology | Hops | Setting |
+|---|---|---|
+| Browser → bundled nginx → backend (plain `docker compose up`) | 1 | `1` (default) |
+| Browser → Caddy / Traefik / cloud LB → bundled nginx → backend | 2 | `2` |
+| Browser → gunicorn directly (no proxy) | 0 | `0` |
+
+Too low, and every user appears to come from your proxy's address: they share
+one login/rate-limit bucket and audit logs show the proxy. Too high, and a client
+can pick its own address by sending `X-Forwarded-For`, dodging per-IP login
+throttling. To check, sign in and look at the newest `LOGIN_SUCCESS` row under
+**Admin → Audit log**: its IP should be your own public address.
 
 ### Option 2: Standalone (no Docker)
 

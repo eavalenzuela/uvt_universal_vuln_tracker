@@ -44,6 +44,18 @@ def _query_visible_templates(user):
     )
 
 
+def _audit_template(action, template):
+    from ..services.audit import record_audit
+    record_audit(action, "report_templates", template.id, team_id=template.team_id, new_values={
+        "name": template.name,
+        "report_type": template.report_type,
+        "delivery_channel": template.delivery_channel,
+        "recipients": template.recipients_json or [],
+        "visibility": template.visibility,
+        "filters": template.filters_json or {},
+    })
+
+
 def _can_manage_template(user, template):
     return user.role == "Admin" or template.owner_id == user.id
 
@@ -216,6 +228,8 @@ def create_report_template():
         team_id=getattr(request, "current_team_id", None),
     )
     db.session.add(template)
+    db.session.flush()
+    _audit_template("report_template.create", template)
     db.session.commit()
     return jsonify(_serialize_template(template)), 201
 
@@ -335,6 +349,7 @@ def update_report_template(template_id):
         template.delivery_preferences_json = prefs
 
     db.session.add(template)
+    _audit_template("report_template.update", template)
     db.session.commit()
     return jsonify(_serialize_template(template))
 
@@ -378,6 +393,7 @@ def delete_report_template(template_id):
     template = _query_visible_templates(user).filter(ReportTemplate.id == template_id).first_or_404()
     if not _can_manage_template(user, template):
         return error_response("Forbidden", status_code=403)
+    _audit_template("report_template.delete", template)
     db.session.delete(template)
     db.session.commit()
     return jsonify({"ok": True})

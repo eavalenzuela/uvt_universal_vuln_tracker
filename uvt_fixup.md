@@ -157,12 +157,15 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 - [x] Live notifications via Redis pub/sub (today in-process only — events from Celery
   or other gunicorn workers never reach browsers).
 - [x] Beat schedule for report schedules (stored daily/weekly but never run).
-- [~] Audit: ~~login success/failure~~ _(done, with IP + user agent)_, API token create/revoke, SBOM import, report
-  schedules; IP + user-agent columns; `(table_name, record_id)` index; review the
-  365-day default retention.
+- [~] Audit: ~~login success/failure~~ _(done, with IP + user agent)_, ~~API token
+  create/revoke, SBOM import, report schedules~~ _(done, batch 11, plus report
+  templates and PDF branding)_; still open: IP + user-agent as columns on every
+  row, `(table_name, record_id)` index, review the 365-day default retention.
 - [x] API tokens: default expiry.
-- [ ] `RATE_LIMIT_TRUSTED_PROXIES` documented; default matches the documented
-  Caddy→nginx (2-hop) topology.
+- [x] `RATE_LIMIT_TRUSTED_PROXIES` documented; default matches the documented
+  Caddy→nginx (2-hop) topology. _(default stays 1 = the shipped compose, which
+  has only nginx; the docs give a topology table, say to set 2 behind Caddy/LB,
+  and how to check; compose passes the variable through)_
 - [x] nginx `Cache-Control: no-cache` for JS/CSS/HTML (repeat security headers in the
   location block); stop shipping `frontend/tests` + `package.json` in the web root.
 - [ ] Scale: streaming/async exports, SQL aggregates for dashboard, batch commits in
@@ -309,3 +312,10 @@ _(updated as items land)_
   verbatim against the endpoint and accepted), edit target version,
   enable/disable, rotate secret, delivery log, delete. New `infoModal`;
   clipboard helper shared with API tokens. Backend 496, frontend 57.
+- **2026-12-13 — batch 11** (audit + proxies). **Fixed a cross-team write:** SBOM
+  import never checked the product version's team, so any Analyst could replace
+  another team's component inventory (now 404, test added). Audit rows for API
+  token create/revoke (no plaintext; a repeat revoke adds none), report
+  schedule and template create/update/delete (with recipients and filters),
+  SBOM import, PDF branding changes. Trusted-proxy docs as above. Backend 500
+  (new tests also on PostgreSQL).

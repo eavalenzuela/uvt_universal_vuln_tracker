@@ -12,6 +12,19 @@ from .validation import ValidationError, enum_value, error_response, paginate_qu
 from ..serializers.report_serializers import serialize_template
 from ..services.vulnerability_query import build_vulnerability_query
 from ..services.team_scope import team_scope
+from ..services.audit import record_audit
+
+
+def _audit_schedule(action, schedule, *, team_id=None):
+    # Recipients matter most here: a schedule mails data out of the system.
+    record_audit(action, "report_schedules", schedule.id, team_id=team_id or schedule.team_id, new_values={
+        "name": schedule.name,
+        "report_type": schedule.report_type,
+        "frequency": schedule.frequency,
+        "delivery_channel": schedule.delivery_channel,
+        "recipients": schedule.recipients_json or ([schedule.recipient] if schedule.recipient else []),
+        "filters": schedule.filters_json or {},
+    })
 from .report_exports import (
     ALLOWED_CHANNELS,
     ALLOWED_FREQUENCIES,
@@ -200,6 +213,8 @@ def create_report_schedule():
         team_id=getattr(request, "current_team_id", None),
     )
     db.session.add(schedule)
+    db.session.flush()
+    _audit_schedule("report_schedule.create", schedule)
     db.session.commit()
     return jsonify(_schedule_json(schedule)), 201
 
@@ -378,6 +393,7 @@ def update_report_schedule(schedule_id):
         return error_response(exc.error, field=exc.field, details=exc.details)
 
     db.session.add(schedule)
+    _audit_schedule("report_schedule.update", schedule)
     db.session.commit()
     return jsonify(_schedule_json(schedule))
 
@@ -420,6 +436,7 @@ def delete_report_schedule(schedule_id):
     schedule = _get_schedule_or_404(schedule_id)
     if request.user.role != "Admin" and schedule.created_by != request.user.id:
         return error_response("Forbidden", status_code=403)
+    _audit_schedule("report_schedule.delete", schedule)
     db.session.delete(schedule)
     db.session.commit()
     return jsonify({"ok": True})

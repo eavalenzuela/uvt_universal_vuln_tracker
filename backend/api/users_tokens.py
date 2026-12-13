@@ -6,6 +6,19 @@ from ..database import db
 from ..models import ApiToken, User
 from ..auth import create_api_token, role_required
 from .validation import error_response
+from ..services.audit import record_audit
+
+
+def _audit_token(action, token):
+    # Never the plaintext: name, owner, scopes and expiry are enough to
+    # answer "who could call the API as whom, and until when".
+    db.session.flush()
+    record_audit(action, "api_tokens", token.id, new_values={
+        "owner_id": token.owner_id,
+        "name": token.name,
+        "scopes": list(token.scopes or []),
+        "expires_at": token.expires_at.isoformat() if token.expires_at else None,
+    })
 from .users_crud import _parse_token_create_payload, _api_token_json
 
 bp = Blueprint("users_tokens_api", __name__, url_prefix="/api")
@@ -91,6 +104,7 @@ def create_my_api_token():
         return err
 
     plaintext, token = create_api_token(request.user, parsed["name"], parsed["scopes"], parsed["expires_at"])
+    _audit_token("api_token.create", token)
     db.session.commit()
     return jsonify({"token": plaintext, "api_token": _api_token_json(token)}), 201
 
@@ -136,6 +150,7 @@ def revoke_my_api_token(token_id: int):
     if token.revoked_at is None:
         token.revoked_at = datetime.now(timezone.utc)
         db.session.add(token)
+        _audit_token("api_token.revoke", token)
         db.session.commit()
     return jsonify(_api_token_json(token))
 
@@ -241,6 +256,7 @@ def create_user_api_token(user_id: int):
     if err:
         return err
     plaintext, token = create_api_token(owner, parsed["name"], parsed["scopes"], parsed["expires_at"])
+    _audit_token("api_token.create", token)
     db.session.commit()
     return jsonify({"token": plaintext, "api_token": _api_token_json(token)}), 201
 
@@ -285,5 +301,6 @@ def revoke_user_api_token(user_id: int, token_id: int):
     if token.revoked_at is None:
         token.revoked_at = datetime.now(timezone.utc)
         db.session.add(token)
+        _audit_token("api_token.revoke", token)
         db.session.commit()
     return jsonify(_api_token_json(token))

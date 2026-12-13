@@ -17,6 +17,7 @@ from ..database import db
 from ..storage import storage_dir
 from ..models import OrganizationBranding
 from .validation import error_response
+from ..services.audit import record_audit
 
 bp = Blueprint("branding_api", __name__, url_prefix="/api/admin/branding")
 
@@ -75,6 +76,8 @@ def update_branding():
             )
         row.footer_text = text
 
+    db.session.flush()  # a first save creates the row
+    record_audit("branding.update", "organization_branding", row.id, new_values={"primary_color": row.primary_color, "footer_text": row.footer_text})
     db.session.commit()
     return jsonify(_serialize(row))
 
@@ -123,6 +126,8 @@ def upload_logo():
 
     target.write_bytes(data)
     row.logo_path = str(target)
+    db.session.flush()  # a first save creates the row
+    record_audit("branding.logo_upload", "organization_branding", row.id, new_values={"logo": os.path.basename(row.logo_path or "")})
     db.session.commit()
     return jsonify(_serialize(row))
 
@@ -137,5 +142,7 @@ def delete_logo():
         except OSError:
             pass
     row.logo_path = None
+    db.session.flush()  # a first save creates the row
+    record_audit("branding.logo_delete", "organization_branding", row.id, new_values=None)
     db.session.commit()
     return jsonify(_serialize(row))

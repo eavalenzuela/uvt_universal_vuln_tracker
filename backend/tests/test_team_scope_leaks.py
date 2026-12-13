@@ -296,3 +296,26 @@ def test_due_report_schedules_are_delivered_once_per_period(app, world, monkeypa
         assert run_due_report_schedules(now + timedelta(days=1, minutes=1))["sent"] == 1
         assert len(deliveries) == 2
         assert "CVE-2099-0002" not in deliveries[0]
+
+
+CYCLONEDX_MIN = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "components": [{"type": "library", "name": "left-pad", "version": "1.3.0", "purl": "pkg:npm/left-pad@1.3.0"}],
+}
+
+
+def test_sbom_import_cannot_target_other_teams_version(app, client, auth_header, world):
+    from backend.models import AuditLog, SoftwareComponent
+    h = auth_header(world["analyst"])
+    other = client.post(f"/api/product_versions/{world['version_b']}/sbom",
+                        json={"format": "cyclonedx", "sbom": CYCLONEDX_MIN}, headers=h)
+    assert other.status_code == 404
+    own = client.post(f"/api/product_versions/{world['version_a']}/sbom",
+                      json={"format": "cyclonedx", "sbom": CYCLONEDX_MIN}, headers=h)
+    assert own.status_code == 200, own.get_json()
+    with app.app_context():
+        assert SoftwareComponent.query.filter_by(product_version_id=world["version_b"]).count() == 0
+        assert SoftwareComponent.query.filter_by(product_version_id=world["version_a"]).count() == 1
+        row = AuditLog.query.filter_by(action="sbom.import").one()
+        assert row.record_id == world["version_a"]

@@ -16,6 +16,9 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-uvt_user}:${POSTGRES_PASSWORD:-uvt_pass}@postgres:5432/${POSTGRES_DB:-uvt}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-redis}
+      # Proxy hops in front of the backend: 1 = the bundled nginx only. Set 2
+      # when Caddy / a load balancer sits in front of nginx (docs/DEPLOYMENT.md).
+      RATE_LIMIT_TRUSTED_PROXIES: ${RATE_LIMIT_TRUSTED_PROXIES:-1}
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
       CELERY_ENABLED: ${CELERY_ENABLED:-true}

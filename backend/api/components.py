@@ -10,6 +10,8 @@ from .validation import error_response
 from ..services.component_diff import compare_product_version_components
 from ..services.sbom_ingest import SbomFormatError, ingest_sbom
 from ..services.team_scope import team_scope as _team_scope
+from ..services.audit import record_audit
+from ..database import db
 
 
 def _get_product_version_or_404(product_version_id: int) -> ProductVersion:
@@ -147,6 +149,10 @@ def import_sbom(product_version_id: int):
               schema:
                 $ref: '#/components/schemas/Error'
     """
+    # Team scope: without this any Analyst could replace the component
+    # inventory of another team's product version.
+    pv = _get_product_version_or_404(product_version_id)
+
     payload = request.get_json(silent=True) or {}
     fmt = (payload.get("format") or "").strip().lower()
     sbom = payload.get("sbom")
@@ -161,6 +167,12 @@ def import_sbom(product_version_id: int):
     except SbomFormatError as exc:
         return error_response(str(exc))
 
+    record_audit(
+        "sbom.import", "product_versions", product_version_id,
+        team_id=getattr(pv.product, "team_id", None),
+        new_values={"format": fmt, "stats": stats},
+    )
+    db.session.commit()
     return jsonify({"ok": True, "stats": stats})
 
 
