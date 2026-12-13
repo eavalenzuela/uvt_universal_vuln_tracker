@@ -54,14 +54,24 @@
     padding: var(--spacing-sm) var(--spacing-xs);
     overflow: hidden;
   }
+  /* Icons only; the label stays available to screen readers and as a tooltip. */
   #app-sidebar .nav a {
-    font-size: 0;
-    padding: 10px;
-    text-align: center;
+    justify-content: center;
+    padding: 9px;
   }
-  /* Show first letter as icon-like abbreviation */
-  #app-sidebar .nav a::first-letter {
-    font-size: var(--text-base);
+  #app-sidebar .nav-label,
+  #app-sidebar .nav-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  #app-sidebar .nav-group + .nav-group {
+    margin-top: var(--spacing-sm);
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid var(--color-border);
   }
   #app-sidebar .inbox { display: none; }
 }
@@ -85,8 +95,18 @@
     display: block;
   }
   #app-sidebar .nav a {
-    font-size: var(--text-base);
+    justify-content: flex-start;
+    padding: 7px 10px;
   }
+  #app-sidebar .nav-label,
+  #app-sidebar .nav-heading {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+  #app-sidebar .nav-group + .nav-group { border-top: none; padding-top: 0; margin-top: var(--spacing-md); }
   #app-sidebar .inbox { display: block; }
 
   /* Responsive dashboard widget grid */

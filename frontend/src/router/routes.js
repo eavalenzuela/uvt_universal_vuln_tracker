@@ -12,7 +12,7 @@ import { AdminPluginsView } from "../views/admin/adminPluginsView.js";
 import { AdminNotificationRulesView } from "../views/admin/adminNotificationRulesView.js";
 import { AdminNotificationDeliveryView } from "../views/admin/adminNotificationDeliveryView.js";
 import { AdminApiTokensView } from "../views/admin/adminApiTokensView.js";
-import { AdminReportsView } from "../views/admin/adminReportsView.js";
+import { ReportsView } from "../views/reports/reportsView.js";
 import { AdminTeamsView } from "../views/admin/adminTeamsView.js";
 import { AdminBrandingView } from "../views/admin/adminBrandingView.js";
 import { ProductsView } from "../views/products/productsView.js";
@@ -44,6 +44,9 @@ export const ROUTES = [
   { path: "/products/:id/versions/:productVersionId/dependency-graph", view: ProductDependencyGraphView, guard: () => requireAuth() },
   { path: "/notifications", view: NotificationsView, guard: () => requireAuth() },
   { path: "/settings", view: SettingsView, guard: () => requireAuth() },
+  // Reports are for everyone signed in: Viewers can download, Analysts and
+  // Admins can also schedule. (This page used to be Admin-only.)
+  { path: "/reports", view: ReportsView, guard: () => requireAuth() },
 
   { path: "/admin/users", view: AdminUsersView, guard: () => requireAuth() && requireRole("Admin") },
   { path: "/admin/logs", view: AdminLogsView, guard: () => requireAuth() && requireRole("Admin") },
@@ -51,7 +54,8 @@ export const ROUTES = [
   { path: "/admin/notification-rules", view: AdminNotificationRulesView, guard: () => requireAuth() && requireRole("Admin") },
   { path: "/admin/notification-delivery", view: AdminNotificationDeliveryView, guard: () => requireAuth() && requireRole("Admin") },
   { path: "/admin/api-tokens", view: AdminApiTokensView, guard: () => requireAuth() },
-  { path: "/admin/reports", view: AdminReportsView, guard: () => requireAuth() && requireRole("Admin") },
+  // Old address, kept so bookmarks still work.
+  { path: "/admin/reports", view: () => { window.location.replace("#/reports"); return null; }, guard: () => requireAuth() },
   { path: "/admin/teams", view: AdminTeamsView, guard: () => requireAuth() && requireRole("Admin") },
   { path: "/admin/branding", view: AdminBrandingView, guard: () => requireAuth() && requireRole("Admin") },
 ];

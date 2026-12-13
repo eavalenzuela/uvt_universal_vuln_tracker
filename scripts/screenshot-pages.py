@@ -35,7 +35,7 @@ PAGES = [
     ("06-notifications",               "/notifications",               True),
     ("07-admin-users",                 "/admin/users",                 True),
     ("08-admin-plugins",               "/admin/plugins",               True),
-    ("09-admin-reports",               "/admin/reports",               True),
+    ("09-reports",                     "/reports",                     True),
     ("10-admin-logs",                  "/admin/logs",                  True),
     ("11-admin-notification-rules",    "/admin/notification-rules",    True),
     ("12-admin-notification-delivery", "/admin/notification-delivery", True),

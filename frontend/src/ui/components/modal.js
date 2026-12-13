@@ -275,9 +275,18 @@ export function formModal({ title, message = "", fields = [], confirmText = "Sav
         min: f.min,
         max: f.max,
       };
-      const input = f.type === "textarea"
-        ? el("textarea", { ...attrs, rows: f.rows || 3 })
-        : el("input", { ...attrs, type: f.type || "text" });
+      let input;
+      if (f.type === "textarea") {
+        input = el("textarea", { ...attrs, rows: f.rows || 3 });
+      } else if (f.type === "select") {
+        // options: [{ value, label }]; the matching one starts selected.
+        input = el("select", { ...attrs, value: undefined },
+          ...(f.options || []).map((o) => el("option", {
+            value: String(o.value), selected: String(o.value) === String(f.value ?? "") || undefined,
+          }, o.label ?? String(o.value))));
+      } else {
+        input = el("input", { ...attrs, type: f.type || "text", placeholder: f.placeholder });
+      }
       inputs[f.name] = input;
       return el("div", { class: "flex-col-4" },
         el("label", { for: id, text: f.label }),

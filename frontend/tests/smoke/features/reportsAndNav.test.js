@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  describeFilters,
+  matchFilterChoice,
+  reportFilterChoices,
+} from "../../../src/features/reports/reportFilters.js";
+
+test("report filter choices include saved filters and match by value", () => {
+  const choices = reportFilterChoices([{ id: 7, name: "Payments", filter_json: { product_id: "4", status: "", severity: "High" } }]);
+  assert.equal(choices.at(-1).id, "saved:7");
+  assert.deepEqual(choices.at(-1).filters, { product_id: "4", severity: "High" });
+  assert.equal(matchFilterChoice({}, choices).id, "all");
+  assert.equal(matchFilterChoice({ status: "Open,In Progress" }, choices).id, "unresolved");
+  assert.equal(matchFilterChoice({ severity: "High", product_id: 4 }, choices).id, "saved:7");
+  assert.equal(matchFilterChoice({ severity: "Low" }, choices), null);
+});
+
+test("describeFilters reads like a sentence", () => {
+  assert.equal(describeFilters({}), "All findings");
+  assert.equal(
+    describeFilters({ status: "Open,In Progress", sla_state: "breached,due_soon", product_id: "4" }, { productNames: { 4: "Payments" } }),
+    "Status: Open, In Progress · SLA: breached, due soon · Product: Payments",
+  );
+});
+
+test("the most specific nav item is active", async () => {
+  globalThis.window = globalThis.window || {};
+  const { activeNavPath, NAV_GROUPS } = await import("../../../src/ui/layout/sidebar.js");
+  const paths = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.path));
+  assert.equal(activeNavPath("/products/component-diff?from=1", paths), "/products/component-diff");
+  assert.equal(activeNavPath("/products/3", paths), "/products");
+  assert.equal(activeNavPath("/vulnerabilities/12", paths), "/vulnerabilities");
+  assert.equal(activeNavPath("/", paths), "/");
+  assert.equal(activeNavPath("/nowhere", paths), null);
+  assert.ok(paths.includes("/reports"));
+  assert.equal(new Set(paths).size, paths.length, "no duplicate nav entries");
+});

@@ -14,7 +14,7 @@ import {
 import { getState } from "../../../state/store.js";
 import { listActiveUsers } from "../../../api/users.js";
 import { canWrite, isAdmin } from "../../../state/permissions.js";
-import { downloadReportArtifact, exportVulnerabilities, waitForReportArtifact } from "../../../api/reports.js";
+import { downloadExport } from "../../reports/exportDownload.js";
 import { currentPath, currentQuery, navigate, replaceQuery } from "../../../router/router.js";
 import { pathOnly } from "../../../router/location.js";
 import { listProducts } from "../../../api/products.js";
@@ -391,26 +391,14 @@ export async function VulnListView(params = {}) {
     exportBtn.disabled = true;
     const filters = collectFilterValues(filterControls);
     try {
-      const fmt = exportFormatSelect.value;
-      const opts = fmt === "pdf" && pdfLayoutSelect ? { pdfLayout: pdfLayoutSelect.value } : {};
-      const response = await exportVulnerabilities(filters, fmt, opts);
-      let artifact = response?.artifact;
-      if (!artifact) throw new Error("Export artifact missing");
-      if (artifact.status && artifact.status !== "ready") {
-        toast({ title: "Generating report", message: "Rendering PDF — this can take a few seconds…" });
-        artifact = await waitForReportArtifact(artifact.id);
-      }
-      if (!artifact?.download_url) throw new Error("Export artifact missing download URL");
-      const blob = await downloadReportArtifact(artifact.download_url);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `vulnerabilities_export.${artifact.format || fmt}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      toast({ title: "Export ready", message: `Downloaded vulnerabilities ${String((artifact.format || fmt)).toUpperCase()}.` });
+      const delivered = await downloadExport({
+        kind: "vulnerabilities",
+        filters,
+        format: exportFormatSelect.value,
+        pdfLayout: pdfLayoutSelect.value,
+        onPending: () => toast({ title: "Generating report", message: "Rendering PDF — this can take a few seconds…" }),
+      });
+      toast({ title: "Export ready", message: `Downloaded vulnerabilities ${String(delivered).toUpperCase()}.` });
     } catch (e) {
       toast({ title: "Export failed", message: e?.message || "Unable to export vulnerabilities" });
     } finally {

@@ -130,11 +130,12 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 - [ ] UIs for webhooks and SLA policy.
 - [ ] Dashboard: data first; move layout/preset controls behind an "Edit layout" toggle;
   wider widgets / 2–3 column grid.
-- [ ] Navigation: grouped sections (Work / Inventory / Reports / Admin) with icons;
+- [x] Navigation: grouped sections (Work / Inventory / Reports / Admin) with icons;
   fix ≤1024px first-letter collapse; real `href`s + `aria-current`.
 - [x] Products list: fix "Components: –", add open-vuln counts by severity; remove
   "Write access granted" debug text. _(counts link into the filtered list)_
-- [ ] Reports available to Analysts (scoped), not admin-only.
+- [x] Reports available to Analysts (scoped), not admin-only. _(the old page also
+  never loaded: it treated the `{items}` responses as arrays)_
 - [x] Session expiry → redirect to login and return to the original route.
 - [x] Header re-render on live events wipes global search input (`main.js:131`).
 - [x] Toasts: error styling, dismiss button, longer timeout for errors.
@@ -283,3 +284,17 @@ _(updated as items land)_
   Search escapes `%`/`_` (a bare `_` matched every row). Filters now live in the
   URL. Filter collect/restore/link driven by one table. Browser-verified;
   backend 493 (new tests also on PostgreSQL), frontend 54.
+- **2026-12-13 — batch 9** (reports + navigation). New `/reports` page for every
+  signed-in user (`/admin/reports` redirects): download now (report, built-in or
+  saved filter, CSV/JSON/PDF); Admins and Analysts get a scheduled-reports table
+  with create/edit forms (filter picked from built-ins or saved filters, email
+  validation, Slack webhook), send now, delete with confirm; templates in a
+  collapsed section. The old Admin page had raw-JSON textareas, created
+  placeholder records addressed to team@example.com, and in fact never loaded
+  (it read `{items}` responses as arrays). Delivery failures now record the
+  message ("Missing sender email") instead of a JSON blob. Sidebar grouped into
+  Work / Inventory / Reports / Account / Admin with inline SVG icons, real
+  `href`s, `aria-current`, most-specific active item, icon-only rail at ≤1024px
+  (labels kept for screen readers). `formModal` gained select fields; export
+  download shared by the list and the reports page. Browser-verified as Admin
+  and Viewer; backend 495, frontend 57.

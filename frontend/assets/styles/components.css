@@ -30,6 +30,9 @@
   background: var(--color-accent-subtle);
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.btn-sm { padding: 4px 10px; font-size: var(--text-xs); white-space: nowrap; }
+.template-row { padding: var(--spacing-sm) 0; border-bottom: 1px solid var(--color-table-divider); }
+.template-row:last-child { border-bottom: none; }
 
 .input {
   width: 100%;
@@ -48,11 +51,34 @@ textarea.input {
 }
 
 .nav a {
-  display: block;
-  padding: 10px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: var(--color-nav-text);
+  text-decoration: none;
   transition: background 0.15s;
+}
+.nav-group + .nav-group { margin-top: var(--spacing-md); }
+.nav-heading {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted, #64748b);
+}
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .nav a:hover { background: var(--color-interactive); }
 .nav a.active {

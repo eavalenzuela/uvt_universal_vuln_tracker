@@ -53,6 +53,7 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 | `/notifications` | NotificationsView | Paginated inbox with mark read/archive actions |
 | `/settings` | SettingsView | User preferences: timezone, default vulnerability filter, notification channels (F16) |
 | `/admin/api-tokens` | AdminApiTokensView | Personal API token management (create, revoke, copy) |
+| `/reports` | ReportsView | Download reports (all users); scheduled reports and templates (Admin/Analyst). `/admin/reports` redirects here |
 
 ### Admin Only
 
@@ -63,7 +64,6 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 | `/admin/plugins` | AdminPluginsView | Plugin config, enable/disable, run, import from sources |
 | `/admin/notification-rules` | AdminNotificationRulesView | Notification rule CRUD, test-send, delivery logs |
 | `/admin/notification-delivery` | AdminNotificationDeliveryView | Delivery attempt table with retry/replay |
-| `/admin/reports` | AdminReportsView | Report templates and scheduled report management |
 | `/admin/teams` | AdminTeamsView | Team CRUD + memberships (F15 Phase 2) |
 | `/admin/branding` | AdminBrandingView | PDF report branding: primary color, footer text, logo upload (F17 Slice 3) |
 
@@ -121,9 +121,9 @@ Stats cards (total/active/pending/disabled), search + filter, invite modal, impe
 
 Per-rule: adapter (slack/email/webhook/jira), severity threshold, event triggers, frequency/escalation cadence, channels/recipients, product scope, test-send.
 
-### Admin: Reports (`/admin/reports`)
+### Reports (`/reports`)
 
-Templates (type, format, delivery channel, visibility, recipients) and schedules (frequency, timezone, template link, manual run).
+Download now (report type, a built-in or saved filter, CSV/JSON/PDF). Scheduled reports table for Admins and Analysts (Analysts see and manage their own; Admins see all in their teams): create/edit in a form (findings filter picked from built-ins or saved filters, frequency, email recipients or a Slack webhook), send now, delete. Templates in a collapsed section. Viewers get the download card only.
 
 ### Admin: Teams (`/admin/teams`, F15 Phase 2)
 

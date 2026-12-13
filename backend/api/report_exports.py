@@ -125,6 +125,10 @@ def _mark_schedule_delivery_state(schedule, *, ok, failure_reason=None):
         schedule.last_failure_reason = failure_reason
     elif failure_reason is None:
         schedule.last_failure_reason = "Unknown delivery failure"
+    elif isinstance(failure_reason, dict) and failure_reason.get("message"):
+        # Email errors arrive as {code, message, metadata}; the raw JSON was
+        # what users saw as the reason.
+        schedule.last_failure_reason = str(failure_reason["message"])
     else:
         schedule.last_failure_reason = json.dumps(failure_reason)
     if ok:
