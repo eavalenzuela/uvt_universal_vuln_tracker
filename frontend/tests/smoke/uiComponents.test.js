@@ -90,3 +90,13 @@ test('el() puts a textarea value into its text content, not an ignored attribute
   const input = el('input', { value: 'kept as attribute' });
   assert.equal(input.getAttribute('value'), 'kept as attribute');
 });
+
+test('toast variant is inferred from legacy titles', async () => {
+  const { inferVariant } = await import('../../src/ui/components/toast.js');
+  assert.equal(inferVariant('Save failed'), 'error');
+  assert.equal(inferVariant('Failed to load'), 'error');
+  assert.equal(inferVariant('Unable to update default'), 'error');
+  assert.equal(inferVariant('Name required'), 'warning');
+  assert.equal(inferVariant('Product updated'), 'info');
+  assert.equal(inferVariant('Welcome'), 'info');
+});

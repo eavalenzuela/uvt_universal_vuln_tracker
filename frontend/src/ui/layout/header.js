@@ -38,9 +38,135 @@ async function refreshNotificationPreview() {
   }
 }
 
+// Built once per session and re-attached on every header render. The header
+// re-renders on every store change — including each live event — and used to
+// rebuild the search box each time, wiping whatever the user was typing.
+function buildSearchWrap() {
+  const searchWrap = el("div", { class: "header-search" });
+  const searchInput = el("input", {
+    class: "input header-search-input",
+    type: "search",
+    placeholder: "Search vulnerabilities, products\u2026",
+    "aria-label": "Global search",
+    "data-global-search": "true",
+  });
+
+  const resultsPanel = el("div", { class: "card search-results-dropdown hidden" });
+
+  let currentQuery = "";
+
+  function closeSearchDropdown() {
+    searchDropdownOpen = false;
+    resultsPanel.classList.add("hidden");
+  }
+
+  function renderResults(data) {
+    resultsPanel.innerHTML = "";
+    const components = data.components || [];
+    const total = data.vulnerabilities.length + data.products.length + components.length + data.comments.length;
+    if (!total) {
+      resultsPanel.appendChild(el("div", { class: "muted p-10" }, "No results found."));
+      return;
+    }
+
+    if (data.vulnerabilities.length) {
+      resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Vulnerabilities"));
+      data.vulnerabilities.forEach((v) => {
+        resultsPanel.appendChild(el("button", {
+          class: "btn w-full text-left",
+          style: "border-radius:0; display:block;",
+          onclick: () => { closeSearchDropdown(); navigate(`/vulnerabilities/${v.id}`); },
+        }, `${v.cve_id || `#${v.id}`} — ${v.title}`));
+      });
+    }
+
+    if (data.products.length) {
+      resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Products"));
+      data.products.forEach((p) => {
+        resultsPanel.appendChild(el("button", {
+          class: "btn w-full text-left",
+          style: "border-radius:0; display:block;",
+          onclick: () => { closeSearchDropdown(); navigate(`/products/${p.id}`); },
+        }, p.name));
+      });
+    }
+
+    if (components.length) {
+      resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Components"));
+      components.forEach((c) => {
+        const label = [
+          `${c.name}${c.version ? `@${c.version}` : ""}`,
+          c.ecosystem ? `(${c.ecosystem})` : "",
+          c.product_name ? `— ${c.product_name}` : "",
+        ].filter(Boolean).join(" ");
+        resultsPanel.appendChild(el("button", {
+          class: "btn w-full text-left",
+          style: "border-radius:0; display:block;",
+          onclick: () => { closeSearchDropdown(); navigate(`/products/${c.product_id}`); },
+        }, label));
+      });
+    }
+
+    if (data.comments.length) {
+      resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Comments"));
+      data.comments.forEach((c) => {
+        resultsPanel.appendChild(el("button", {
+          class: "btn w-full text-left",
+          style: "border-radius:0; display:block;",
+          onclick: () => { closeSearchDropdown(); navigate(`/vulnerabilities/${c.vulnerability_id}`); },
+        }, `${c.author}: ${c.body}`));
+      });
+    }
+  }
+
+  searchInput.addEventListener("input", () => {
+    const q = searchInput.value.trim();
+    if (searchTimer) clearTimeout(searchTimer);
+    if (q.length < 2) { closeSearchDropdown(); return; }
+    searchTimer = setTimeout(async () => {
+      if (q === currentQuery) return;
+      currentQuery = q;
+      try {
+        const data = await globalSearch(q);
+        searchDropdownOpen = true;
+        resultsPanel.classList.remove("hidden");
+        renderResults(data);
+      } catch { /* ignore */ }
+    }, 300);
+  });
+
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSearchDropdown();
+  });
+
+  // Close search results when clicking outside. Bind the document listener
+  // only once — renderHeader runs on every theme/team/route change, so adding
+  // a listener here each time leaked one per render. It reads the always-current
+  // search wrap via a module-level ref instead of closing over this render's.
+  if (!searchOutsideClickBound) {
+    searchOutsideClickBound = true;
+    document.addEventListener("click", (e) => {
+      if (searchDropdownOpen && currentSearchWrap && !currentSearchWrap.contains(e.target)) {
+        searchDropdownOpen = false;
+        currentSearchWrap.querySelector(".search-results-dropdown")?.classList.add("hidden");
+      }
+    });
+  }
+
+  searchWrap.appendChild(searchInput);
+  searchWrap.appendChild(resultsPanel);
+  return searchWrap;
+}
+
 export function renderHeader() {
   const root = document.getElementById("app-header");
   if (!root) return;
+  // Capture search focus before clearing: detaching the box moves focus away.
+  const active = document.activeElement;
+  const hadFocus = Boolean(currentSearchWrap && active && currentSearchWrap.contains(active));
+  const selection = hadFocus && typeof active.selectionStart === "number"
+    ? [active.selectionStart, active.selectionEnd]
+    : null;
   root.innerHTML = "";
 
   const state = getState();
@@ -215,122 +341,17 @@ export function renderHeader() {
   const center = el("div", { class: "spacer" });
 
   if (authed) {
-    const searchWrap = el("div", { class: "header-search" });
-    const searchInput = el("input", {
-      class: "input header-search-input",
-      type: "search",
-      placeholder: "Search vulnerabilities, products\u2026",
-      "aria-label": "Global search",
-      "data-global-search": "true",
-    });
-
-    const resultsPanel = el("div", { class: "card search-results-dropdown hidden" });
-
-    let currentQuery = "";
-
-    function closeSearchDropdown() {
-      searchDropdownOpen = false;
-      resultsPanel.classList.add("hidden");
-    }
-
-    function renderResults(data) {
-      resultsPanel.innerHTML = "";
-      const components = data.components || [];
-      const total = data.vulnerabilities.length + data.products.length + components.length + data.comments.length;
-      if (!total) {
-        resultsPanel.appendChild(el("div", { class: "muted p-10" }, "No results found."));
-        return;
-      }
-
-      if (data.vulnerabilities.length) {
-        resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Vulnerabilities"));
-        data.vulnerabilities.forEach((v) => {
-          resultsPanel.appendChild(el("button", {
-            class: "btn w-full text-left",
-            style: "border-radius:0; display:block;",
-            onclick: () => { closeSearchDropdown(); navigate(`/vulnerabilities/${v.id}`); },
-          }, `${v.cve_id || `#${v.id}`} — ${v.title}`));
-        });
-      }
-
-      if (data.products.length) {
-        resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Products"));
-        data.products.forEach((p) => {
-          resultsPanel.appendChild(el("button", {
-            class: "btn w-full text-left",
-            style: "border-radius:0; display:block;",
-            onclick: () => { closeSearchDropdown(); navigate(`/products/${p.id}`); },
-          }, p.name));
-        });
-      }
-
-      if (components.length) {
-        resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Components"));
-        components.forEach((c) => {
-          const label = [
-            `${c.name}${c.version ? `@${c.version}` : ""}`,
-            c.ecosystem ? `(${c.ecosystem})` : "",
-            c.product_name ? `— ${c.product_name}` : "",
-          ].filter(Boolean).join(" ");
-          resultsPanel.appendChild(el("button", {
-            class: "btn w-full text-left",
-            style: "border-radius:0; display:block;",
-            onclick: () => { closeSearchDropdown(); navigate(`/products/${c.product_id}`); },
-          }, label));
-        });
-      }
-
-      if (data.comments.length) {
-        resultsPanel.appendChild(el("div", { class: "text-label p-8" }, "Comments"));
-        data.comments.forEach((c) => {
-          resultsPanel.appendChild(el("button", {
-            class: "btn w-full text-left",
-            style: "border-radius:0; display:block;",
-            onclick: () => { closeSearchDropdown(); navigate(`/vulnerabilities/${c.vulnerability_id}`); },
-          }, `${c.author}: ${c.body}`));
-        });
-      }
-    }
-
-    searchInput.addEventListener("input", () => {
-      const q = searchInput.value.trim();
-      if (searchTimer) clearTimeout(searchTimer);
-      if (q.length < 2) { closeSearchDropdown(); return; }
-      searchTimer = setTimeout(async () => {
-        if (q === currentQuery) return;
-        currentQuery = q;
-        try {
-          const data = await globalSearch(q);
-          searchDropdownOpen = true;
-          resultsPanel.classList.remove("hidden");
-          renderResults(data);
-        } catch { /* ignore */ }
-      }, 300);
-    });
-
-    searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeSearchDropdown();
-    });
-
-    // Close search results when clicking outside. Bind the document listener
-    // only once — renderHeader runs on every theme/team/route change, so adding
-    // a listener here each time leaked one per render. It reads the always-current
-    // search wrap via a module-level ref instead of closing over this render's.
-    currentSearchWrap = searchWrap;
-    if (!searchOutsideClickBound) {
-      searchOutsideClickBound = true;
-      document.addEventListener("click", (e) => {
-        if (searchDropdownOpen && currentSearchWrap && !currentSearchWrap.contains(e.target)) {
-          searchDropdownOpen = false;
-          currentSearchWrap.querySelector(".search-results-dropdown")?.classList.add("hidden");
-        }
-      });
-    }
-
-    searchWrap.appendChild(searchInput);
-    searchWrap.appendChild(resultsPanel);
-    center.appendChild(searchWrap);
+    if (!currentSearchWrap) currentSearchWrap = buildSearchWrap();
+    center.appendChild(currentSearchWrap);
+  } else {
+    // Logged out: drop the old box so the next session starts empty.
+    currentSearchWrap = null;
   }
 
   root.appendChild(el("div", { class: "row" }, left, center, right));
+  // Restore only once the box is back in the document.
+  if (authed && hadFocus) {
+    active.focus();
+    if (selection) active.setSelectionRange(...selection);
+  }
 }

@@ -1,4 +1,4 @@
-import { startRouter, navigate } from "./router/router.js";
+import { startRouter, redirectToLogin } from "./router/router.js";
 import { renderShell } from "./ui/layout/shell.js";
 import { getState, setSession, logoutSession, subscribe, pushLiveNotification, setNotifications } from "./state/store.js";
 import { isAuthed } from "./state/permissions.js";
@@ -119,9 +119,20 @@ async function refreshSessionFromServer() {
   } catch {
     // token invalid/expired, etc.
     logoutSession();
-    toast({ title: "Session expired", message: "Please log in again." });
-    navigate("/login");
+    handleSessionExpired();
   }
+}
+
+let expiryNoticeShown = false;
+
+function handleSessionExpired() {
+  // Several in-flight requests can fail together; tell the user once.
+  if (!expiryNoticeShown) {
+    expiryNoticeShown = true;
+    toast({ title: "Session expired", message: "Please log in again.", variant: "warning" });
+    window.setTimeout(() => { expiryNoticeShown = false; }, 3000);
+  }
+  redirectToLogin();
 }
 
 function boot() {
@@ -143,6 +154,8 @@ function boot() {
       stopLiveNotificationStream();
     }
   });
+
+  window.addEventListener("uvt:session-expired", handleSessionExpired);
 
   renderShell();
   installKeybindings();

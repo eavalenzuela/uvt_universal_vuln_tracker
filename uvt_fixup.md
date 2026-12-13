@@ -130,10 +130,10 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 - [ ] Products list: fix "Components: –", add open-vuln counts by severity; remove
   "Write access granted" debug text.
 - [ ] Reports available to Analysts (scoped), not admin-only.
-- [ ] Session expiry → redirect to login and return to the original route.
-- [ ] Header re-render on live events wipes global search input (`main.js:131`).
-- [ ] Toasts: error styling, dismiss button, longer timeout for errors.
-- [ ] Router: drop stale view renders on rapid navigation; show a loading state.
+- [x] Session expiry → redirect to login and return to the original route.
+- [x] Header re-render on live events wipes global search input (`main.js:131`).
+- [x] Toasts: error styling, dismiss button, longer timeout for errors.
+- [x] Router: drop stale view renders on rapid navigation; show a loading state.
 - [ ] Risk acceptance as a workflow: approver, mandatory expiry, expiry job, SLA
   exclusion, list filter.
 - [ ] Vuln list filters: product, risk-accepted, SLA state, EPSS, date ranges; escape
@@ -229,3 +229,18 @@ _(updated as items land)_
   persisted on read-only requests), fixed. README quick start + setup scripts
   fixed (wrong dev.env path, `create_all` instead of migrations → 503,
   registration instructions while registration is off). Backend 480 passed.
+- **2026-12-13 — batch 5** (Phase C reliability). Router matched the whole hash
+  including the query, so two shipped links were broken (component diff opened
+  the product page as id "component-diff"; "vulns for this component" was Not
+  Found) — fixed, and the vuln list now takes filters from the link. Logged-out
+  deep links go to login and back (`?next=`, open-redirect-safe, survives SSO).
+  Session expiry: the refresh token lived only in page memory, so after any
+  reload the session died silently at the 12h access-token expiry, and SSO
+  logins never got a refresh token — now an HttpOnly `uvt_refresh_token` cookie
+  (path `/api/auth`, JSON-only for CSRF) that refresh/logout accept; on real
+  expiry the user gets a toast and is returned after re-login. Stale view renders
+  dropped, loading state + error card per route. Header search keeps text and
+  focus across live-event re-renders. Toasts: error/warning styling (inferred
+  for the ~200 legacy calls), dismiss button, longer error timeout, pause on
+  hover, capped at five. All verified in the browser. Backend 484, frontend 49;
+  CI green for batch 4 including the new Postgres and Docker smoke jobs.

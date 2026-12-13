@@ -15,8 +15,8 @@ import { getState } from "../../../state/store.js";
 import { listActiveUsers } from "../../../api/users.js";
 import { canWrite, isAdmin } from "../../../state/permissions.js";
 import { downloadReportArtifact, exportVulnerabilities, waitForReportArtifact } from "../../../api/reports.js";
-import { navigate } from "../../../router/router.js";
-import { collectFilterValues, applyFilterValues } from "../selectors/filterNormalization.js";
+import { currentQuery, navigate } from "../../../router/router.js";
+import { collectFilterValues, applyFilterValues, filtersFromQuery } from "../selectors/filterNormalization.js";
 import { createFilterBar } from "../../../ui/primitives/filters.js";
 import {
   STATUS_OPTIONS,
@@ -669,7 +669,24 @@ export async function VulnListView(params = {}) {
   } catch (e) {
     toast({ title: "Saved filters unavailable", message: e?.message || "Could not load saved filters." });
   }
-  try {
+  // Filters in the link ("#/vulnerabilities?component_name=openssl", as the
+  // dependency graph produces) take precedence over the saved default.
+  const linkFilters = filtersFromQuery(currentQuery());
+  if (linkFilters) {
+    applyFilterValues(linkFilters, {
+      searchInput,
+      statusSelect,
+      severitySelect,
+      attackComplexitySelect,
+      confidentialitySelect,
+      integritySelect,
+      availabilitySelect,
+      componentEcosystemInput,
+      componentNameInput,
+      componentDepthInput,
+    });
+  }
+  if (!linkFilters) try {
     const defaultPayload = await getDefaultVulnerabilityFilter();
     const defaultFilter = defaultPayload?.default;
     if (defaultFilter?.id) {

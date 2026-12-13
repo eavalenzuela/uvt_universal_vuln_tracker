@@ -2,6 +2,9 @@ import { ROUTES } from "./routes.js";
 import { renderShell } from "../ui/layout/shell.js";
 import { toast } from "../ui/components/toast.js";
 import { closeNotificationDropdown } from "../ui/layout/header.js";
+import { requireAuth } from "./guards.js";
+import { el } from "../ui/dom/el.js";
+import { pathOnly, queryOf, rememberReturnPath } from "./location.js";
 
 let _currentPath = "/";
 let _currentParams = {};
@@ -13,6 +16,26 @@ export function currentPath() {
 export function currentParams() {
   return _currentParams;
 }
+
+/** Query parameters of the current route ("#/vulnerabilities?severity=High"). */
+export function currentQuery() {
+  return queryOf(_currentPath);
+}
+
+/**
+ * Send the user to the login page and bring them back here afterwards.
+ * Used for guard failures and for a session that expires mid-use.
+ */
+export function redirectToLogin() {
+  const here = getHashPath();
+  if (pathOnly(here) === "/login") return;
+  rememberReturnPath(here);
+  navigate(`/login?next=${encodeURIComponent(here)}`);
+}
+
+// Incremented per navigation. A slow view that resolves after the user has
+// already moved on must not overwrite the page they navigated to.
+let _routeSeq = 0;
 
 function getHashPath() {
   const raw = window.location.hash || "";
@@ -56,7 +79,11 @@ function matchPattern(pattern, actual) {
   return params;
 }
 
-function matchRoute(pathname) {
+function matchRoute(fullPath) {
+  // Match on the path alone. Comparing the whole hash, query included, sent
+  // "/products/component-diff?from=1&to=2" to the product page (as id
+  // "component-diff") and "/vulnerabilities?component_name=x" to Not Found.
+  const pathname = pathOnly(fullPath);
   // exact match first
   const exact = ROUTES.find(r => r.path === pathname);
   if (exact) return { route: exact, params: {} };
@@ -72,6 +99,7 @@ function matchRoute(pathname) {
 }
 
 export async function route() {
+  const seq = ++_routeSeq;
   _currentPath = getHashPath();
   _currentParams = {};
   closeNotificationDropdown();
@@ -85,6 +113,7 @@ export async function route() {
   if (!matched) {
     main.innerHTML = "";
     const { NotFoundView } = await import("../views/notFoundView.js");
+    if (seq !== _routeSeq) return;
     main.appendChild(NotFoundView({}));
     return;
   }
@@ -93,14 +122,36 @@ export async function route() {
   _currentParams = params;
 
   if (routeDef.guard && !routeDef.guard()) {
-    toast({ title: "Access denied", message: "Please log in (or you lack permission)." });
-    navigate("/login");
+    if (!requireAuth()) {
+      redirectToLogin();
+    } else {
+      toast({ title: "Access denied", message: "You do not have permission to view that page.", variant: "error" });
+      navigate("/");
+    }
     return;
   }
 
   main.innerHTML = "";
-  // If you want views to receive params, you can call: routeDef.view(params)
-  const node = await routeDef.view(params);
+  main.appendChild(el("div", { class: "card muted route-loading", role: "status", "aria-live": "polite" }, "Loading\u2026"));
+  main.setAttribute("aria-busy", "true");
+
+  let node;
+  try {
+    node = await routeDef.view(params);
+  } catch (err) {
+    if (seq !== _routeSeq) return;
+    main.removeAttribute("aria-busy");
+    main.innerHTML = "";
+    main.appendChild(el("div", { class: "card" },
+      el("h1", { class: "page-title", text: "Something went wrong" }),
+      el("p", { class: "muted", text: err?.message || "This page failed to load." }),
+    ));
+    return;
+  }
+  if (seq !== _routeSeq) return; // user navigated away while this loaded
+
+  main.removeAttribute("aria-busy");
+  main.innerHTML = "";
   if (node) main.appendChild(node);
 
   main.focus();

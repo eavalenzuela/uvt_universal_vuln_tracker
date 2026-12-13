@@ -76,8 +76,30 @@ textarea.input {
   background: var(--color-toast-bg);
   border: 1px solid var(--color-border-subtle);
 }
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  border-left: 4px solid var(--color-accent);
+}
+.toast-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast .title { font-weight: 700; margin-bottom: var(--spacing-xs); }
 .toast .msg { color: var(--color-toast-msg); }
+.toast-success { border-left-color: #16a34a; }
+.toast-warning { border-left-color: var(--severity-high); }
+.toast-error { border-left-color: var(--color-danger); }
+.toast-close {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.toast-close:hover, .toast-close:focus-visible { opacity: 1; }
+.route-loading { padding: var(--spacing-lg); }
 
 /* ── Badges & Pills ──────────────────────────────────────── */
 .badge {

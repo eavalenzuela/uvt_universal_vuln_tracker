@@ -36,3 +36,20 @@ export function applyFilterValues(values, controls) {
   controls.componentNameInput.value = values?.component_name || "";
   controls.componentDepthInput.value = values?.component_depth_max || "";
 }
+
+const LINKABLE_FILTERS = [
+  "search", "status", "severity", "attack_complexity", "confidentiality_impact",
+  "integrity_impact", "availability_impact", "component_ecosystem",
+  "component_name", "component_depth_max",
+];
+
+/** Filter values from a route's query string, or null if it carries none. */
+export function filtersFromQuery(params) {
+  if (!params) return null;
+  const values = {};
+  for (const key of LINKABLE_FILTERS) {
+    const v = params.get(key);
+    if (v) values[key] = v;
+  }
+  return Object.keys(values).length ? values : null;
+}

@@ -2,10 +2,14 @@ import { el } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { authProviders, login, me, mfaVerify } from "../../api/auth.js";
 import { getState, setSession } from "../../state/store.js";
-import { navigate } from "../../router/router.js";
+import { currentQuery, navigate } from "../../router/router.js";
+import { takeReturnPath, rememberReturnPath } from "../../router/location.js";
 import { promptModal } from "../../ui/components/modal.js";
 
 export async function LoginView() {
+  // Where to land after signing in: the page the user was sent here from.
+  const next = currentQuery().get("next");
+  if (next) rememberReturnPath(next);
   const currentSession = getState()?.session || { token: null, user: null };
   try {
     const fresh = await me();
@@ -16,7 +20,7 @@ export async function LoginView() {
       teams: fresh?.teams || [],
       currentTeamId: fresh?.current_team_id ?? null,
     });
-    navigate("/");
+    navigate(takeReturnPath(next));
     return null;
   } catch {
     // not authenticated yet
@@ -81,7 +85,7 @@ export async function LoginView() {
       }
 
       toast({ title: "Welcome", message: `Logged in as ${username}` });
-      navigate("/");
+      navigate(takeReturnPath(next));
     } catch (e) {
       toast({ title: "Login failed", message: e?.message || "Unknown error" });
     } finally {

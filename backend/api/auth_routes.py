@@ -119,6 +119,16 @@ def _clear_auth_cookie(response):
         max_age=0,
         path="/",
     )
+    response.set_cookie(
+        REFRESH_COOKIE,
+        "",
+        httponly=True,
+        secure=current_app.config.get("AUTH_COOKIE_SECURE", True),
+        samesite=current_app.config.get("AUTH_COOKIE_SAMESITE", "Lax"),
+        domain=current_app.config.get("AUTH_COOKIE_DOMAIN"),
+        max_age=0,
+        path=REFRESH_COOKIE_PATH,
+    )
     return response
 
 
@@ -134,6 +144,48 @@ def _set_auth_cookie(response, token):
         path="/",
     )
     return response
+
+
+REFRESH_COOKIE = "uvt_refresh_token"
+# Sent only to the auth endpoints that use it (refresh, logout).
+REFRESH_COOKIE_PATH = "/api/auth"
+
+
+def _set_refresh_cookie(response, raw_token):
+    """Keep the refresh token in an HttpOnly cookie.
+
+    It used to live only in the page's memory, so after any reload the
+    browser had no way to refresh: the session silently died when the 12h
+    access token expired, and SSO logins never got a refresh token at all.
+    HttpOnly keeps it out of reach of page scripts, unlike localStorage.
+    """
+    response.set_cookie(
+        REFRESH_COOKIE,
+        raw_token,
+        httponly=True,
+        secure=current_app.config.get("AUTH_COOKIE_SECURE", True),
+        samesite=current_app.config.get("AUTH_COOKIE_SAMESITE", "Lax"),
+        domain=current_app.config.get("AUTH_COOKIE_DOMAIN"),
+        max_age=int(current_app.config.get("REFRESH_TOKEN_LIFETIME_DAYS", 30)) * 24 * 60 * 60,
+        path=REFRESH_COOKIE_PATH,
+    )
+    return response
+
+
+def _request_refresh_token():
+    """The refresh token from the JSON body (API clients) or the cookie (browser)."""
+    data = request.get_json(silent=True) or {}
+    raw = data.get("refresh_token")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    # Cookie-borne tokens only with a JSON content type: a cross-site form or
+    # no-cors fetch cannot send one without a CORS preflight, which only the
+    # allowed origins pass. The CSRF cookie can't be required here because it
+    # expires with the access token, which is exactly when refresh is needed.
+    if request.mimetype != "application/json":
+        return None
+    cookie = request.cookies.get(REFRESH_COOKIE)
+    return cookie.strip() if cookie and cookie.strip() else None
 
 
 def _issue_csrf_token(payload=None):
@@ -249,6 +301,7 @@ def login():
     csrf_token = _issue_csrf_token(payload)
     response = jsonify(payload)
     response = _set_auth_cookie(response, token)
+    _set_refresh_cookie(response, refresh_token)
     return _set_csrf_cookie(response, csrf_token)
 
 
@@ -288,20 +341,22 @@ def refresh():
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    data = request.get_json(silent=True) or {}
-    refresh_token = data.get("refresh_token")
-    if not isinstance(refresh_token, str) or not refresh_token.strip():
+    refresh_token = _request_refresh_token()
+    if not refresh_token:
         return error_response("Missing refresh token", field="refresh_token", status_code=400)
 
-    result, reason = rotate_refresh_token(refresh_token.strip())
+    result, reason = rotate_refresh_token(refresh_token)
     if reason:
-        return error_response("Invalid refresh token", status_code=401)
+        # Drop a dead cookie so the browser stops presenting it.
+        body, status = error_response("Invalid refresh token", status_code=401)
+        return _clear_auth_cookie(body), status
 
     db.session.commit()
     payload = _auth_response(result["user"], result["access_token"], result["refresh_token"])
     csrf_token = _issue_csrf_token(payload)
     response = jsonify(payload)
     response = _set_auth_cookie(response, result["access_token"])
+    _set_refresh_cookie(response, result["refresh_token"])
     return _set_csrf_cookie(response, csrf_token)
 
 
@@ -328,10 +383,9 @@ def logout():
               schema:
                 $ref: '#/components/schemas/Ok'
     """
-    data = request.get_json(silent=True) or {}
-    refresh_token = data.get("refresh_token")
-    if isinstance(refresh_token, str) and refresh_token.strip():
-        revoke_refresh_token(refresh_token.strip())
+    refresh_token = _request_refresh_token()
+    if refresh_token:
+        revoke_refresh_token(refresh_token)
         db.session.commit()
     return _clear_auth_cookie(jsonify({"ok": True}))
 
@@ -501,6 +555,7 @@ def oidc_callback():
 
     sso_user = db.session.get(User, result["user"]["id"])
     _audit_login("LOGIN_SUCCESS", user=sso_user, method="oidc")
+    sso_refresh_token, _ = create_refresh_token(sso_user)
     db.session.commit()
 
     # The frontend uses hash routing, so the stored next path can't simply be
@@ -511,6 +566,7 @@ def oidc_callback():
     response = redirect(frontend_redirect, code=302)
     response.delete_cookie(OIDC_BINDING_COOKIE, path="/api/auth/oidc")
     _set_auth_cookie(response, result["token"])
+    _set_refresh_cookie(response, sso_refresh_token)
     # Without a CSRF cookie every write from an SSO session was rejected.
     return _set_csrf_cookie(response, _issue_csrf_token())
 
@@ -976,6 +1032,7 @@ def mfa_verify():
     csrf_token = _issue_csrf_token(payload)
     response = jsonify(payload)
     response = _set_auth_cookie(response, token)
+    _set_refresh_cookie(response, refresh_token)
     return _set_csrf_cookie(response, csrf_token)
 
 
