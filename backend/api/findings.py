@@ -182,6 +182,29 @@ def list_findings():
     })
 
 
+@bp.get("/findings/summary")
+@login_required
+def findings_summary_view():
+    """Dashboard numbers for findings visible to the caller.
+    ---
+    get:
+      summary: Findings summary
+      description: Accepts the same filters as GET /api/findings. SLA, risk and per-system figures cover open findings.
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: >
+            total, open_total, by_status, open_by_severity (effective), sla
+            (breached/due_soon/on_track/accepted), open_by_system_type,
+            top_systems, risk (awaiting_signoff, expiring_within_30_days),
+            known_exploited_open, unassigned_open, new_last_7_days,
+            resolved_last_7_days
+    """
+    from ..services.finding_reports import findings_summary
+    return jsonify(findings_summary(request.args, request.user))
+
+
 @bp.post("/findings")
 @role_required("Admin", "Analyst")
 def create_finding():

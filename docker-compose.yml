@@ -91,11 +91,18 @@ services:
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
       CELERY_ENABLED: "true"
+      # Only the backend migrates. Worker and beat share its image (and its
+      # entrypoint), and all three running `flask db upgrade` at once raced on
+      # every new revision (duplicate CREATE TABLE). They start once the
+      # backend is healthy, which requires the schema to be at head.
+      RUN_MIGRATIONS: "false"
     volumes:
       # Shared runtime files (report artifacts, logos, attachments). The worker
       # renders async PDFs that the backend serves, so both must mount it.
       - uvt-data:/app/instance
     depends_on:
+      backend:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
@@ -123,7 +130,10 @@ services:
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
       CELERY_ENABLED: "true"
+      RUN_MIGRATIONS: "false"  # see celery-worker
     depends_on:
+      backend:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:

@@ -63,7 +63,7 @@ system can be auto-resolved (per-import option, later step).
    `/api/findings` list/filter/detail/update/bulk, comments, attachments, risk
    accept/revoke/**sign-off**. Team-scoped from the start. The v3 vulnerability
    workflow keeps working alongside.
-2. **Services on findings.** SLA (effective severity), risk expiry job,
+2. ✅ **Services on findings** (v4.1.0, v4.1.1). SLA (effective severity), risk expiry job,
    notification rules and overdue scan, dashboard, reports and exports, search.
 3. **Ingest.** Scanner imports and webhooks create systems and findings;
    import UI gains a target system.

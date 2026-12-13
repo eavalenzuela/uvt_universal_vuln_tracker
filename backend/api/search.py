@@ -1,11 +1,22 @@
-"""Global search API — search across vulnerabilities, products, components, and comments."""
+"""Global search API — search across vulnerabilities, products, components,
+comments, systems and findings."""
 
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_
 
 from ..auth import login_required
 from ..database import db
-from ..models import Product, ProductVersion, SoftwareComponent, User, Vulnerability, VulnerabilityComment
+from ..models import (
+    Finding,
+    FindingComment,
+    Product,
+    ProductVersion,
+    SoftwareComponent,
+    System,
+    User,
+    Vulnerability,
+    VulnerabilityComment,
+)
 from ..services.team_scope import team_ids_for_user, team_scope
 from .validation import error_response, escape_like
 
@@ -21,6 +32,29 @@ def _vuln_hit(v):
         "title": v.title,
         "severity": v.severity,
         "status": v.status,
+    }
+
+
+def _system_hit(s):
+    return {
+        "id": s.id,
+        "name": s.name,
+        "system_type": s.system_type,
+        "identifier": s.identifier,
+        "environment": s.environment,
+    }
+
+
+def _finding_hit(f, vuln, system):
+    return {
+        "id": f.id,
+        "vulnerability_id": f.vulnerability_id,
+        "cve_id": vuln.cve_id,
+        "title": vuln.title,
+        "system_id": system.id,
+        "system_name": system.name,
+        "severity": f.severity_override or vuln.severity,
+        "status": f.status,
     }
 
 
@@ -89,6 +123,11 @@ def global_search():
                     type: array
                   comments:
                     type: array
+                  systems:
+                    type: array
+                  findings:
+                    type: array
+                    description: Findings whose CVE, title, system, package or comments match
         400:
           description: Query too short
           content:
@@ -181,8 +220,43 @@ def global_search():
         .all()
     )
 
+    # Systems: name, identifier, hostname, FQDN, image (teams are isolated).
+    systems = (
+        team_scope(System.query, System, user)
+        .filter(or_(
+            System.name.ilike(like, escape="\\"),
+            System.identifier.ilike(like, escape="\\"),
+            System.hostname.ilike(like, escape="\\"),
+            System.fqdn.ilike(like, escape="\\"),
+            System.image_ref.ilike(like, escape="\\"),
+        ))
+        .order_by(System.name)
+        .limit(MAX_RESULTS_PER_TYPE)
+        .all()
+    )
+
+    # Findings: CVE/title, system, package, or a comment on the finding.
+    commented = db.session.query(FindingComment.finding_id).filter(FindingComment.body.ilike(like, escape="\\"))
+    finding_rows = (
+        team_scope(db.session.query(Finding, Vulnerability, System), Finding, user)
+        .join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
+        .join(System, System.id == Finding.system_id)
+        .filter(or_(
+            Vulnerability.cve_id.ilike(like, escape="\\"),
+            Vulnerability.title.ilike(like, escape="\\"),
+            System.name.ilike(like, escape="\\"),
+            Finding.package_name.ilike(like, escape="\\"),
+            Finding.id.in_(commented),
+        ))
+        .order_by(Finding.updated_at.desc())
+        .limit(MAX_RESULTS_PER_TYPE)
+        .all()
+    )
+
     return jsonify({
         "query": q,
+        "systems": [_system_hit(s) for s in systems],
+        "findings": [_finding_hit(f, v, s) for f, v, s in finding_rows],
         "vulnerabilities": [_vuln_hit(v) for v in vulns],
         "products": [_product_hit(p) for p in products],
         "components": [

@@ -389,3 +389,21 @@ _(updated as items land)_
   findings (updated_at untouched). Migration 0006: `finding_id` on
   notifications and delivery logs (named FKs). Backend tests on SQLite and
   PostgreSQL.
+- **2026-12-13 — v4.1.1** (v4 step 2, part 2: reporting on findings).
+  `GET /api/findings/summary` (same filters as the list): totals, status,
+  open by effective severity, SLA states, open by system type, top systems,
+  awaiting sign-off, acceptances expiring within 30 days, KEV open,
+  unassigned, new/resolved in 7 days. New report type `findings`:
+  `/api/reports/findings/export` as CSV/JSON/PDF (async PDF via the worker
+  when enabled), report templates and schedules; scoped to the caller or the
+  schedule/artifact owner. Global search returns systems and findings
+  (CVE, title, system, package, or a comment on the finding). Fixed along the
+  way: schedules and templates always defaulted to the vulnerability columns,
+  so a findings schedule would have mailed six columns; defaults now follow
+  the report type. **Ops fix found while
+  verifying on the Docker stack:** worker and beat share the backend image and
+  entrypoint, so all three ran `flask db upgrade` at boot and raced on each new
+  revision (duplicate `CREATE TABLE`); now only the backend migrates and the
+  others wait for it to be healthy (DEPLOYMENT.md updated). Backend 539,
+  frontend 58; new tests also on PostgreSQL; smoke-tested on the Docker stack
+  (system → finding → summary → search → CSV and async PDF export).

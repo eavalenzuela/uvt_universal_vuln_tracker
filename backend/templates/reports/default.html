@@ -87,6 +87,36 @@
     </table>
     {% else %}<div class="empty">No data.</div>{% endif %}
 
+  {% elif report_type == "findings" %}
+    <h2>Findings ({{ rows|length }})</h2>
+    {% if rows %}
+    <table>
+      <thead>
+        <tr>
+          <th>CVE</th>
+          <th>System</th>
+          <th>Severity</th>
+          <th>Status</th>
+          <th>SLA due</th>
+          <th>Assignee</th>
+          <th>Package</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td>{{ r.cve_id or r.title }}</td>
+          <td>{{ r.system }}{% if r.environment %} ({{ r.environment }}){% endif %}</td>
+          <td class="sev-{{ r.severity }}">{{ r.severity }}</td>
+          <td>{{ r.status }}{% if r.sla_state == "breached" %} · overdue{% elif r.sla_state == "accepted" %} · risk accepted{% endif %}</td>
+          <td>{{ r.sla_due_at[:10] if r.sla_due_at else "—" }}</td>
+          <td>{{ r.assignee or "—" }}</td>
+          <td>{{ r.package_name or "—" }}{% if r.installed_version %} {{ r.installed_version }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">No findings matched the filter.</div>{% endif %}
   {% else %}
     <h2>Vulnerabilities ({{ rows|length }})</h2>
     {% if rows %}

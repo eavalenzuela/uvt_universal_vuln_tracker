@@ -553,8 +553,13 @@ Alembic runs each revision in a transaction, so a failed revision rolls itself
 back and the database stays on its previous version.
 
 Under Docker the container entrypoint runs `flask db upgrade` once before
-Gunicorn forks, so the workers never race to migrate. Set `RUN_MIGRATIONS=false`
-to manage migrations out of band.
+Gunicorn forks, so the workers never race to migrate. Only the `backend`
+service migrates: `celery-worker` and `celery-beat` share its image but set
+`RUN_MIGRATIONS=false` and start once the backend is healthy (which requires
+the schema to be at head); before v4.1.1 all three migrated at once and could
+collide on a new revision. Set `RUN_MIGRATIONS=false` on the backend too to
+manage migrations out of band. In other orchestrators (Kubernetes, Nomad),
+run migrations from exactly one place, such as a job or init container.
 
 **Adding a schema change:**
 

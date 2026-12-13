@@ -55,7 +55,7 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | `terminal_impacts.py` | `/api/terminal_impacts` | Terminal impact CRUD + vulnerability mapping |
 | `vuln_crud.py` | `/api/vulnerabilities` | Vulnerability CRUD, merge, enrich, activity/history |
 | `systems.py` | `/api/systems` | Systems (hosts, VMs, containers, images, cloud resources, services): CRUD, open-finding counts, deployments of product versions (v4) |
-| `findings.py` | `/api/findings` | Findings (a vulnerability in a system): list/filter, CRUD, bulk, severity override, risk acceptance + Admin sign-off, comments, attachments (v4) |
+| `findings.py` | `/api/findings` | Findings (a vulnerability in a system): list/filter, summary, CRUD, bulk, severity override, risk acceptance + Admin sign-off, comments, attachments (v4). Exports: `/api/reports/findings/export` (report type `findings`, also for templates and schedules) |
 | `vuln_comments.py` | `/api/vulnerabilities` | Comment threads on vulnerabilities |
 | `vuln_versions.py` | `/api/vulnerabilities` | Affected product version associations |
 | `vuln_bulk.py` | `/api/vulnerabilities` | Batch/bulk updates, watchers |
@@ -91,6 +91,7 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `vulnerability_query.py` | Dynamic query builder for vulnerability filtering |
 | `vuln_ingest.py` | Normalized vulnerability ingestion from any source |
 | `findings.py` | Systems and findings: team resolution, effective severity, finding SLA, list query builder (v4) |
+| `finding_reports.py` | Findings export rows (CSV/JSON/PDF, schedules) and the findings dashboard summary, scoped to a user's teams (v4) |
 | `finding_notifications.py` | Finding events to notification rules (team-scoped, effective severity, product scope via deployments), assignee notifications, scheduled overdue/high-risk scan with per-rule checkpoints (v4) |
 | `product_service.py` | Product CRUD, versions, owners, control associations |
 | `sbom_ingest.py` | CycloneDX/SPDX SBOM parsing, component + dependency creation |

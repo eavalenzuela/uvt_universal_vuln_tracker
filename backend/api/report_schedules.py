@@ -531,6 +531,11 @@ def execute_report_schedule(schedule) -> tuple[bool, dict]:
             ["metric", "group", "value"],
             _summary_rows(_dashboard_summary(filters, base_query=scoped_base)),
         )
+    elif effective["report_type"] == "findings":
+        from ..services.finding_reports import FINDING_EXPORT_FIELDS, finding_rows
+        rows = finding_rows(filters, schedule.creator)
+        fieldnames = [f for f in effective["fields"] if f in FINDING_EXPORT_FIELDS] or FINDING_EXPORT_FIELDS
+        content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
     else:
         query, _ = build_vulnerability_query(filters, base_query=scoped_base)
         rows = [_vuln_row(v) for v in query.all()]

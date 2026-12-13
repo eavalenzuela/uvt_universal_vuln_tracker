@@ -56,7 +56,7 @@ EXPORT_FIELDS = [
 
 ALLOWED_FREQUENCIES = {"daily", "weekly"}
 ALLOWED_CHANNELS = {"email", "slack"}
-ALLOWED_REPORT_TYPES = {"vulnerabilities", "dashboard_summary"}
+ALLOWED_REPORT_TYPES = {"vulnerabilities", "dashboard_summary", "findings"}
 RUN_STATUS_VALUES = {"never", "success", "failed", "retrying"}
 SEVERITY_WEIGHTS = {"Critical": 10, "High": 6, "Medium": 3, "Low": 1, "None": 0}
 OPEN_STATUSES = {"Open", "In Progress"}
@@ -81,7 +81,7 @@ def _merged_schedule_settings(schedule):
         "filters": schedule.filters_json or {},
         "delivery_preferences": schedule.delivery_preferences_json or {},
         "format": "csv",
-        "fields": EXPORT_FIELDS,
+        "fields": None,
     }
     if template:
         payload["report_type"] = template.report_type or payload["report_type"]
@@ -91,6 +91,13 @@ def _merged_schedule_settings(schedule):
         payload["delivery_preferences"] = template.delivery_preferences_json or payload["delivery_preferences"]
         payload["format"] = template.export_format or payload["format"]
         payload["fields"] = template.fields_json or payload["fields"]
+    if not payload["fields"]:
+        # Default columns follow the report type: findings have their own.
+        if payload["report_type"] == "findings":
+            from ..services.finding_reports import FINDING_EXPORT_FIELDS
+            payload["fields"] = FINDING_EXPORT_FIELDS
+        else:
+            payload["fields"] = EXPORT_FIELDS
     return payload
 
 
@@ -277,11 +284,10 @@ def _pdf_bytes(report_type, payload, *, filters=None, layout="default"):
             context["filters_summary"] = summary
         return render_pdf("executive_summary", context)
 
-    title = (
-        "UVT Dashboard Summary"
-        if report_type == "dashboard_summary"
-        else "UVT Vulnerabilities Report"
-    )
+    title = {
+        "dashboard_summary": "UVT Dashboard Summary",
+        "findings": "UVT Findings Report",
+    }.get(report_type, "UVT Vulnerabilities Report")
     context = {"title": title, "report_type": report_type}
     if report_type == "dashboard_summary":
         context["summary"] = payload
@@ -305,6 +311,9 @@ def _build_export_artifact(*, report_type, export_format, filters, payload, file
     if export_format == "csv":
         if report_type == "dashboard_summary":
             content_bytes = _csv_content_bytes(["metric", "group", "value"], _summary_rows(payload))
+        elif report_type == "findings":
+            from ..services.finding_reports import FINDING_EXPORT_FIELDS
+            content_bytes = _csv_content_bytes(FINDING_EXPORT_FIELDS, payload)
         else:
             content_bytes = _csv_content_bytes(EXPORT_FIELDS, payload)
         content_type = "text/csv"
@@ -449,6 +458,9 @@ def _finalize_pdf_artifact(artifact_id):
 
         if artifact.report_type == "dashboard_summary":
             payload = _dashboard_summary(filters, base_query=scoped_base)
+        elif artifact.report_type == "findings":
+            from ..services.finding_reports import finding_rows
+            payload = finding_rows(filters, owner)
         else:
             q, _ = build_vulnerability_query(filters, base_query=scoped_base)
             payload = [_vuln_row(v) for v in q.all()]
@@ -456,7 +468,8 @@ def _finalize_pdf_artifact(artifact_id):
         content_bytes = _pdf_bytes(artifact.report_type, payload, filters=filters, layout=layout)
 
         digest = hashlib.sha256(content_bytes).hexdigest()
-        prefix = "vulnerabilities_export" if artifact.report_type == "vulnerabilities" else "dashboard_summary"
+        prefix = {"vulnerabilities": "vulnerabilities_export", "findings": "findings_export"}.get(
+            artifact.report_type, "dashboard_summary")
         storage_name = f"{prefix}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}.pdf"
         storage_path = os.path.join(_report_dir(), storage_name)
         with open(storage_path, "wb") as handle:
@@ -675,6 +688,94 @@ def export_vulnerabilities():
         payload=rows,
         filename_prefix="vulnerabilities_export",
         pdf_layout=pdf_layout,
+    )
+    return jsonify({"artifact": _report_artifact_json(artifact)})
+
+
+@bp.get("/reports/findings/export")
+@login_required
+@rate_limit("RATE_LIMIT_VULN_EXPORT_LIMIT", "RATE_LIMIT_VULN_EXPORT_WINDOW_SECONDS", identifier="report_findings_export")
+def export_findings():
+    """Export findings (a vulnerability in a system) as CSV, JSON, or PDF.
+    ---
+    get:
+      summary: Export findings report
+      description: Accepts the same filters as GET /api/findings. At most 50,000 rows.
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: format
+          schema:
+            type: string
+            enum: [csv, json, pdf]
+            default: csv
+        - in: query
+          name: report_template_id
+          schema:
+            type: integer
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: severity
+          schema:
+            type: string
+        - in: query
+          name: sla_state
+          schema:
+            type: string
+      responses:
+        200:
+          description: Export artifact created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  artifact:
+                    $ref: '#/components/schemas/ReportArtifact'
+        202:
+          description: PDF queued (when background workers are enabled)
+        400:
+          description: Invalid format or filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    """
+    from ..services.finding_reports import finding_rows
+
+    export_format = (request.args.get("format") or "csv").lower()
+    if export_format not in ALLOWED_EXPORT_FORMATS:
+        return error_response("format must be one of csv, json, pdf", status_code=400)
+    filters = request.args.to_dict(flat=True)
+    filters.pop("format", None)
+    filters.pop("pdf_layout", None)
+    try:
+        template = _resolve_template_for_user(request.args.get("report_template_id"), user=request.user)
+    except ValidationError as exc:
+        return error_response(exc.error, field=exc.field, details=exc.details)
+    if template:
+        filters = template.filters_json or filters
+        export_format = template.export_format or export_format
+    filters.pop("report_template_id", None)
+
+    if export_format == "pdf" and current_app.config.get("CELERY_ENABLED"):
+        artifact = _create_pending_pdf_artifact(
+            report_type="findings", filters=filters, pdf_layout="default", created_by_user_id=request.user.id,
+        )
+        from ..tasks import generate_report_task
+        async_result = generate_report_task.delay(artifact_id=artifact.id)
+        artifact.celery_task_id = async_result.id
+        db.session.commit()
+        return jsonify({"artifact": _report_artifact_json(artifact)}), 202
+
+    rows = finding_rows(filters, request.user)
+    artifact = _build_export_artifact(
+        report_type="findings", export_format=export_format, filters=filters,
+        payload=rows, filename_prefix="findings_export",
     )
     return jsonify({"artifact": _report_artifact_json(artifact)})
 

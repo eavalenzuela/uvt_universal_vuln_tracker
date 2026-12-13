@@ -1025,7 +1025,7 @@ def test_uniform_validation_error_shape(app, client):
     assert invalid_schedule.status_code == 400
     schedule_payload = invalid_schedule.get_json()
     assert schedule_payload["field"] == "report_type"
-    assert sorted(schedule_payload["details"]["allowed"]) == ["dashboard_summary", "vulnerabilities"]
+    assert sorted(schedule_payload["details"]["allowed"]) == ["dashboard_summary", "findings", "vulnerabilities"]
     assert "status" not in schedule_payload
 
 def test_controls_endpoints(app, client):

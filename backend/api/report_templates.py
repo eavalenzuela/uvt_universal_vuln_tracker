@@ -205,7 +205,12 @@ def create_report_template():
         return error_response(exc.error, field=exc.field, details=exc.details)
 
     filters = payload.get("filters") or {}
-    fields = payload.get("fields") or EXPORT_FIELDS
+    if report_type == "findings":
+        from ..services.finding_reports import FINDING_EXPORT_FIELDS
+        default_fields = FINDING_EXPORT_FIELDS
+    else:
+        default_fields = EXPORT_FIELDS
+    fields = payload.get("fields") or default_fields
     preferences = payload.get("delivery_preferences") or {}
     if not isinstance(filters, dict):
         return error_response("filters must be an object", field="filters")
