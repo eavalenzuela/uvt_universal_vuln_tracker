@@ -27,6 +27,8 @@ EXPECTED_TASKS = {
     "uvt.notification_scan",
     "uvt.generate_report",
     "uvt.purge_old_data",
+    "uvt.run_due_report_schedules",
+    "uvt.worker_heartbeat",
 }
 
 

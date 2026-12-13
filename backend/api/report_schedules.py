@@ -1,3 +1,6 @@
+import logging
+from datetime import datetime, timedelta, timezone
+
 from flask import Blueprint, jsonify, request
 from sqlalchemy import desc
 
@@ -27,6 +30,7 @@ from .report_exports import (
 )
 
 bp = Blueprint("report_schedules_api", __name__, url_prefix="/api")
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -481,6 +485,22 @@ def run_report_schedule(schedule_id):
     if request.user.role != "Admin" and schedule.created_by != request.user.id:
         return error_response("Forbidden", status_code=403)
 
+    try:
+        ok, delivery_result = execute_report_schedule(schedule)
+    except ValueError as exc:
+        return error_response(str(exc), status_code=400)
+    return jsonify({"status": "sent" if ok else "failed", "delivery": delivery_result, "schedule": _schedule_json(schedule)})
+
+
+SCHEDULE_PERIODS = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+
+
+def execute_report_schedule(schedule) -> tuple[bool, dict]:
+    """Build and deliver one schedule's report; record the outcome.
+
+    Shared by the manual "run" endpoint and the beat-driven
+    run_due_report_schedules task. Raises ValueError for invalid filters.
+    """
     effective = _merged_schedule_settings(schedule)
     filters = effective["filters"]
     # Scope to the schedule's creator: the report goes to the recipients they
@@ -489,24 +509,55 @@ def run_report_schedule(schedule_id):
     scoped_base = team_scope(
         Vulnerability.query, Vulnerability, schedule.creator, allow_null_team=True,
     )
-    try:
-        if effective["report_type"] == "dashboard_summary":
-            content = _csv_content(
-                ["metric", "group", "value"],
-                _summary_rows(_dashboard_summary(filters, base_query=scoped_base)),
-            )
-        else:
-            query, _ = build_vulnerability_query(filters, base_query=scoped_base)
-            rows = [_vuln_row(v) for v in query.all()]
-            fieldnames = [f for f in effective["fields"] if f in EXPORT_FIELDS] or EXPORT_FIELDS
-            content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
-    except ValueError as exc:
-        return error_response(str(exc), status_code=400)
+    if effective["report_type"] == "dashboard_summary":
+        content = _csv_content(
+            ["metric", "group", "value"],
+            _summary_rows(_dashboard_summary(filters, base_query=scoped_base)),
+        )
+    else:
+        query, _ = build_vulnerability_query(filters, base_query=scoped_base)
+        rows = [_vuln_row(v) for v in query.all()]
+        fieldnames = [f for f in effective["fields"] if f in EXPORT_FIELDS] or EXPORT_FIELDS
+        content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
 
     delivery_result = _deliver_report(schedule, content)
     ok = delivery_result.get("ok", False)
     _mark_schedule_delivery_state(schedule, ok=ok, failure_reason=delivery_result.get("error"))
-
     db.session.add(schedule)
     db.session.commit()
-    return jsonify({"status": "sent" if ok else "failed", "delivery": delivery_result, "schedule": _schedule_json(schedule)})
+    return ok, delivery_result
+
+
+def schedule_is_due(schedule, now: datetime) -> bool:
+    """Daily/weekly schedules were stored but nothing ever ran them."""
+    if schedule.creator is None or not schedule.creator.is_active:
+        return False
+    if schedule.last_run_status == "retrying":
+        return schedule.next_retry_at is not None and schedule.next_retry_at <= now
+    period = SCHEDULE_PERIODS.get(schedule.frequency)
+    if period is None:
+        return False
+    # After exhausting retries, wait a full period from the last attempt
+    # rather than hammering a broken delivery target every tick.
+    reference = schedule.last_attempted_at if schedule.last_run_status == "failed" else schedule.last_run_at
+    return reference is None or now - reference >= period
+
+
+def run_due_report_schedules(now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    sent = failed = errored = 0
+    for schedule in ReportSchedule.query.order_by(ReportSchedule.id).all():
+        if not schedule_is_due(schedule, now):
+            continue
+        try:
+            ok, _ = execute_report_schedule(schedule)
+        except Exception:
+            db.session.rollback()
+            errored += 1
+            logger.exception("Scheduled report %s failed to build", schedule.id)
+            continue
+        if ok:
+            sent += 1
+        else:
+            failed += 1
+    return {"sent": sent, "failed": failed, "errored": errored}

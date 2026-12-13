@@ -204,6 +204,15 @@ class AppConfig:
     # deployment network. Set it when the port is reachable more widely.
     metrics_token: str = ""
 
+    # Live (SSE) event fan-out: "memory" (single process only) or "redis"
+    # (across Gunicorn workers, replicas and Celery). Empty = redis when Redis
+    # is already in use (RATE_LIMIT_BACKEND=redis or CELERY_ENABLED), else memory.
+    live_events_backend: str = ""
+
+    # API tokens: lifetime when the creator doesn't specify one, and the cap.
+    api_token_default_days: int = 90
+    api_token_max_days: int = 365
+
     # Frontend
     frontend_url: str = "http://127.0.0.1:5173"
     # Where the OIDC callback sends the browser once the session cookie is set.
@@ -337,6 +346,9 @@ def load_config() -> AppConfig:
         metrics_token=_str("METRICS_TOKEN", ""),
         frontend_url=_str("FRONTEND_URL", "http://127.0.0.1:5173"),
         frontend_login_success_url=_str("FRONTEND_LOGIN_SUCCESS_URL", ""),
+        live_events_backend=_str("LIVE_EVENTS_BACKEND", "").lower(),
+        api_token_default_days=_int("API_TOKEN_DEFAULT_DAYS", 90),
+        api_token_max_days=_int("API_TOKEN_MAX_DAYS", 365),
         data_dir=_str("DATA_DIR", ""),
         report_artifact_dir=_str("REPORT_ARTIFACT_DIR", ""),
         branding_dir=_str("BRANDING_DIR", ""),
@@ -442,6 +454,11 @@ def apply_config(app, cfg: AppConfig) -> None:
     app.config["FRONTEND_LOGIN_SUCCESS_URL"] = (
         cfg.frontend_login_success_url or f"{cfg.frontend_url.rstrip('/')}/#/login"
     )
+    app.config["LIVE_EVENTS_BACKEND"] = cfg.live_events_backend or (
+        "redis" if (cfg.rate_limit_backend == "redis" or cfg.celery_enabled) else "memory"
+    )
+    app.config["API_TOKEN_DEFAULT_DAYS"] = cfg.api_token_default_days
+    app.config["API_TOKEN_MAX_DAYS"] = cfg.api_token_max_days
     app.config["DATA_DIR"] = cfg.data_dir
     app.config["REPORT_ARTIFACT_DIR"] = cfg.report_artifact_dir
     app.config["BRANDING_DIR"] = cfg.branding_dir

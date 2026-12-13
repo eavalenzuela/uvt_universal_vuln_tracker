@@ -27,8 +27,10 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 export FLASK_APP=backend.uvt_app
-flask run --debug          # http://127.0.0.1:5000
+export FLASK_ENV=development   # production (the default) refuses the dev secrets
+flask db upgrade
 flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A-STRONG-PASSPHRASE'
+flask run --debug          # http://127.0.0.1:5000
 ```
 
 ### Frontend
@@ -38,7 +40,12 @@ cd frontend && python -m http.server 5173   # http://127.0.0.1:5173
 
 ### Docker
 ```bash
-docker compose up --build
+cp .env.example .env
+# Set SECRET_KEY, JWT_SECRET and POSTGRES_PASSWORD in .env:
+#   python -c 'import secrets; print(secrets.token_urlsafe(48))'
+# Plain-HTTP local use only: also set AUTH_COOKIE_SECURE=false
+docker compose up --build    # http://localhost:5173
+docker compose exec backend flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A-STRONG-PASSPHRASE'
 ```
 
 Services: backend (Gunicorn), frontend (Nginx), PostgreSQL, Redis, Celery worker + beat.

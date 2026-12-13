@@ -96,7 +96,7 @@ export async function AdminApiTokensView() {
   const scopeOptions = ROLE_SCOPE_OPTIONS[role] || ROLE_SCOPE_OPTIONS.Viewer;
 
   const tokenNameInput = el("input", { class: "input", placeholder: "Token name", required: "true" });
-  const expiresInput = el("input", { class: "input", type: "number", min: "1", max: "3650", placeholder: "Expires in days (optional)" });
+  const expiresInput = el("input", { class: "input", type: "number", min: "1", max: "365", placeholder: "Expires in days (default 90, max 365)", "aria-label": "Expires in days" });
   const scopesSelect = el("select", { class: "input", multiple: "multiple", size: "8", style: "min-height: 160px;" },
     ...scopeOptions.map((scope) => el("option", { value: scope }, scope)),
   );

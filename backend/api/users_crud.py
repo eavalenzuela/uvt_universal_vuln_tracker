@@ -60,14 +60,18 @@ def _parse_token_create_payload(data, owner: User):
             )
         scopes.append(scope)
 
+    # Tokens used to default to never expiring, so a leaked CI token stayed
+    # valid forever. Omitted -> API_TOKEN_DEFAULT_DAYS; capped at
+    # API_TOKEN_MAX_DAYS.
+    max_days = int(current_app.config.get("API_TOKEN_MAX_DAYS", 365))
     expires_in_days = data.get("expires_in_days")
-    expires_at = None
-    if expires_in_days is not None:
-        try:
-            days = parse_int(expires_in_days, field="expires_in_days", minimum=1, maximum=3650, required=True)
-        except ValidationError as exc:
-            return None, error_response(exc.error, field=exc.field, details=exc.details)
-        expires_at = datetime.now(timezone.utc) + timedelta(days=days)
+    if expires_in_days is None:
+        expires_in_days = int(current_app.config.get("API_TOKEN_DEFAULT_DAYS", 90))
+    try:
+        days = parse_int(expires_in_days, field="expires_in_days", minimum=1, maximum=max_days, required=True)
+    except ValidationError as exc:
+        return None, error_response(exc.error, field=exc.field, details=exc.details)
+    expires_at = datetime.now(timezone.utc) + timedelta(days=days)
 
     return {
         "name": name,

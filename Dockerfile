@@ -69,7 +69,11 @@ CMD ["gunicorn", \
 
 FROM nginx:1.31-alpine AS frontend
 
-COPY frontend/ /usr/share/nginx/html/
+# Only what the browser loads — not tests/ or package.json, which COPY
+# frontend/ used to publish in the web root.
+COPY frontend/index.html frontend/favicon.ico /usr/share/nginx/html/
+COPY frontend/assets/ /usr/share/nginx/html/assets/
+COPY frontend/src/ /usr/share/nginx/html/src/
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 5173

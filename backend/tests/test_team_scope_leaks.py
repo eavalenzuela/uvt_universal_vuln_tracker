@@ -265,3 +265,34 @@ def test_cache_scope_key_separates_callers(app, world, admin_user):
     with app.test_request_context("/api/products", headers={"X-UVT-Team-Id": "7"}):
         request.user = world["analyst"]
         assert request_scope_key().endswith("team:7")
+
+
+# ---------------------------------------------------------------------------
+# Report schedules run on their own (beat) — previously only via "Run now".
+# ---------------------------------------------------------------------------
+
+def test_due_report_schedules_are_delivered_once_per_period(app, world, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from backend.api.report_schedules import run_due_report_schedules
+
+    with app.app_context():
+        schedule = ReportSchedule(
+            name="daily", report_type="vulnerabilities", frequency="daily",
+            recipient="me@example.com", recipients_json=["me@example.com"],
+            created_by=world["analyst"].id, team_id=world["team_a"],
+        )
+        db.session.add(schedule)
+        db.session.commit()
+
+        deliveries = []
+        monkeypatch.setattr(
+            "backend.api.report_schedules._deliver_report",
+            lambda schedule, content: deliveries.append(content) or {"ok": True},
+        )
+        now = datetime.now(timezone.utc)
+        assert run_due_report_schedules(now)["sent"] == 1
+        assert run_due_report_schedules(now + timedelta(hours=1))["sent"] == 0
+        assert run_due_report_schedules(now + timedelta(days=1, minutes=1))["sent"] == 1
+        assert len(deliveries) == 2
+        assert "CVE-2099-0002" not in deliveries[0]

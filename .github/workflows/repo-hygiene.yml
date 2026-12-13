@@ -28,6 +28,50 @@ jobs:
           FLASK_ENV: testing
           ALLOW_PUBLIC_REGISTRATION: "true"
 
+  backend-tests-postgres:
+    # Production runs PostgreSQL; the default suite runs on SQLite, which
+    # silently accepts things Postgres rejects (DISTINCT over JSON columns,
+    # naive vs aware datetime comparisons). Same suite, real database.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: uvt
+          POSTGRES_PASSWORD: uvt
+          POSTGRES_DB: uvt_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uvt -d uvt_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install --require-hashes -r requirements.lock
+      - name: Run backend tests against PostgreSQL
+        run: pytest -q -p no:cacheprovider
+        env:
+          FLASK_ENV: testing
+          ALLOW_PUBLIC_REGISTRATION: "true"
+          UVT_TEST_DATABASE_URL: postgresql+psycopg://uvt:uvt@localhost:5432/uvt_test
+
+  docker-smoke:
+    # Builds the shipped images and boots the whole compose stack. This is the
+    # only job that would have caught a crash-looping Celery worker or an
+    # unwritable data directory — both passed every unit test.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot the stack and exercise it end to end
+        run: ./scripts/ci-docker-smoke.sh
+
   dependency-audit:
     runs-on: ubuntu-latest
     steps:

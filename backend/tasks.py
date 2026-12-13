@@ -144,6 +144,16 @@ def generate_report_task(self, *, artifact_id: int):
         return {"status": "failed", "artifact_id": artifact_id, "error": str(exc)}
 
 
+@celery.task(bind=True, name="uvt.run_due_report_schedules", max_retries=0)
+def run_due_report_schedules_task(self):
+    """Deliver daily/weekly report schedules that are due (or due a retry)."""
+    from .api.report_schedules import run_due_report_schedules
+
+    result = run_due_report_schedules()
+    logger.info("Report schedules: %s", result)
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Data retention
 # ---------------------------------------------------------------------------
@@ -157,3 +167,22 @@ def purge_old_data_task(self):
     total = sum(results.values())
     logger.info("Data retention purge complete: %d total rows deleted (%s)", total, results)
     return {"status": "success", "purged": results, "total": total}
+
+
+# ---------------------------------------------------------------------------
+# Pipeline heartbeat
+# ---------------------------------------------------------------------------
+
+WORKER_HEARTBEAT_KEY = "uvt:worker_heartbeat"
+# Three missed beats (scheduled every 60s) before the key expires.
+WORKER_HEARTBEAT_TTL_SECONDS = 180
+
+
+@celery.task(bind=True, name="uvt.worker_heartbeat", max_retries=0, ignore_result=True)
+def worker_heartbeat_task(self):
+    """Record that a worker just executed a beat-scheduled task."""
+    import redis as redis_lib
+    from flask import current_app
+
+    client = redis_lib.from_url(current_app.config.get("REDIS_URL") or "redis://localhost:6379/0", socket_timeout=2)
+    client.set(WORKER_HEARTBEAT_KEY, datetime.now(timezone.utc).isoformat(), ex=WORKER_HEARTBEAT_TTL_SECONDS)

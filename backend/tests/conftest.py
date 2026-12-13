@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -18,7 +19,10 @@ from backend.uvt_app import create_app
 
 @pytest.fixture()
 def app(monkeypatch, tmp_path):
-    monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
+    # SQLite in-memory by default. CI also runs the suite against PostgreSQL
+    # (UVT_TEST_DATABASE_URL), because production is Postgres and a class of
+    # bugs — DISTINCT over JSON, naive vs aware datetimes — passes on SQLite.
+    monkeypatch.setenv("DATABASE_URL", os.getenv("UVT_TEST_DATABASE_URL", "sqlite:///:memory:"))
     monkeypatch.setenv("ALLOW_PUBLIC_REGISTRATION", "true")
     monkeypatch.setenv("FLASK_ENV", "testing")
     app = create_app()
@@ -36,6 +40,14 @@ def app(monkeypatch, tmp_path):
         db.session.remove()
         clear_rate_limit_state(app)
         db.drop_all()
+        # drop_all only knows model tables; on a persistent database the stamp
+        # would otherwise survive into the next test.
+        with db.engine.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        # Every test builds its own app and engine. On SQLite the pool dies
+        # with the in-memory DB; on PostgreSQL undisposed pools pile up until
+        # the server refuses connections ("too many clients") and the run hangs.
+        db.engine.dispose()
 
 
 @pytest.fixture()

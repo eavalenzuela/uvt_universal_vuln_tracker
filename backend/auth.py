@@ -148,8 +148,16 @@ def authenticate_api_token(raw_token: str):
     if not user or not user.is_active:
         return None, (jsonify({"error": "User inactive or not found"}), 401)
 
-    token_record.last_used_at = datetime.datetime.now(datetime.timezone.utc)
-    db.session.add(token_record)
+    # Persist last_used_at in its own commit. It used to ride along with
+    # whatever the handler committed, so read-only calls — most API-token use
+    # — never recorded it on PostgreSQL (SQLite's shared test connection hid
+    # this). Throttled to one write a minute per token. Nothing else is
+    # pending this early in the request, so the commit is self-contained.
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if token_record.last_used_at is None or now - token_record.last_used_at > datetime.timedelta(seconds=60):
+        token_record.last_used_at = now
+        db.session.add(token_record)
+        db.session.commit()
     request.user = user
     request.jwt_claims = None
     request.api_token = token_record

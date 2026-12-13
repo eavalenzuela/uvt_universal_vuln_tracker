@@ -59,6 +59,24 @@ def _auth_response(user, access_token, refresh_token=None):
     return payload
 
 
+def _audit_login(action: str, *, user=None, username: str | None = None, method: str = "password") -> None:
+    """Record a login attempt. Successful and failed logins were not audited at
+    all, which left no trail for credential-stuffing or account-sharing
+    investigations. Never records the password."""
+    db.session.add(log_audit_event(
+        actor_id=user.id if user is not None else None,
+        action=action,
+        resource="users",
+        record_id=user.id if user is not None else None,
+        new_values={
+            "username": user.username if user is not None else (username or "")[:150],
+            "method": method,
+            "ip": get_client_ip(),
+            "user_agent": (request.headers.get("User-Agent") or "")[:300],
+        },
+    ))
+
+
 OIDC_BINDING_COOKIE = "uvt_oidc_binding"
 
 
@@ -197,12 +215,16 @@ def login():
         # Same message and status as a wrong password so lockout state cannot
         # be used to enumerate valid accounts; Retry-After tells a legitimate
         # user when to come back.
+        _audit_login("LOGIN_LOCKED", username=username)
+        db.session.commit()
         response = jsonify({"error": "Invalid credentials"})
         response.status_code = 401
         response.headers["Retry-After"] = str(exc.retry_after_seconds)
         return response
 
     if not user:
+        _audit_login("LOGIN_FAILED", username=username)
+        db.session.commit()
         return error_response("Invalid credentials", status_code=401)
 
     if current_app.config.get("REQUIRE_EMAIL_VERIFICATION", False) and not user.email_verified:
@@ -221,6 +243,7 @@ def login():
 
     token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)
     refresh_token, _ = create_refresh_token(user)
+    _audit_login("LOGIN_SUCCESS", user=user)
     db.session.commit()
     payload = _auth_response(user, token, refresh_token)
     csrf_token = _issue_csrf_token(payload)
@@ -476,13 +499,8 @@ def oidc_callback():
         current_app.logger.exception("OIDC callback failed")
         return error_response("OIDC authentication failed", status_code=401)
 
-    db.session.add(log_audit_event(
-        actor_id=result["user"]["id"],
-        action="OIDC_LOGIN",
-        resource="users",
-        record_id=result["user"]["id"],
-        new_values={"username": result["user"]["username"]},
-    ))
+    sso_user = db.session.get(User, result["user"]["id"])
+    _audit_login("LOGIN_SUCCESS", user=sso_user, method="oidc")
     db.session.commit()
 
     # The frontend uses hash routing, so the stored next path can't simply be
@@ -946,10 +964,13 @@ def mfa_verify():
         )
         db.session.commit()
     else:
+        _audit_login("LOGIN_FAILED", user=user, method="mfa")
+        db.session.commit()
         return error_response("Invalid verification code", status_code=401)
 
     token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)
     refresh_token, _ = create_refresh_token(user)
+    _audit_login("LOGIN_SUCCESS", user=user, method="mfa")
     db.session.commit()
     payload = _auth_response(user, token, refresh_token)
     csrf_token = _issue_csrf_token(payload)

@@ -1,0 +1,9 @@
+# Compose override for scripts/ci-docker-smoke.sh: an isolated port and no
+# host-published database/redis ports, so it can run beside a dev stack.
+services:
+  frontend:
+    ports: !override ["18080:5173"]
+  postgres:
+    ports: !override []
+  redis:
+    ports: !override []

@@ -45,10 +45,19 @@ pytest --cov=backend --cov-report=term-missing
 pytest backend/tests/test_auth.py
 pytest backend/tests/test_auth.py::test_function_name -v
 
+# Same suite against PostgreSQL (CI does this too; see docs/TESTING_README.md)
+UVT_TEST_DATABASE_URL=postgresql+psycopg://uvt:uvt@127.0.0.1:55432/uvt_test pytest -q
+
 # Frontend smoke tests
 node --test "frontend/tests/**/*.test.js"   # quoted: Node expands the glob
 # or: npm run test:smoke
+
+# Build + boot the real Docker stack and exercise it end to end
+./scripts/ci-docker-smoke.sh
 ```
+
+Dependencies: edit ranges in `requirements*.txt`, then regenerate the hashed
+`requirements.lock` (command in its header). Docker and CI install from the lock.
 
 ### Visual Review
 

@@ -151,6 +151,9 @@ or is shorter than 32 characters.
 |----------|---------|-------------|
 | `FLASK_ENV` | `production` | Set to `development` for dev mode. Controls secret validation and cookie defaults. |
 | `FRONTEND_URL` | `http://127.0.0.1:5173` | Used in password reset emails. Set to your actual frontend URL. |
+| `LIVE_EVENTS_BACKEND` | redis if Redis is in use, else `memory` | Live (SSE) event fan-out. `redis` delivers events across Gunicorn workers, replicas and Celery; `memory` only within one process. |
+| `API_TOKEN_DEFAULT_DAYS` | `90` | Lifetime of an API token created without `expires_in_days`. |
+| `API_TOKEN_MAX_DAYS` | `365` | Longest lifetime an API token may be created with. |
 | `IMPERSONATION_TOKEN_MINUTES` | `15` | Lifetime of Admin impersonation tokens. Tokens carry `impersonation` / `impersonated_by` claims. |
 | `OUTBOUND_ALLOW_PRIVATE_URLS` | `false` | Allow Slack/Jira/notification-webhook deliveries to loopback/private/link-local targets (SSRF guard opt-out for intranet deployments). |
 | `PLUGIN_IMPORT_PATHS` | — | Comma-separated Python module paths for custom plugins |

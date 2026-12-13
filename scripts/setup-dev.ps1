@@ -113,7 +113,7 @@ if (Test-Path ".\requirements.txt") {
 
 # --- Configure environment variables for current session ---
 # Load dev.env if present
-Import-DotEnv ".\dev.env"
+Import-DotEnv ".\backend\dev.env"
 
 # Configure environment variables for current session
 $env:FLASK_APP = $(if ($env:FLASK_APP) { $env:FLASK_APP } else { $FlaskApp })
@@ -137,16 +137,11 @@ Write-Info "Verifying Flask can load the app..."
 & $python -m flask --app $env:FLASK_APP routes | Out-Null
 Write-Info "App import OK."
 
-# --- Create database tables ---
-Write-Info "Creating database tables..."
-& $python -c @"
-from backend.uvt_app import create_app
-from backend.database import db
-app = create_app()
-with app.app_context():
-    db.create_all()
-    print('[UVT] Tables created.')
-"@ | Out-Host
+# --- Apply database migrations ---
+# Not db.create_all(): tables built without an Alembic stamp read as an
+# "unversioned" schema, and the schema guard then answers every request 503.
+Write-Info "Applying database migrations..."
+& $python -m flask --app $FlaskApp db upgrade | Out-Host
 
 Write-Info "Done."
 Write-Host ""
@@ -154,7 +149,7 @@ Write-Host "Next steps:" -ForegroundColor Green
 Write-Host "  1) Start the API:" -ForegroundColor Green
 Write-Host "     $python -m flask --app $FlaskApp run" -ForegroundColor Green
 Write-Host ""
-Write-Host "  2) (Optional) Register admin via API if fresh DB:" -ForegroundColor Green
-Write-Host "     POST http://127.0.0.1:5000/api/auth/register" -ForegroundColor Green
+Write-Host "  2) Create the first admin (public registration is off by default):" -ForegroundColor Green
+Write-Host "     $python -m flask --app $FlaskApp seed-admin --username admin --email admin@example.com --password <12+ chars>" -ForegroundColor Green
 Write-Host ""
 Write-Warn "Note: Env vars set by this script only apply to the current PowerShell session."

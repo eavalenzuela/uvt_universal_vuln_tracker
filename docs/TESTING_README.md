@@ -7,7 +7,7 @@ This project includes a backend-heavy pytest suite plus lightweight frontend smo
 1. Create and activate a virtual environment.
 2. Install Python dependencies:
    ```bash
-   pip install -r requirements.txt
+   pip install --require-hashes -r requirements.lock
    ```
 3. Ensure Node.js is available for frontend smoke tests (`node --version`).
 
@@ -23,6 +23,26 @@ What this covers:
 - API contract and validation branches across auth, reporting, ingest, catalogs, and dashboards.
 - Service-level behavior (batch upsert/rollback semantics, ingest edge handling).
 - In-memory SQLite lifecycle per test via shared fixtures (`backend/tests/conftest.py`).
+
+### Against PostgreSQL
+
+Production runs PostgreSQL, and SQLite accepts things Postgres rejects (DISTINCT
+over JSON, naive vs aware datetimes). CI runs the same suite against Postgres;
+locally:
+
+```bash
+docker run -d --rm --name uvt-test-pg -e POSTGRES_USER=uvt -e POSTGRES_PASSWORD=uvt \
+  -e POSTGRES_DB=uvt_test -p 127.0.0.1:55432:5432 postgres:16-alpine
+UVT_TEST_DATABASE_URL=postgresql+psycopg://uvt:uvt@127.0.0.1:55432/uvt_test pytest -q
+```
+
+## Docker smoke test
+
+`./scripts/ci-docker-smoke.sh` builds the shipped images, boots the full compose
+stack on port 18080, and checks: API health, frontend, login, the background
+worker heartbeat (beat → broker → worker), and an async PDF rendered by the worker
+and downloaded through the backend. CI runs it on every push. It tears the stack
+down afterwards and leaves an existing `.env` untouched.
 
 ## Frontend smoke tests
 

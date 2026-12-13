@@ -79,14 +79,14 @@ Broken-today defects and cross-team data leaks. No design decisions required.
   the placeholder `CHANGE-ME-…` secrets pass the production check anyway
   (`config.py:305-307`). Reject short / placeholder secrets.
 - [x] Compose publishes Postgres (`uvt_pass`) and Redis (no auth) on all interfaces.
-- [ ] `/api/health` doesn't reflect Celery worker liveness.
+- [x] `/api/health` doesn't reflect Celery worker liveness.
 
 ### A7. Tests & CI
 - [x] CI runs only 28/43 frontend tests — `**` glob without globstar
   (`repo-hygiene.yml:57`, `package.json`).
 - [x] Two time-bombed / environment-dependent backend tests (hard-coded
   `2026-12-01`; attachment test writes into repo `instance/`).
-- [ ] CI never builds/boots the Docker image and never runs against Postgres —
+- [x] CI never builds/boots the Docker image and never runs against Postgres —
   either would have caught A1/A2.
 
 ---
@@ -144,22 +144,22 @@ records default to Default — so isolation is nominal (`team_scope.py:44-52,179
 
 ## Phase D — Operations hardening
 
-- [ ] Live notifications via Redis pub/sub (today in-process only — events from Celery
+- [x] Live notifications via Redis pub/sub (today in-process only — events from Celery
   or other gunicorn workers never reach browsers).
-- [ ] Beat schedule for report schedules (stored daily/weekly but never run).
-- [ ] Audit: login success/failure, API token create/revoke, SBOM import, report
+- [x] Beat schedule for report schedules (stored daily/weekly but never run).
+- [~] Audit: ~~login success/failure~~ _(done, with IP + user agent)_, API token create/revoke, SBOM import, report
   schedules; IP + user-agent columns; `(table_name, record_id)` index; review the
   365-day default retention.
-- [ ] API tokens: default expiry.
+- [x] API tokens: default expiry.
 - [ ] `RATE_LIMIT_TRUSTED_PROXIES` documented; default matches the documented
   Caddy→nginx (2-hop) topology.
-- [ ] nginx `Cache-Control: no-cache` for JS/CSS/HTML (repeat security headers in the
+- [x] nginx `Cache-Control: no-cache` for JS/CSS/HTML (repeat security headers in the
   location block); stop shipping `frontend/tests` + `package.json` in the web root.
 - [ ] Scale: streaming/async exports, SQL aggregates for dashboard, batch commits in
   scanner import, composite indexes (`team_id, status, severity`).
 - [ ] Real Kubernetes/Helm manifests (worker, beat singleton, migration Job, pinned tags).
 - [ ] Lint/format (ruff, eslint), container scan (trivy), SHA-pinned actions.
-- [ ] Docs: fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
+- [~] Docs: _(README quick start + setup-dev scripts fixed in batch 4)_ fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
   env-var table (Celery, CACHE, RETENTION, METRICS_TOKEN, SMTP…), fix
   `setup-dev.sh` dev.env path, README dev setup; archive stale root planning docs;
   add LICENSE / SECURITY.md; tag releases.
@@ -211,3 +211,21 @@ _(updated as items land)_
   stable pages; `sla_due_at`/`epss_score` sortable. Products list paged.
   Products/dashboard cache keys carry the caller scope. Verified in the browser
   on the Postgres stack. Backend 469 passed; frontend 44/44.
+- **2026-12-13 — batch 4** (Phase A complete + D quick wins). CI: new
+  `backend-tests-postgres` job (conftest honors `UVT_TEST_DATABASE_URL`, disposes
+  engines per test) and `docker-smoke` job (`scripts/ci-docker-smoke.sh`: builds
+  images, boots compose, checks health, login, worker heartbeat, async PDF via the
+  shared volume — passing locally). Worker heartbeat task every 60s, reported on
+  `/api/health` as `checks.worker` (informational). Report schedules now run from
+  beat every 15 min (due daily/weekly + retries), sharing one code path with
+  "Run now". Logins audited (success/failure/lockout, password/MFA/SSO, IP, UA).
+  API tokens default to 90 days, capped at 365. nginx `Cache-Control: no-cache`;
+  frontend image no longer ships `tests/`/`package.json`.
+  Also: live events fan out over Redis pub/sub (`LIVE_EVENTS_BACKEND`, defaults to
+  redis whenever Redis is in use) — verified an event raised inside the Celery
+  worker reaching a browser SSE stream through nginx; the per-user stream cap now
+  actually returns 429 (subscribe was deferred inside a generator). First full
+  run on PostgreSQL: 474/476 — surfaced a real bug (API-token `last_used_at` never
+  persisted on read-only requests), fixed. README quick start + setup scripts
+  fixed (wrong dev.env path, `create_all` instead of migrations → 503,
+  registration instructions while registration is off). Backend 480 passed.

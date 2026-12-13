@@ -197,6 +197,14 @@ def create_app():
         else:
             checks["redis"] = "disabled"
 
+        # Background pipeline (informational: does NOT fail the check). A dead
+        # worker must not get the API container restarted, but it must be
+        # visible — "stale" means beat, broker or worker is not running tasks.
+        if cfg.celery_enabled:
+            checks["worker"] = _worker_heartbeat_status(cfg.redis_url)
+        else:
+            checks["worker"] = "disabled"
+
         status_code = 200 if healthy else 503
         return jsonify({"ok": healthy, "checks": checks}), status_code
 
@@ -218,6 +226,26 @@ def create_app():
     init_openapi(app)
 
     return app
+
+def _worker_heartbeat_status(redis_url: str) -> dict:
+    from datetime import datetime, timezone
+
+    from .tasks import WORKER_HEARTBEAT_KEY
+
+    try:
+        import redis as redis_lib
+        raw = redis_lib.from_url(redis_url, socket_timeout=2).get(WORKER_HEARTBEAT_KEY)
+    except Exception:
+        return {"state": "unknown"}
+    if raw is None:
+        return {"state": "stale"}
+    try:
+        last = datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)
+        age = int((datetime.now(timezone.utc) - last).total_seconds())
+    except ValueError:
+        return {"state": "unknown"}
+    return {"state": "ok", "last_heartbeat_seconds_ago": age}
+
 
 if __name__ == "__main__":
     app = create_app()

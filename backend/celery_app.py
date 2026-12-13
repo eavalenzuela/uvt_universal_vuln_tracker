@@ -59,6 +59,21 @@ BEAT_SCHEDULE = {
         # whether it is actually due.
         "schedule": crontab(minute=5),
     },
+    "report-schedules": {
+        "task": "uvt.run_due_report_schedules",
+        # Schedules stored a daily/weekly frequency, but nothing ever ran
+        # them: reports went out only when someone clicked "Run now". Every
+        # 15 minutes also picks up retries promptly.
+        "schedule": crontab(minute="*/15"),
+    },
+    "worker-heartbeat": {
+        "task": "uvt.worker_heartbeat",
+        # Proves the whole pipeline — beat schedules, the broker carries, a
+        # worker executes — is alive. /api/health reports the heartbeat age.
+        # The pipeline was once dead for months while every container showed
+        # healthy, because nothing checked that work actually ran.
+        "schedule": 60.0,
+    },
     "purge-old-data": {
         "task": "uvt.purge_old_data",
         # Nightly, off-peak. Retention windows are measured in days, so more
