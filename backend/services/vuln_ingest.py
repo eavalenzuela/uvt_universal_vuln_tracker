@@ -65,7 +65,7 @@ def _upsert_vulnerability_no_commit(
         cve_id=normalize_cve_id(normalized.cve_id, required=False),
     )
 
-    vulnerability = _find_existing(normalized)
+    vulnerability = _find_existing(normalized, team_id)
 
     if vulnerability is None:
         vulnerability = Vulnerability(
@@ -116,13 +116,31 @@ def upsert_vulnerabilities(
     return results
 
 
-def _find_existing(normalized: NormalizedVuln) -> Vulnerability | None:
-    vulnerability = None
+def _find_existing(normalized: NormalizedVuln, team_id: int | None = None) -> Vulnerability | None:
+    """Find the record an incoming finding should update.
+
+    A finding with a CVE matches only on that CVE. It used to fall back to a
+    title match, so a new CVE whose title happened to equal an existing
+    record's was merged into it — and _apply_normalized then overwrote that
+    record's cve_id.
+
+    A finding without a CVE may match by exact title, but only a record that
+    also has no CVE and belongs to the same team: titles like "SSL certificate
+    expired" are not identities, and one team's import must not rewrite
+    another team's record.
+    """
     if normalized.cve_id:
-        vulnerability = Vulnerability.query.filter_by(cve_id=normalized.cve_id).first()
-    if vulnerability is None and normalized.title:
-        vulnerability = Vulnerability.query.filter_by(title=normalized.title).first()
-    return vulnerability
+        return Vulnerability.query.filter_by(cve_id=normalized.cve_id).first()
+    if not normalized.title:
+        return None
+    query = Vulnerability.query.filter(
+        Vulnerability.title == normalized.title,
+        Vulnerability.cve_id.is_(None),
+    )
+    query = query.filter(
+        Vulnerability.team_id == team_id if team_id is not None else Vulnerability.team_id.is_(None)
+    )
+    return query.first()
 
 
 def _apply_normalized(vulnerability: Vulnerability, normalized: NormalizedVuln) -> None:

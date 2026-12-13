@@ -58,17 +58,17 @@ Broken-today defects and cross-team data leaks. No design decisions required.
 - [ ] One failing `refreshSavedFilters()` blanks the whole vuln page (`vulnListView.js:601`).
 
 ### A5. Cross-team data leaks (team scoping)
-- [ ] `PATCH /api/vulnerabilities/bulk` + `/batch` load by raw ID, unscoped, uncapped
+- [x] `PATCH /api/vulnerabilities/bulk` + `/batch` load by raw ID, unscoped, uncapped
   (`vuln_bulk.py:267`).
-- [ ] Report-schedule "run" exports every team's vulns to caller-chosen recipients
+- [x] Report-schedule "run" exports every team's vulns to caller-chosen recipients
   (`report_schedules.py:489`).
-- [ ] `/api/dashboard/summary` unscoped and its cache key ignores user/team
+- [x] `/api/dashboard/summary` unscoped and its cache key ignores user/team
   (`reporting_service.py:106`, `report_exports.py:942`).
-- [ ] `/api/reports/risk-trends` unscoped (`reporting_service.py:301`).
-- [ ] Merge candidates list every vuln system-wide and load the full table per
+- [x] `/api/reports/risk-trends` unscoped (`reporting_service.py:301`).
+- [x] Merge candidates list every vuln system-wide and load the full table per
   request (`services/dedup.py:98-103`).
-- [ ] Component compare unscoped (`api/components.py:207`).
-- [ ] Analysts can edit org-wide plugin config / `config_override`; feed URLs use raw
+- [x] Component compare unscoped (`api/components.py:207`).
+- [x] Analysts can edit org-wide plugin config / `config_override`; feed URLs use raw
   `urlopen` (no `url_guard`, `file://` works) (`plugins.py:269,381`,
   `vuln_feed_plugins.py:199`, `controls_import_plugins.py:169`).
 
@@ -97,6 +97,8 @@ record; ingest matches by CVE then **by title alone** (`vuln_ingest.py:119-125`)
 Consequences: a scanner import from team A overwrites team B's record; you can't
 say "fixed in product A, open in product B"; scanner host/asset data is dropped
 (`scanner_imports.py:83`). Enterprise VM tools track findings per asset.
+**Interim fix landed (batch 2):** CVE findings match only on CVE; title-only
+matches are restricted to CVE-less records in the same team.
 **Recommendation:** introduce a `Finding` (vuln × product-version/asset) carrying
 status/assignee/SLA/risk-acceptance/team; keep `Vulnerability` as the shared
 CVE knowledge record. Interim (Phase A-safe) fix: stop title-only matching.
@@ -188,3 +190,14 @@ _(updated as items land)_
   Production refuses placeholder/short secrets; `.env.example` defaults to
   production; DB/Redis ports loopback-only. Frontend CI glob fixed (43/43 run);
   test data dir isolated; dated test fixed. Backend: 454 passed.
+- **2026-12-13 — WeasyPrint 70.0** for an SSRF advisory (Dependabot #1).
+- **2026-12-13 — batch 2** (A5 complete + B1 interim). Bulk update team-scoped
+  and capped at 500; schedule runs scoped to the creator; dashboard summary,
+  risk trends scoped, dashboard cache key per user; merge candidates scoped,
+  SQL-prefiltered, pool-capped and thresholded (score ≥ 20, more than severity);
+  component compare checks both versions; plugin config edits/overrides
+  Admin-only; feed/controls URLs go through `safe_urlopen`. Ingest no longer
+  falls back from CVE to title. 12 regression tests — verified failing on the
+  old code. Backend: 466 passed.
+  _Open note:_ schedule recipients are still free-form addresses (content is now
+  scoped to the creator); consider a recipient-domain allowlist.

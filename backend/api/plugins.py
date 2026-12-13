@@ -331,6 +331,11 @@ def run_plugin_now(plugin_id: str):
     config_override = payload.get("config")
     if config_override is not None and not isinstance(config_override, dict):
         return error_response("config must be an object", field="config")
+    # A one-off override can repoint a feed URL or file path, i.e. make the
+    # server fetch or read something of the caller's choosing. Analysts may
+    # run plugins with the stored config; changing it is Admin-only.
+    if config_override and request.user.role != "Admin":
+        return error_response("Only Admins can override plugin configuration", status_code=403)
 
     config_row = get_plugin_config(plugin_id)
     config_payload = dict(config_row.config_json or {}) if config_row else {}
@@ -378,7 +383,7 @@ def get_plugin_run_status(run_id: int):
 
 
 @bp.post("/plugins/<plugin_id>/config")
-@role_required("Admin", "Analyst")
+@role_required("Admin")
 def update_plugin_config(plugin_id: str):
     """Update configuration for a plugin.
     ---

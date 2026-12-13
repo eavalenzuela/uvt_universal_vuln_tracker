@@ -204,6 +204,11 @@ def compare_components_between_versions():
     if not from_product_version_id or not to_product_version_id:
         return error_response("from_product_version_id and to_product_version_id are required")
 
+    # Both sides must be visible to the caller; the service used get_or_404
+    # with no team check, so any user could diff any team's SBOMs.
+    _get_product_version_or_404(from_product_version_id)
+    _get_product_version_or_404(to_product_version_id)
+
     result = compare_product_version_components(
         from_product_version_id=from_product_version_id,
         to_product_version_id=to_product_version_id,

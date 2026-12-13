@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 from typing import Any, Iterable, Mapping
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from ..services.url_guard import safe_urlopen
 
 from .base import VulnerabilityFeedPlugin, resolve_plugin_file_path
 from .vuln_feeds.exploitdb import map_exploitdb_record
@@ -196,7 +198,10 @@ def _load_json_from_url(url: str, *, auth_token: str | None, timeout_seconds: in
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
     request = Request(url, headers=headers)
-    with urlopen(request, timeout=timeout_seconds) as response:
+    # Admin-editable URL: validate the resolved address (no file://, no
+    # loopback/private/metadata targets unless OUTBOUND_ALLOW_PRIVATE_URLS)
+    # and refuse redirects, same as notification deliveries.
+    with safe_urlopen(request, timeout=timeout_seconds, purpose="vulnerability feed") as response:
         return json.loads(response.read().decode("utf-8"))
 
 

@@ -18,6 +18,13 @@ from ..rate_limiter import rate_limit
 from ..services.team_scope import team_scope as _team_scope
 
 
+def _cache_scope_key() -> str:
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "role", None) == "Admin":
+        return "admin"
+    return f"user:{getattr(user, 'id', None)}"
+
+
 def _scoped_vuln_base():
     return _team_scope(
         Vulnerability.query,
@@ -183,11 +190,13 @@ def _range_start(range_value):
 
 
 def _dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 days"):
-    return dashboard_aggregate(filters, group_by=group_by, range_value=range_value)
+    return dashboard_aggregate(
+        filters, group_by=group_by, range_value=range_value, base_query=_scoped_vuln_base(),
+    )
 
 
 def _risk_trends(filters):
-    return risk_trends(filters)
+    return risk_trends(filters, base_query=_scoped_vuln_base())
 
 
 def _vuln_row(v):
@@ -937,7 +946,14 @@ def dashboard_summary():
     filters = request.args
     group_by = request.args.get("group_by") or "Severity"
     range_value = request.args.get("range") or "Last 14 days"
-    cache_params = {"group_by": group_by, "range": range_value, **dict(filters)}
+    # The payload is team-scoped, so the cache key must be too — otherwise the
+    # first caller's numbers are served to everyone with the same filters.
+    cache_params = {
+        "group_by": group_by,
+        "range": range_value,
+        **dict(filters),
+        "_scope": _cache_scope_key(),
+    }
     cached = cache_get("dashboard_summary", cache_params)
     if cached is not None:
         return jsonify(cached)

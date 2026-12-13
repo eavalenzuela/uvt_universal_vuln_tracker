@@ -716,7 +716,10 @@ def list_vulnerability_merge_candidates(vuln_id: int):
     except ValidationError as exc:
         return error_response(exc.error, field=exc.field, details=exc.details)
 
-    return jsonify({"items": get_merge_candidates(v, limit=limit)})
+    scoped = team_scope(
+        Vulnerability.query, Vulnerability, getattr(request, "user", None), allow_null_team=True,
+    )
+    return jsonify({"items": get_merge_candidates(v, limit=limit, base_query=scoped)})
 
 
 @bp.post("/vulnerabilities/<int:target_vuln_id>/merge")

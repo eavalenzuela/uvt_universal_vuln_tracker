@@ -185,12 +185,21 @@ def test_scope_enforcement_for_newly_scoped_endpoints(app, client):
         viewer_read = client.get(endpoint, headers=auth_header(viewer))
         assert viewer_read.status_code == 200
 
+    # Plugin config is org-wide and can repoint feed URLs / file paths, so it
+    # is Admin-only (Analysts can still run plugins with the stored config).
     analyst_plugin_write = client.post(
         "/api/plugins/slack/config",
         headers=auth_header(analyst),
         json={"enabled": True, "config": {"webhook_url": "https://example.local/test"}},
     )
-    assert analyst_plugin_write.status_code == 200
+    assert analyst_plugin_write.status_code == 403
+
+    admin_plugin_write = client.post(
+        "/api/plugins/slack/config",
+        headers=auth_header(admin),
+        json={"enabled": True, "config": {"webhook_url": "https://example.local/test"}},
+    )
+    assert admin_plugin_write.status_code == 200
 
     viewer_plugin_write = client.post(
         "/api/plugins/slack/config",

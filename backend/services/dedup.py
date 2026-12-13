@@ -93,19 +93,72 @@ def score_duplicate_candidate(vulnerability: Vulnerability, candidate: Vulnerabi
     }
 
 
-def list_merge_candidates(vulnerability: Vulnerability, *, limit: int = 20) -> list[dict[str, Any]]:
+# A candidate must clear this score AND share more than its severity. Severity
+# alone is worth 10 and matches a quarter of any table, which is how the detail
+# page came to list dozens of unrelated "candidates" above the real content.
+MIN_MERGE_SCORE = 20
+# Candidate rows pulled into Python per request. The old code loaded the entire
+# vulnerabilities table (with lazy-loaded versions/components) on every view.
+MAX_CANDIDATE_POOL = 1000
+_STOPWORDS = {"in", "of", "the", "a", "an", "and", "or", "to", "via", "for", "on", "with", "by"}
+
+
+def _candidate_prefilter(vulnerability: Vulnerability):
+    """SQL conditions a row must meet to possibly score above MIN_MERGE_SCORE."""
+    conditions = []
+    if vulnerability.cve_id:
+        conditions.append(Vulnerability.cve_id == vulnerability.cve_id)
+
+    version_ids = _extract_version_ids(vulnerability)
+    if version_ids:
+        conditions.append(Vulnerability.id.in_(
+            db.session.query(VulnerabilityVersion.vulnerability_id)
+            .filter(VulnerabilityVersion.product_version_id.in_(version_ids))
+        ))
+    component_ids = _extract_component_ids(vulnerability)
+    if component_ids:
+        conditions.append(Vulnerability.id.in_(
+            db.session.query(VulnerabilityComponent.vulnerability_id)
+            .filter(VulnerabilityComponent.component_id.in_(component_ids))
+        ))
+
+    tokens = sorted(
+        (t for t in _token_set(vulnerability.title) if len(t) >= 4 and t not in _STOPWORDS and not t.isdigit()),
+        key=len,
+        reverse=True,
+    )[:3]
+    for token in tokens:
+        conditions.append(Vulnerability.title.ilike(f"%{token}%"))
+    return conditions
+
+
+def list_merge_candidates(
+    vulnerability: Vulnerability, *, limit: int = 20, base_query=None,
+) -> list[dict[str, Any]]:
+    """Score likely duplicates of ``vulnerability``.
+
+    ``base_query`` must be team-scoped by the caller: candidates expose CVE,
+    title and status, so an unscoped search disclosed every team's records.
+    """
     limit = max(1, min(limit, 100))
+    conditions = _candidate_prefilter(vulnerability)
+    if not conditions:
+        return []
+    base = base_query if base_query is not None else Vulnerability.query
     possible = (
-        Vulnerability.query
+        base
         .filter(Vulnerability.id != vulnerability.id)
         .filter(or_(Vulnerability.is_merged.is_(False), Vulnerability.is_merged.is_(None)))
+        .filter(or_(*conditions))
+        .order_by(Vulnerability.updated_at.desc())
+        .limit(MAX_CANDIDATE_POOL)
         .all()
     )
 
     scored: list[dict[str, Any]] = []
     for candidate in possible:
         details = score_duplicate_candidate(vulnerability, candidate)
-        if details["score"] <= 0:
+        if details["score"] < MIN_MERGE_SCORE or set(details["reasons"]) <= {"same_severity"}:
             continue
         scored.append({
             **details,

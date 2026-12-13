@@ -10,11 +10,11 @@ from ..models import (
     User,
 )
 from ..auth import login_required, role_required
-from ..services.team_scope import get_vulnerability_or_404
+from ..services.team_scope import get_vulnerability_or_404, team_scope
 from ..services.audit import build_field_diff, record_audit
 from ..services.sla import recompute_vulnerability_sla
 from ..rate_limiter import rate_limit
-from .validation import ValidationError, enum_value, error_response, parse_int, parse_query_bool
+from .validation import ValidationError, enum_value, error_response, parse_int
 from ..services.vulnerability_service import (
     SEVERITY_OPTIONS,
     STATUS_OPTIONS,
@@ -24,6 +24,10 @@ from ..services.vulnerability_service import (
 from ..serializers.vulnerability_serializers import serialize_watcher
 
 bp = Blueprint("vuln_bulk_api", __name__, url_prefix="/api")
+
+
+# One request should not be able to rewrite the whole table.
+MAX_BULK_IDS = 500
 
 
 def _parse_sla_due_at(value, *, field="sla_due_at"):
@@ -220,6 +224,11 @@ def _bulk_update_vulnerabilities():
     raw_ids = data.get("vulnerability_ids")
     if not isinstance(raw_ids, list) or not raw_ids:
         return error_response("vulnerability_ids must be a non-empty list", field="vulnerability_ids")
+    if len(raw_ids) > MAX_BULK_IDS:
+        return error_response(
+            f"at most {MAX_BULK_IDS} vulnerabilities can be updated per request",
+            field="vulnerability_ids",
+        )
 
     normalized_ids = []
     for idx, raw_id in enumerate(raw_ids):
@@ -264,7 +273,13 @@ def _bulk_update_vulnerabilities():
     if "assigned_to" in parsed_updates and parsed_updates["assigned_to"] is not None and not db.session.get(User, parsed_updates["assigned_to"]):
         return error_response("assigned_to user not found", field="assigned_to")
 
-    vulnerabilities = Vulnerability.query.filter(Vulnerability.id.in_(vulnerability_ids)).all()
+    # Team-scoped exactly like the per-record endpoints: this used to load by
+    # raw ID, so any Analyst could rewrite any team's vulnerabilities. Rows the
+    # caller can't see are reported as missing, not forbidden, so the response
+    # doesn't confirm they exist.
+    vulnerabilities = team_scope(
+        Vulnerability.query, Vulnerability, getattr(request, "user", None), allow_null_team=True,
+    ).filter(Vulnerability.id.in_(vulnerability_ids)).all()
     found_ids = {item.id for item in vulnerabilities}
     missing_ids = [vid for vid in vulnerability_ids if vid not in found_ids]
 

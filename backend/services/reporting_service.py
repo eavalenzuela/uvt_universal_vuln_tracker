@@ -88,7 +88,7 @@ def range_start(range_value):
     return now - timedelta(days=14)
 
 
-def dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 days"):
+def dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 days", base_query=None):
     """Aggregate vulnerabilities for a dashboard widget.
 
     Two different time semantics live in this response, and conflating them is
@@ -101,9 +101,13 @@ def dashboard_aggregate(filters, *, group_by="severity", range_value="Last 14 da
 
     ``scope`` states which filters produced ``total`` so the UI can label the
     number for what it is instead of calling a status-filtered count "Total".
+
+    ``base_query`` must already be team-scoped by the caller; the unscoped
+    fallback exists only for internal callers with no user context.
     """
     range_value = validate_range(range_value)
-    q, _ = build_vulnerability_query(filters, base_query=Vulnerability.query)
+    base = base_query if base_query is not None else Vulnerability.query
+    q, _ = build_vulnerability_query(filters, base_query=base)
     total = q.count()
 
     rows = q.with_entities(
@@ -285,7 +289,9 @@ def executive_summary(filters, *, period_days: int = 14, base_query=None):
     }
 
 
-def risk_trends(filters):
+def risk_trends(filters, *, base_query=None):
+    """Bucketed trend rows. ``base_query`` (team-scoped) restricts which
+    vulnerabilities — and therefore which product names — appear."""
     bucket = (filters.get("bucket") or "week").lower()
     if bucket not in {"day", "week", "month"}:
         raise ValueError("bucket must be one of day, week, month")
@@ -317,6 +323,8 @@ def risk_trends(filters):
         .filter(Vulnerability.updated_at <= end)
     )
 
+    if base_query is not None:
+        q = q.filter(Vulnerability.id.in_(base_query.with_entities(Vulnerability.id)))
     if product_ids:
         q = q.filter(Product.id.in_(product_ids))
     if product_version_ids:

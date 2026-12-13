@@ -8,6 +8,7 @@ from ..rate_limiter import rate_limit
 from .validation import ValidationError, enum_value, error_response, paginate_query, required_string
 from ..serializers.report_serializers import serialize_template
 from ..services.vulnerability_query import build_vulnerability_query
+from ..services.team_scope import team_scope
 from .report_exports import (
     ALLOWED_CHANNELS,
     ALLOWED_FREQUENCIES,
@@ -482,11 +483,20 @@ def run_report_schedule(schedule_id):
 
     effective = _merged_schedule_settings(schedule)
     filters = effective["filters"]
+    # Scope to the schedule's creator: the report goes to the recipients they
+    # chose, so it must contain only what they can see. This was an unscoped
+    # Vulnerability.query — any Analyst could mail themselves every team's data.
+    scoped_base = team_scope(
+        Vulnerability.query, Vulnerability, schedule.creator, allow_null_team=True,
+    )
     try:
         if effective["report_type"] == "dashboard_summary":
-            content = _csv_content(["metric", "group", "value"], _summary_rows(_dashboard_summary(filters)))
+            content = _csv_content(
+                ["metric", "group", "value"],
+                _summary_rows(_dashboard_summary(filters, base_query=scoped_base)),
+            )
         else:
-            query, _ = build_vulnerability_query(filters, base_query=Vulnerability.query)
+            query, _ = build_vulnerability_query(filters, base_query=scoped_base)
             rows = [_vuln_row(v) for v in query.all()]
             fieldnames = [f for f in effective["fields"] if f in EXPORT_FIELDS] or EXPORT_FIELDS
             content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
