@@ -23,7 +23,7 @@ from ..models import (
 )
 from ..api.validation import ValidationError
 from ..services.audit import model_snapshot, record_audit
-from ..services.team_scope import team_scope, user_can_access_team
+from ..services.team_scope import team_for_new_record, team_scope
 
 
 def _parse_date(date_str):
@@ -124,20 +124,14 @@ def get_product(product_id: int):
 def create_product(name: str, description: str | None, created_by: int | None, team_id: int | None = None):
     """Create a new product, flush to obtain its id, and return it.
 
-    F15: if ``team_id`` is not provided, derive it from the caller's active
-    team (``request.current_team_id``). Non-admins cannot stamp a team they
-    are not a member of.
+    The product belongs to ``team_id`` if given, else the caller's active
+    team; non-admins must be members, and a product always has a team (v4.7.0).
     """
     name = (name or "").strip()
     if not name:
         raise ValidationError(error="name is required", field="name")
 
-    user = getattr(request, "user", None) if request else None
-    if team_id is None:
-        team_id = getattr(request, "current_team_id", None) if request else None
-
-    if not user_can_access_team(user, team_id):
-        raise ValidationError(error="you are not a member of this team", field="team_id", status_code=403)
+    team_id = team_for_new_record(team_id)
 
     p = Product(
         name=name,

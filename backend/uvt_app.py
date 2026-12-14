@@ -74,8 +74,8 @@ def create_app():
     schema_status = verify_schema(app, auto_upgrade_fresh=cfg.db_auto_upgrade_fresh)
     install_schema_guard(app, schema_status)
 
-    # F15: ensure the Default team exists and every user is a member.
-    # Idempotent and cheap; runs once per boot. Skipped on a bad schema —
+    # Ensure the Default team exists (nobody is enrolled automatically since
+    # v4.7.0). Idempotent and cheap; runs once per boot. Skipped on a bad schema —
     # it writes, and the tables it needs may not be there yet.
     if schema_status.ok:
         from .services.team_scope import ensure_default_team

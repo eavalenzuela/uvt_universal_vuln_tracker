@@ -1,5 +1,6 @@
 from backend.auth import create_user, generate_token
 from backend.database import db
+from backend.services.team_scope import add_membership, ensure_default_team
 
 
 def _auth_header(user):
@@ -10,6 +11,8 @@ def _auth_header(user):
 def _create_user(app, username, role="Analyst"):
     with app.app_context():
         user = create_user(username, f"{username}@example.com", "secret-pass-12", role=role)
+        add_membership(user.id, ensure_default_team().id)  # an Admin's assignment
+        db.session.commit()
         db.session.refresh(user)
         db.session.expunge(user)
         return user

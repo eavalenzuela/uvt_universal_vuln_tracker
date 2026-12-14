@@ -53,6 +53,13 @@ def seed_admin(username, email, password):
         db.session.add(user)
         action = "created"
 
+    db.session.flush()
+    # Nobody joins a team automatically (v4.7.0); the bootstrap Admin starts
+    # in the Default team so the records they create have a home.
+    from .models import UserTeam
+    from .services.team_scope import add_membership, ensure_default_team
+    if UserTeam.query.filter_by(user_id=user.id).first() is None:
+        add_membership(user.id, ensure_default_team().id)
     db.session.commit()
 
     click.echo(f"Admin user {action}: {username}")

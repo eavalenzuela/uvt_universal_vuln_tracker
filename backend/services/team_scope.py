@@ -1,19 +1,17 @@
-"""F15 Phase 1: team scoping and seeding.
+"""Team scoping and membership.
 
-Default-team posture means every user is a member of the Default team and every
-scoped resource is stamped with that team. The `team_scope()` filter helper is
-load-bearing from day one, even when there is only one team — that way Phase 2
-(surfacing team creation in the UI) activates naturally without a flag flip.
-
-See docs/plans/done/F15-team-acl.md.
+Teams are isolated (v4): products, systems and findings belong to exactly one
+team, and users see only their teams' records (Admins see all). CVEs are
+shared catalog rows (``team_id`` NULL). Since v4.7.0 nobody is enrolled
+anywhere automatically: an Admin adds people to teams (or an OIDC group
+mapping does, at sign-in). A user in no team sees the CVE catalog only.
 """
 
 from __future__ import annotations
 
-from typing import Iterable
 
-from flask import current_app, request
-from sqlalchemy import event, or_
+from flask import request
+from sqlalchemy import or_
 
 from backend.database import db
 from backend.models import Team, User, UserTeam
@@ -24,34 +22,54 @@ DEFAULT_TEAM_NAME = "Default"
 
 
 def ensure_default_team() -> Team:
-    """Return the Default team, creating it if absent.
-
-    Also backfills memberships for any user that isn't already in at least one
-    team — idempotent and cheap enough to run on every app boot.
-    """
+    """Return the Default team, creating it if absent. Idempotent; runs on
+    every boot. (Until v4.7.0 it also enrolled every team-less user in it.)"""
     team = Team.query.filter_by(slug=DEFAULT_TEAM_SLUG).first()
     if team is None:
         team = Team(
             slug=DEFAULT_TEAM_SLUG,
             name=DEFAULT_TEAM_NAME,
-            description="Default team — every user is a member until explicit teams are created.",
+            description="The first team. Admins add people to teams; nobody joins one automatically.",
             is_default=True,
         )
         db.session.add(team)
-        db.session.flush()
-
-    # Add any user missing a membership into Default.
-    existing = {row.user_id for row in UserTeam.query.filter_by(team_id=team.id).all()}
-    for user in User.query.all():
-        if user.id in existing:
-            continue
-        db.session.add(UserTeam(
-            user_id=user.id,
-            team_id=team.id,
-            is_default=True,
-        ))
-    db.session.commit()
+        db.session.commit()
     return team
+
+
+def add_membership(user_id: int, team_id: int) -> tuple[UserTeam, bool]:
+    """Add ``user_id`` to ``team_id``; returns (membership, created). A
+    user's first team becomes their default. The caller commits."""
+    existing = UserTeam.query.filter_by(user_id=user_id, team_id=team_id).first()
+    if existing is not None:
+        return existing, False
+    has_default = UserTeam.query.filter_by(user_id=user_id, is_default=True).first() is not None
+    membership = UserTeam(user_id=user_id, team_id=team_id, is_default=not has_default)
+    db.session.add(membership)
+    db.session.flush()
+    return membership, True
+
+
+def remove_membership(membership: UserTeam) -> None:
+    """Remove a membership; if it was the user's default, another of their
+    teams (if any) becomes the default. The caller commits."""
+    user_id, was_default = membership.user_id, membership.is_default
+    db.session.delete(membership)
+    db.session.flush()
+    if was_default:
+        nxt = UserTeam.query.filter_by(user_id=user_id).order_by(UserTeam.joined_at, UserTeam.id).first()
+        if nxt is not None:
+            nxt.is_default = True
+
+
+def set_default_membership(user_id: int, team_id: int) -> bool:
+    """Make ``team_id`` the user's default team. False if not a member."""
+    rows = UserTeam.query.filter_by(user_id=user_id).all()
+    if team_id not in {r.team_id for r in rows}:
+        return False
+    for row in rows:
+        row.is_default = row.team_id == team_id
+    return True
 
 
 def team_ids_for_user(user: User | None) -> set[int]:
@@ -163,6 +181,35 @@ def get_vulnerability_or_404(vuln_id: int):
     return vuln
 
 
+def team_for_new_record(requested, user: User | None = None) -> int:
+    """The team a new record (product, system, team advisory) belongs to: the
+    one asked for, else the caller's active team. Non-admins must be members.
+    An Admin in no team falls back to the Default team. A record without a
+    team is not allowed (teams are isolated)."""
+    from backend.api.validation import ValidationError
+
+    if user is None:
+        user = getattr(request, "user", None) if request else None
+    if requested not in (None, ""):
+        try:
+            team_id = int(requested)
+        except (TypeError, ValueError):
+            raise ValidationError("team_id must be an integer", field="team_id")
+    else:
+        team_id = resolve_current_team_id(user)
+        if team_id is None and is_admin(user):
+            team_id = ensure_default_team().id
+    if team_id is None:
+        raise ValidationError(
+            "You are not in any team yet; ask an Admin to add you to one.", field="team_id", status_code=400,
+        )
+    if not is_admin(user) and team_id not in team_ids_for_user(user):
+        raise ValidationError("you are not a member of this team", field="team_id", status_code=403)
+    if db.session.get(Team, team_id) is None:
+        raise ValidationError("team not found", field="team_id", status_code=404)
+    return team_id
+
+
 def user_can_access_team(user: User | None, team_id: int | None) -> bool:
     """Admins always; others must be a member."""
     if is_admin(user):
@@ -193,31 +240,3 @@ def product_version_visible(product_version_id: int | None, user: User | None = 
     # Same rule as the product pages (team_scope without the shared pool):
     # a product with no team is visible to admins only.
     return is_admin(user) or (product.team_id is not None and product.team_id in team_ids_for_user(user))
-
-
-# ---------------------------------------------------------------------------
-# Auto-enroll new users into the Default team
-# ---------------------------------------------------------------------------
-
-@event.listens_for(User, "after_insert")
-def _auto_enroll_new_user(_mapper, connection, target):
-    """Every freshly-created user joins the Default team (F15 Phase 1 posture).
-
-    Uses a raw connection insert to stay inside the current transaction without
-    disturbing SQLAlchemy's unit-of-work for the User being inserted.
-    """
-    team_table = Team.__table__
-    ut_table = UserTeam.__table__
-    row = connection.execute(
-        team_table.select().where(team_table.c.slug == DEFAULT_TEAM_SLUG)
-    ).first()
-    if row is None:
-        return  # Default team not yet seeded; ensure_default_team() on boot handles it
-    default_team_id = row.id
-    connection.execute(
-        ut_table.insert().values(
-            user_id=target.id,
-            team_id=default_team_id,
-            is_default=True,
-        )
-    )

@@ -19,6 +19,7 @@ const {
   markAllNotificationsReadLocal,
   pushLiveNotification,
   subscribe,
+  setSessionTeams,
 } = await import('../../src/state/store.js');
 
 test('upsertNotification inserts new notification', () => {
@@ -120,4 +121,19 @@ test('subscribe emits on state changes', () => {
   unsub();
   setSession({ token: 'y', user: { id: 2 } });
   assert.equal(callCount, before);
+});
+
+test('active team falls back to the user\'s own default, not the Default team', () => {
+  // is_default marks the Default team; is_my_default is where this user's
+  // new records go (v4.7.0). The user's choice wins.
+  setSession({ token: 't', user: { id: 1 }, teams: [
+    { id: 1, name: 'Default', is_default: true, is_my_default: false },
+    { id: 2, name: 'Payments', is_default: false, is_my_default: true },
+  ] });
+  assert.equal(getState().session.currentTeamId, 2);
+  setSessionTeams([{ id: 1, name: 'Default', is_default: true, is_my_default: true }], null);
+  assert.equal(getState().session.currentTeamId, 1);
+  setSessionTeams([], null);
+  assert.equal(getState().session.currentTeamId, null);
+  logoutSession();
 });

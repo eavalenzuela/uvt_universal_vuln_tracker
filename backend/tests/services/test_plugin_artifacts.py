@@ -2,6 +2,7 @@ from backend.auth import create_user
 from backend.database import db
 from backend.models import PluginRunArtifact, PluginRunArtifactLink, Vulnerability
 from backend.plugins.base import BasePlugin
+from backend.services.team_scope import add_membership, ensure_default_team
 
 
 class ImmediateExecutor:
@@ -63,6 +64,8 @@ def test_plugin_artifact_persistence_and_retrieval_permissions(app, client, admi
 
     with app.app_context():
         viewer = create_user("viewer_artifacts", "viewer_artifacts@example.com", "secret-pass-12", role="Viewer")
+        add_membership(viewer.id, ensure_default_team().id)  # an Admin's assignment
+        db.session.commit()
         db.session.refresh(viewer)
 
     viewer_headers = auth_header(viewer)

@@ -2,6 +2,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -14,7 +15,9 @@ from sqlalchemy import func
 from ..auth import create_user, generate_token
 from ..database import db
 from ..models import User
-from .oidc_mapping import load_role_mapping, map_claims_to_role
+from .oidc_mapping import load_role_mapping, load_team_mapping, map_claims_to_role, map_claims_to_team_slugs
+
+logger = logging.getLogger(__name__)
 
 
 def _json_request(url: str, method="GET", data=None, headers=None, form=False):
@@ -192,6 +195,8 @@ def upsert_user_from_claims(claims: dict, config) -> User:
         user.oidc_issuer = issuer
         user.oidc_subject = subject
         db.session.add(user)
+        db.session.flush()
+        sync_oidc_teams(user, claims, config)
         db.session.commit()
         return user
 
@@ -206,8 +211,44 @@ def upsert_user_from_claims(claims: dict, config) -> User:
     if role_mapping_configured:
         user.role = role
     db.session.add(user)
+    sync_oidc_teams(user, claims, config)
     db.session.commit()
     return user
+
+
+def sync_oidc_teams(user, claims: dict, config) -> dict:
+    """Make the user's memberships of *mapped* teams follow their IdP groups
+    (OIDC_TEAM_MAPPING): join the teams their groups map to, leave mapped
+    teams whose group they lost. Memberships of teams the mapping does not
+    name are an Admin's business and are left alone. A slug with no team is
+    logged and skipped. The caller commits."""
+    from ..models import Team, UserTeam
+    from .audit import log_audit_event
+    from .team_scope import add_membership, remove_membership
+
+    mapping = load_team_mapping(config)
+    if not mapping:
+        return {"added": [], "removed": []}
+    slugs = set(mapping.values())
+    teams = {t.slug: t for t in Team.query.filter(Team.slug.in_(slugs)).all()}
+    for slug in sorted(slugs - set(teams)):
+        logger.warning("OIDC_TEAM_MAPPING names team %r, which does not exist; skipping it", slug)
+    wanted = {teams[s].id for s in map_claims_to_team_slugs(claims, config) if s in teams}
+    managed = {t.id for t in teams.values()}
+    current = {m.team_id: m for m in UserTeam.query.filter_by(user_id=user.id).all()}
+
+    added = sorted(wanted - set(current))
+    removed = sorted((managed & set(current)) - wanted)
+    for team_id in added:
+        add_membership(user.id, team_id)
+    for team_id in removed:
+        remove_membership(current[team_id])
+    if added or removed:
+        db.session.add(log_audit_event(
+            actor_id=user.id, action="team.oidc_sync", resource="user_teams", record_id=user.id,
+            new_values={"added_team_ids": added, "removed_team_ids": removed},
+        ))
+    return {"added": added, "removed": removed}
 
 
 def validate_next_path(next_path: str | None, fallback: str = "/") -> str:

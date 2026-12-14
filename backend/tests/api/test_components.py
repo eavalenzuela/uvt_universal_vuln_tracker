@@ -1,12 +1,16 @@
 from backend.auth import generate_token, hash_password
 from backend.database import db
 from backend.models import Product, ProductVersion, SoftwareComponent, ComponentDependency, User
+from backend.services.team_scope import ensure_default_team
+from backend.services.team_scope import add_membership, ensure_default_team
 
 
 def _make_user(app, role="Admin"):
     with app.app_context():
         u = User(username=f"u_{role.lower()}", email=f"{role.lower()}@example.com", password_hash=hash_password("pw"), role=role)
         db.session.add(u)
+        db.session.flush()
+        add_membership(u.id, ensure_default_team().id)  # an Admin's assignment
         db.session.commit()
         db.session.refresh(u)
         db.session.expunge(u)
@@ -20,7 +24,7 @@ def _headers(user):
 
 def _seed_product_version(app, admin):
     with app.app_context():
-        product = Product(name="TestApp", description="Test", created_by=admin.id)
+        product = Product(name="TestApp", description="Test", created_by=admin.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         version = ProductVersion(product_id=product.id, version="1.0.0")

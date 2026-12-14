@@ -237,5 +237,6 @@ Theme: dark background (#0b0d12), light text (#e6e8ee), blue accent (#2563eb).
 - **SSE notifications** — `EventSource` for real-time notification toasts and the sidebar inbox
 - **Closure-free widgets** — dashboard widgets receive `ctx = { user, writable }` as parameter
 - **Re-export shims** — `views/` re-exports from `features/` to avoid router changes after module splits
+- **Teams** — the header shows a team switcher for members of several teams (labelled with the user's own default, `is_my_default`) and a "No team yet" badge for a user in no team; Settings → Teams picks the default team (`PUT /api/me/teams/default`); the invite form takes teams.
 - **Active team header** — when a non-Default team is selected in the top nav, `apiFetch()` reads `session.currentTeamId` and attaches it as `X-UVT-Team-Id`. The backend resolves it in `auth._populate_current_team` before scope checks.
 - **Async PDF polling** — for large PDF exports, the backend may return `202 Accepted` with a pending artifact. Use `waitForReportArtifact(artifactId)` from `api/reports.js` to poll `/api/reports/artifacts/<id>` until status is `ready` (or `failed`), then trigger the file download. The existing CSV/JSON paths stay synchronous.

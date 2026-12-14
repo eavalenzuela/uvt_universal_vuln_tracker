@@ -2,6 +2,8 @@ import { el } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { getMyPreferences, updateMyPreferences } from "../../api/userPreferences.js";
 import { renderMfaSection } from "./mfaSection.js";
+import { listMyTeams, setMyDefaultTeam } from "../../api/teams.js";
+import { setSessionTeams } from "../../state/store.js";
 
 const THEMES = [
   { value: "auto", label: "Match system" },
@@ -125,6 +127,46 @@ export async function SettingsView() {
   });
 
   page.appendChild(form);
+  page.appendChild(await renderTeamsSection());
   page.appendChild(renderMfaSection());
   return page;
+}
+
+// Teams: which ones you are in, and which is your default (where new
+// products, systems and advisories go when you don't pick a team). Nobody
+// joins a team automatically: an Admin adds you, or your SSO groups do.
+export async function renderTeamsSection({ list = listMyTeams, setDefault = setMyDefaultTeam } = {}) {
+  const card = el("section", { class: "flex-col-10 card p-16", "data-testid": "settings-teams" },
+    el("h3", { class: "m-0" }, "Teams"));
+  let teams = [];
+  try {
+    teams = (await list())?.items || [];
+  } catch (err) {
+    card.appendChild(el("p", { class: "muted m-0" }, `Could not load your teams: ${err?.message || "unknown error"}`));
+    return card;
+  }
+  if (!teams.length) {
+    card.appendChild(el("p", { class: "m-0", "data-testid": "no-team-notice" },
+      "You are not in any team yet, so you can browse the vulnerability catalog but have no products, " +
+      "systems or findings. Ask an Admin to add you to a team."));
+    return card;
+  }
+  card.appendChild(el("p", { class: "muted m-0" },
+    "New products, systems and advisories go to your default team unless you pick another."));
+  const current = teams.find((t) => t.is_my_default) || teams[0];
+  const select = el("select", { id: "pref-default-team", class: "input", "aria-label": "Default team" },
+    ...teams.map((t) => el("option", { value: String(t.id), selected: t.id === current.id }, t.name)));
+  select.disabled = teams.length < 2;
+  select.addEventListener("change", async () => {
+    try {
+      const fresh = await setDefault(Number(select.value));
+      setSessionTeams(fresh?.items || [], fresh?.current_team_id ?? null);
+      toast({ title: "Default team saved", message: "New records go to this team unless you pick another." });
+    } catch (err) {
+      toast({ title: "Save failed", message: err?.message || "Unable to change your default team." });
+    }
+  });
+  card.appendChild(el("label", { class: "flex-col-4", for: "pref-default-team" },
+    el("span", {}, "Default team"), select));
+  return card;
 }

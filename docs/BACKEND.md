@@ -233,7 +233,9 @@ A second access layer on top of roles. Every query that returns team-scoped data
 - For non-Admins, restricts to rows where `model.team_id` is in the user's `UserTeam` set, optionally including `team_id IS NULL` (e.g. CVE intel that's globally visible).
 - Reads the active team from the `X-UVT-Team-Id` request header (set by the frontend's top-nav team selector), falling back to the user's default team.
 
-Default-team posture (Phase 1 of F15) stamps every existing row with the auto-created Default team so behavior is identical to pre-F15 until an Admin creates a second team.
+Membership (v4.7.0): nobody joins a team automatically. Admins add people (Admin → Teams, or `team_ids` on user create/invite), or `OIDC_TEAM_MAPPING` (IdP group → team slug) syncs membership of the mapped teams at each SSO sign-in, leaving other memberships alone. `seed-admin` puts the bootstrap Admin in the Default team. A user's first team is their default (`PUT /api/me/teams/default` changes it); a user in no team sees the CVE catalog only.
+
+New records go through `team_for_new_record(requested)`: the requested team or the caller's active team; non-admins must be members; an Admin in no team falls back to the Default team. Products, systems and findings always have a team. A CVE row never has one (shared catalog data); a non-CVE advisory belongs to the creator's team. A team that still owns products, systems, findings or advisories cannot be deleted (409 with counts).
 
 ---
 

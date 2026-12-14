@@ -3,6 +3,7 @@ import { toast } from "../../ui/components/toast.js";
 import { promptModal } from "../../ui/components/modal.js";
 import { getState, setSession } from "../../state/store.js";
 import { impersonateUser, inviteUser, listUsers, exportUsers, toggleUserActive } from "../../api/users.js";
+import { listTeams } from "../../api/teams.js";
 import { createFilterBar } from "../../ui/primitives/filters.js";
 import { createDataTable, createDensityToggle, createTablePagination } from "../../ui/components/dataTable.js";
 
@@ -92,6 +93,12 @@ export async function AdminUsersView() {
   );
   const inviteFirstName = el("input", { class: "input", placeholder: "First name (optional)", "aria-label": "First name" });
   const inviteLastName = el("input", { class: "input", placeholder: "Last name (optional)", "aria-label": "Last name" });
+  // Nobody joins a team automatically (v4.7.0): without one, the new user
+  // sees the CVE catalog only. The first picked becomes their default.
+  const inviteTeams = el("select", { class: "input", multiple: "true", size: "4", "aria-label": "Teams for the invited user" });
+  listTeams().then((res) => {
+    for (const t of res?.items || []) inviteTeams.appendChild(el("option", { value: String(t.id), text: t.name }));
+  }).catch(() => {});
   const inviteSubmit = el("button", { class: "btn primary", type: "submit" }, "Send invite");
   const inviteCancel = el("button", { class: "btn", type: "button" }, "Cancel");
 
@@ -101,6 +108,7 @@ export async function AdminUsersView() {
     el("div", {}, el("div", { class: "muted", text: "Username" }), inviteUsername),
     el("div", {}, el("div", { class: "muted", text: "Email" }), inviteEmail),
     el("div", {}, el("div", { class: "muted", text: "Role" }), inviteRole),
+    el("div", {}, el("div", { class: "muted", text: "Teams (none: catalog only until an Admin adds them)" }), inviteTeams),
     el("div", {}, el("div", { class: "muted", text: "First name" }), inviteFirstName),
     el("div", {}, el("div", { class: "muted", text: "Last name" }), inviteLastName),
     el("div", { class: "row flex-end gap-8" }, inviteCancel, inviteSubmit),
@@ -278,6 +286,7 @@ export async function AdminUsersView() {
         role: inviteRole.value,
         first_name: inviteFirstName.value.trim() || undefined,
         last_name: inviteLastName.value.trim() || undefined,
+        team_ids: [...inviteTeams.selectedOptions].map((o) => Number(o.value)),
       });
       toast({ title: "User invited", message: "A password reset link has been sent to their email." });
       inviteUsername.value = "";
@@ -285,6 +294,7 @@ export async function AdminUsersView() {
       inviteRole.value = "Analyst";
       inviteFirstName.value = "";
       inviteLastName.value = "";
+      [...inviteTeams.options].forEach((o) => { o.selected = false; });
       inviteCard.style.display = "none";
       loadUsersList();
     } catch (e) {

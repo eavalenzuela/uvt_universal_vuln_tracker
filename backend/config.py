@@ -133,6 +133,7 @@ class AppConfig:
     oidc_groups_claim: str = "groups"
     oidc_default_role: str = "Viewer"
     oidc_role_mapping: str = ""
+    oidc_team_mapping: str = ""
 
     # CORS
     cors_origins: list[str] = field(default_factory=list)
@@ -305,6 +306,7 @@ def load_config() -> AppConfig:
         oidc_groups_claim=_str("OIDC_GROUPS_CLAIM", "groups"),
         oidc_default_role=_str("OIDC_DEFAULT_ROLE", "Viewer"),
         oidc_role_mapping=_str("OIDC_ROLE_MAPPING"),
+        oidc_team_mapping=_str("OIDC_TEAM_MAPPING"),
         cors_origins=_parse_cors_origins(),
         database_url=_str("DATABASE_URL", "sqlite:///uvt.db"),
         db_pool_size=_int("DB_POOL_SIZE", 5),
@@ -409,6 +411,7 @@ def apply_config(app, cfg: AppConfig) -> None:
     app.config["OIDC_GROUPS_CLAIM"] = cfg.oidc_groups_claim
     app.config["OIDC_DEFAULT_ROLE"] = cfg.oidc_default_role
     app.config["OIDC_ROLE_MAPPING"] = cfg.oidc_role_mapping
+    app.config["OIDC_TEAM_MAPPING"] = cfg.oidc_team_mapping
 
     app.config["AUTH_COOKIE_SECURE"] = cfg.auth_cookie_secure
     app.config["AUTH_COOKIE_SAMESITE"] = cfg.auth_cookie_samesite

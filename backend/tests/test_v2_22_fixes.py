@@ -18,6 +18,7 @@ from backend.models import (
 from backend.api.validation import escape_like
 from backend.services.reporting_service import range_start
 from backend.live_notifications import hub
+from backend.services.team_scope import ensure_default_team
 
 
 # ── pure helpers ──────────────────────────────────────────────────────────
@@ -67,7 +68,7 @@ def test_live_notification_sent_at_is_valid_iso():
 
 def _make_component_vuln(app, admin_user):
     with app.app_context():
-        product = Product(name="CompProduct", created_by=admin_user.id)
+        product = Product(name="CompProduct", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")

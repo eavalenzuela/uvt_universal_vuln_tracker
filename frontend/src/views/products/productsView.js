@@ -60,7 +60,7 @@ export async function ProductsView() {
   const teamSelect = showTeamSelect ? el("select", { class: "input", "aria-label": "Team" }) : null;
   if (teamSelect) {
     teams.forEach((t) => {
-      const opt = el("option", { value: String(t.id) }, t.name + (t.is_default ? " (default)" : ""));
+      const opt = el("option", { value: String(t.id) }, t.name + (t.is_my_default ? " (my default)" : ""));
       if (t.id === currentTeamId) opt.selected = true;
       teamSelect.appendChild(opt);
     });

@@ -17,6 +17,7 @@ from backend.services.sbom_ingest import (
     _ecosystem_from_purl,
     _compute_depths,
 )
+from backend.services.team_scope import ensure_default_team
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +179,7 @@ def test_parse_spdx_skips_invalid_entries():
 
 def test_ingest_sbom_cyclonedx(app, admin_user):
     with app.app_context():
-        product = Product(name="Ingest-Test", description="d", created_by=admin_user.id)
+        product = Product(name="Ingest-Test", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -209,7 +210,7 @@ def test_ingest_sbom_cyclonedx(app, admin_user):
 
 def test_ingest_sbom_spdx(app, admin_user):
     with app.app_context():
-        product = Product(name="Ingest-SPDX", description="d", created_by=admin_user.id)
+        product = Product(name="Ingest-SPDX", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -233,7 +234,7 @@ def test_ingest_sbom_spdx(app, admin_user):
 
 def test_ingest_sbom_maps_vulnerabilities(app, admin_user):
     with app.app_context():
-        product = Product(name="Ingest-Vuln", description="d", created_by=admin_user.id)
+        product = Product(name="Ingest-Vuln", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -270,7 +271,7 @@ def test_ingest_sbom_unknown_product_version_raises(app):
 
 def test_ingest_sbom_upserts_existing_components(app, admin_user):
     with app.app_context():
-        product = Product(name="Upsert-Test", description="d", created_by=admin_user.id)
+        product = Product(name="Upsert-Test", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")

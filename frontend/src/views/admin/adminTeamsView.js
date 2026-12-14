@@ -93,7 +93,7 @@ export async function AdminTeamsView() {
   async function onDeleteTeam(team) {
     const ok = await confirmModal({
       title: "Delete team",
-      message: `Delete team "${team.name}"? This cannot be undone. Products in this team must be reassigned first.`,
+      message: `Delete team "${team.name}"? This cannot be undone. A team that still owns products, systems, findings or advisories cannot be deleted.`,
       confirmText: "Delete",
       danger: true,
     });
@@ -108,7 +108,11 @@ export async function AdminTeamsView() {
       await loadTeams();
       await refreshSessionTeams();
     } catch (err) {
-      toast({ title: "Delete failed", message: err?.message || "Unable to delete team" });
+      const details = err?.payload?.details;
+      const owned = details && typeof details === "object"
+        ? Object.entries(details).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(", ")
+        : "";
+      toast({ title: "Delete failed", message: owned ? `${err.message}: ${owned}` : (err?.message || "Unable to delete team") });
     }
   }
 
@@ -145,14 +149,13 @@ export async function AdminTeamsView() {
       columns: [
         { key: "username", label: "Username" },
         { key: "role", label: "Role" },
-        { key: "is_default", label: "Default?", render: (r) => (r.is_default ? "Yes" : "") },
+        { key: "is_default", label: "Their default?", render: (r) => (r.is_default ? "Yes" : "") },
         { key: "joined_at", label: "Joined", render: (r) => (r.joined_at || "").slice(0, 10) },
       ],
       rows: members,
       emptyText: "No members yet.",
-      rowActions: selectedTeam.is_default
-        ? null
-        : (row) => {
+      // Any membership can be removed, the Default team's too (v4.7.0).
+      rowActions: (row) => {
             const btn = el("button", { class: "btn" }, "Remove");
             btn.addEventListener("click", async () => {
               const ok = await confirmModal({
@@ -252,7 +255,7 @@ export async function AdminTeamsView() {
   return el("div", { class: "flex-col-12" },
     el("div", { class: "card" },
       el("h1", { class: "page-title", text: "Admin: Teams" }),
-      el("p", { class: "muted", text: "Teams scope access to products, vulnerabilities, and related resources. Every user is a member of the Default team." }),
+      el("p", { class: "muted", text: "Teams scope access to products, vulnerabilities, and related resources. Nobody joins a team automatically: add people here (or map SSO groups with OIDC_TEAM_MAPPING). A user in no team sees the vulnerability catalog only." }),
     ),
     el("div", { class: "card" },
       el("h3", { style: "margin-top:0;", text: "Create a team" }),

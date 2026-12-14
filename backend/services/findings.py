@@ -19,7 +19,7 @@ from ..models import Finding, ProductVersion, System, SystemDeployment, Vulnerab
 from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES
 from ..models.systems import CRITICALITIES, ENVIRONMENTS, SYSTEM_TYPES
 from .sla import DEFAULT_SLA_POLICY, get_sla_policy, normalize_sla_policy, risk_acceptance_active
-from .team_scope import is_admin, resolve_current_team_id, team_ids_for_user, team_scope
+from .team_scope import team_scope
 
 SLA_STATES = ("breached", "due_soon", "on_track", "accepted", "met")
 _SEVERITY_RANK = {"None": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
@@ -50,27 +50,9 @@ def _user_brief(user):
 # ---------------------------------------------------------------------------
 
 def team_for_new_record(requested) -> int:
-    """The team a new system belongs to: the one asked for, else the caller's
-    active team. Non-admins must be members; a record without a team is not
-    allowed (teams are isolated)."""
-    user = _user()
-    if requested not in (None, ""):
-        try:
-            team_id = int(requested)
-        except (TypeError, ValueError):
-            raise ValidationError("team_id must be an integer", field="team_id")
-    else:
-        team_id = resolve_current_team_id(user)
-    if team_id is None:
-        raise ValidationError(
-            "You are not in any team yet; ask an Admin to add you to one.", field="team_id", status_code=400,
-        )
-    if not is_admin(user) and team_id not in team_ids_for_user(user):
-        raise ValidationError("you are not a member of this team", field="team_id", status_code=403)
-    from ..models import Team
-    if db.session.get(Team, team_id) is None:
-        raise ValidationError("team not found", field="team_id", status_code=404)
-    return team_id
+    """See ``team_scope.team_for_new_record`` (kept here for callers)."""
+    from .team_scope import team_for_new_record as _team_for_new_record
+    return _team_for_new_record(requested, _user())
 
 
 def get_system_or_404(system_id: int) -> System:

@@ -41,7 +41,7 @@ export function setSession(session) {
     currentTeamId = state.session.currentTeamId;
   }
   if (!teamIds.has(currentTeamId)) {
-    const def = teams.find((t) => t.is_default) || teams[0];
+    const def = teams.find((t) => t.is_my_default) || teams[0];
     currentTeamId = def ? def.id : null;
   }
   state.session = {
@@ -78,7 +78,7 @@ export function setSessionTeams(teams, currentTeamId) {
   const ids = new Set(list.map((t) => t.id));
   let current = Number.isInteger(currentTeamId) ? currentTeamId : state.session.currentTeamId;
   if (!ids.has(current)) {
-    const def = list.find((t) => t.is_default) || list[0];
+    const def = list.find((t) => t.is_my_default) || list[0];
     current = def ? def.id : null;
   }
   state.session = { ...state.session, teams: list, currentTeamId: current };

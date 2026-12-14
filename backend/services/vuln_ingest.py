@@ -130,6 +130,8 @@ def _upsert_vulnerability_no_commit(
         cve_id=normalize_cve_id(normalized.cve_id, required=False),
     )
 
+    if normalized.cve_id:
+        team_id = None  # a CVE is shared catalog knowledge, whoever imports it
     vulnerability = _find_existing(normalized, team_id)
 
     if vulnerability is None:
@@ -139,6 +141,10 @@ def _upsert_vulnerability_no_commit(
             team_id=team_id,
         )
         db.session.add(vulnerability)
+    elif normalized.cve_id and vulnerability.team_id is not None:
+        # A CVE row stamped with one team (manual create before v4.7.0) would
+        # hide from every other team that has findings on it.
+        vulnerability.team_id = None
 
     _apply_normalized(vulnerability, normalized)
 

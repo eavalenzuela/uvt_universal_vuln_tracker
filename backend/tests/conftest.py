@@ -57,9 +57,12 @@ def client(app):
 
 @pytest.fixture()
 def user_factory(app):
+    """Users in the Default team (an Admin's assignment: nobody joins a team
+    automatically since v4.7.0). ``team=None`` makes a user in no team;
+    ``team=<id>`` puts them in that team instead."""
     created = {"count": 0}
 
-    def _create(*, role="Analyst", is_active=True, username=None, email=None, password="pass123"):
+    def _create(*, role="Analyst", is_active=True, username=None, email=None, password="pass123", team="default"):
         created["count"] += 1
         suffix = created["count"]
         final_username = username or f"user_{role.lower()}_{suffix}"
@@ -73,6 +76,8 @@ def user_factory(app):
                 is_active=is_active,
             )
             db.session.add(user)
+            db.session.flush()
+            _join(user.id, team)
             db.session.commit()
             db.session.refresh(user)
             db.session.expunge(user)
@@ -81,10 +86,20 @@ def user_factory(app):
     return _create
 
 
+def _join(user_id, team="default"):
+    from backend.services.team_scope import add_membership, ensure_default_team
+
+    if team is None:
+        return
+    add_membership(user_id, ensure_default_team().id if team == "default" else team)
+
+
 @pytest.fixture()
 def admin_user(app):
     with app.app_context():
         user = create_user("admin", "admin@example.com", "secret-pass-12", role="Admin")
+        _join(user.id)
+        db.session.commit()
         db.session.refresh(user)
         db.session.expunge(user)
         return user
@@ -102,7 +117,9 @@ def auth_header():
 @pytest.fixture()
 def sample_product_version(app, admin_user):
     with app.app_context():
-        product = Product(name="Widget", description="Representative test product", created_by=admin_user.id)
+        from backend.services.team_scope import ensure_default_team
+        product = Product(name="Widget", description="Representative test product", created_by=admin_user.id,
+                          team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
 

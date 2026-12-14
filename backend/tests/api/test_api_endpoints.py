@@ -3,6 +3,7 @@ import json
 
 from backend.auth import create_user, generate_token, hash_password
 from backend.database import db
+from backend.services.team_scope import add_membership, ensure_default_team
 from backend.models import (
     AuditLog,
     ComponentDependency,
@@ -47,6 +48,8 @@ def seed_finding(app, vuln_id, name="host-01", *, runs=None, **fields):
 def create_admin(app):
     with app.app_context():
         user = create_user("admin", "admin@example.com", "secret-pass-12", role="Admin")
+        add_membership(user.id, ensure_default_team().id)
+        db.session.commit()
         db.session.refresh(user)
         db.session.expunge(user)
         return user
@@ -62,6 +65,8 @@ def create_user_direct(app, username, email, role="Analyst", is_active=True):
             is_active=is_active,
         )
         db.session.add(user)
+        db.session.flush()
+        add_membership(user.id, ensure_default_team().id)  # an Admin's assignment
         db.session.commit()
         db.session.refresh(user)
         db.session.expunge(user)
@@ -70,7 +75,7 @@ def create_user_direct(app, username, email, role="Analyst", is_active=True):
 
 def create_product_with_version(app, owner_id=None, version="1.0.0"):
     with app.app_context():
-        product = Product(name="Widget", description="Test product", created_by=owner_id)
+        product = Product(name="Widget", description="Test product", created_by=owner_id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.commit()
 
@@ -2308,7 +2313,7 @@ def test_compare_product_version_components_diff(app, client):
     admin = create_admin(app)
 
     with app.app_context():
-        product = Product(name="Widget Diff", description="Diff target", created_by=admin.id)
+        product = Product(name="Widget Diff", description="Diff target", created_by=admin.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
 

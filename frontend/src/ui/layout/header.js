@@ -218,11 +218,20 @@ export function renderHeader() {
         },
       });
       teams.forEach((t) => {
-        const opt = el("option", { value: String(t.id) }, t.name + (t.is_default ? " (default)" : ""));
+        const opt = el("option", { value: String(t.id) }, t.name + (t.is_my_default ? " (my default)" : ""));
         if (t.id === currentTeamId) opt.selected = true;
         selector.appendChild(opt);
       });
       right.appendChild(selector);
+    } else if (!teams.length && !isAdmin) {
+      // Nobody joins a team automatically: until an Admin adds them, a user
+      // sees the CVE catalog only. Say so instead of showing empty pages.
+      right.appendChild(el("a", {
+        class: "badge badge-medium no-team-chip",
+        href: "#/settings",
+        "data-testid": "no-team-chip",
+        title: "You are not in any team yet, so products, systems and findings are empty. Ask an Admin to add you to one.",
+      }, "No team yet"));
     }
 
     const unreadCount = state?.notifications?.unreadCount || 0;

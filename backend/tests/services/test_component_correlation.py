@@ -11,6 +11,7 @@ from backend.services.component_correlation import (
     _extract_candidate_cpes,
     _extract_candidate_purls,
 )
+from backend.services.team_scope import ensure_default_team
 
 
 # ---------------------------------------------------------------------------
@@ -70,7 +71,7 @@ def test_returns_zero_when_cve_id_is_none(app):
 
 def test_correlate_by_sbom_cve_metadata(app, admin_user):
     with app.app_context():
-        product = Product(name="P", description="d", created_by=admin_user.id)
+        product = Product(name="P", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -103,7 +104,7 @@ def test_correlate_by_sbom_cve_metadata(app, admin_user):
 
 def test_correlate_by_purl(app, admin_user):
     with app.app_context():
-        product = Product(name="P2", description="d", created_by=admin_user.id)
+        product = Product(name="P2", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="2.0")
@@ -135,7 +136,7 @@ def test_correlate_by_purl(app, admin_user):
 
 def test_correlate_by_cpe(app, admin_user):
     with app.app_context():
-        product = Product(name="P3", description="d", created_by=admin_user.id)
+        product = Product(name="P3", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="3.0")
@@ -167,7 +168,7 @@ def test_correlate_by_cpe(app, admin_user):
 
 def test_correlate_updates_existing_link(app, admin_user):
     with app.app_context():
-        product = Product(name="P4", description="d", created_by=admin_user.id)
+        product = Product(name="P4", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="4.0")
@@ -205,7 +206,7 @@ def test_correlate_updates_existing_link(app, admin_user):
 
 def test_correlate_no_match_returns_zero(app, admin_user):
     with app.app_context():
-        product = Product(name="P5", description="d", created_by=admin_user.id)
+        product = Product(name="P5", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="5.0")
@@ -232,7 +233,7 @@ def test_correlate_no_match_returns_zero(app, admin_user):
 
 def test_correlate_reads_dependency_path_from_metadata(app, admin_user):
     with app.app_context():
-        product = Product(name="P6", description="d", created_by=admin_user.id)
+        product = Product(name="P6", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="6.0")

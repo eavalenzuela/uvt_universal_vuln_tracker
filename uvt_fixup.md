@@ -556,3 +556,27 @@ _(updated as items land)_
   v3 adapters and the unused v3 list-filter module removed. Backend: 591
   passed on SQLite and on PostgreSQL; frontend 65; browser walkthrough on the
   migrated dev stack clean (no page or API errors).
+- **2026-12-14 — v4.7.0** (v4 step 6, part 1: team membership). Nobody joins
+  a team automatically any more: the new-user auto-enroll listener and the
+  boot-time backfill into the Default team are gone. Admins add people (Admin
+  → Teams, or `team_ids` on user create/invite); `OIDC_TEAM_MAPPING` (IdP
+  group → team slug, JSON or `group:slug` pairs) syncs membership of the
+  mapped teams at every SSO sign-in, audited, leaving other memberships
+  alone; `seed-admin` puts the bootstrap Admin in the Default team. A user's
+  first team is their default; `PUT /api/me/teams/default` changes it, and
+  removing a default membership promotes another. Members can leave the
+  Default team. A team that owns products, systems, findings or advisories
+  cannot be deleted (409 with counts; its advisories would otherwise have
+  become shared). New records go through `team_scope.team_for_new_record`:
+  products now always have a team (migration 0010 moves NULL-team products to
+  the Default team, recreating it if needed, then sets NOT NULL), a manual
+  CVE never has one (create, an edit that adds a CVE id, and ingest all keep
+  CVE rows shared; 0010 clears existing stamps, 42 on the dev DB), and a
+  non-CVE advisory belongs to the creator's team, whose app versions it may
+  link to. A user in no team sees the CVE catalog only, is refused creates
+  with "ask an Admin", and the header and Settings say so; Settings picks the
+  default team; the header labels the user's own default. Tests: fixture users
+  join the Default team explicitly (`team=None` for none); new
+  `test_team_membership.py` and a 0010 data test. Backend 608 passed on
+  SQLite and on PostgreSQL; frontend 66; 0010 applied on the dev stack and a
+  browser walkthrough (admin, a member, a user in no team) was clean.

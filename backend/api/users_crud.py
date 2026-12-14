@@ -15,6 +15,26 @@ from .validation import ValidationError, enum_value, error_response, parse_int, 
 from ..serializers.users_serializers import serialize_api_token, serialize_user, serialize_user_summary
 from ..services.audit import record_audit
 from ..services.password_reset import create_reset_token, send_reset_email
+from ..services.team_scope import add_membership
+
+
+def _parse_team_ids(data) -> list[int]:
+    """Optional ``team_ids`` for a new user: nobody joins a team on their own
+    (v4.7.0), so the Admin creating them can place them in one or more. The
+    first listed becomes their default."""
+    from ..models import Team
+
+    raw = data.get("team_ids")
+    if raw in (None, []):
+        return []
+    if not isinstance(raw, list) or not all(isinstance(t, int) and not isinstance(t, bool) for t in raw):
+        raise ValidationError("team_ids must be a list of team ids", field="team_ids")
+    ids = list(dict.fromkeys(raw))
+    found = {t.id for t in Team.query.filter(Team.id.in_(ids)).all()}
+    missing = [t for t in ids if t not in found]
+    if missing:
+        raise ValidationError(f"unknown team ids: {missing}", field="team_ids")
+    return ids
 
 bp = Blueprint("users_api", __name__, url_prefix="/api")
 
@@ -214,6 +234,10 @@ def create_user_admin():
                   type: string
                   enum: [Admin, Analyst, Viewer]
                   default: Analyst
+                team_ids:
+                  type: array
+                  items: {type: integer}
+                  description: Teams to add the user to (the first is their default). Nobody joins a team automatically.
                 is_active:
                   type: boolean
                   default: true
@@ -255,6 +279,10 @@ def create_user_admin():
         return error_response("Username already exists", field="username")
     if User.query.filter_by(email=email).first():
         return error_response("Email already exists", field="email")
+    try:
+        team_ids = _parse_team_ids(data)
+    except ValidationError as exc:
+        return error_response(exc.error, field=exc.field)
 
     u = User(
         username=username,
@@ -266,8 +294,11 @@ def create_user_admin():
         last_name=data.get("last_name"),
     )
     db.session.add(u)
+    db.session.flush()
+    for team_id in team_ids:
+        add_membership(u.id, team_id)
     db.session.commit()
-    return jsonify(_user_json(u)), 201
+    return jsonify({**_user_json(u), "team_ids": team_ids}), 201
 
 
 @bp.post("/users/invite")
@@ -297,6 +328,10 @@ def invite_user():
                   type: string
                   enum: [Admin, Analyst, Viewer]
                   default: Analyst
+                team_ids:
+                  type: array
+                  items: {type: integer}
+                  description: Teams to add the user to (the first is their default). Nobody joins a team automatically.
                 password:
                   type: string
                   description: Optional initial password; a random one is generated if omitted
@@ -348,6 +383,10 @@ def invite_user():
         return error_response("Username already exists", field="username")
     if User.query.filter_by(email=email).first():
         return error_response("Email already exists", field="email")
+    try:
+        team_ids = _parse_team_ids(data)
+    except ValidationError as exc:
+        return error_response(exc.error, field=exc.field)
 
     u = User(
         username=username,
@@ -360,6 +399,8 @@ def invite_user():
     )
     db.session.add(u)
     db.session.flush()
+    for team_id in team_ids:
+        add_membership(u.id, team_id)
 
     raw_token = create_reset_token(u)
     db.session.commit()
@@ -368,6 +409,7 @@ def invite_user():
 
     payload = _user_json(u)
     payload["reset_email_sent"] = True
+    payload["team_ids"] = team_ids
     return jsonify(payload), 201
 
 

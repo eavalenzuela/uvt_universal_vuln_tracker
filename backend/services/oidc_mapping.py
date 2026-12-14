@@ -26,8 +26,8 @@ def _parse_pairs(raw: str) -> dict | None:
     return mapping
 
 
-def load_role_mapping(config):
-    raw = (config.get("OIDC_ROLE_MAPPING", "") or "").strip()
+def _load_mapping(config, key: str, value_label: str) -> dict:
+    raw = (config.get(key, "") or "").strip()
     if not raw:
         return {}
     if raw.startswith("{"):
@@ -38,8 +38,13 @@ def load_role_mapping(config):
     else:
         mapping = _parse_pairs(raw)
     if not isinstance(mapping, dict):
-        logger.warning("OIDC_ROLE_MAPPING is not valid JSON or group:Role pairs; ignoring it")
+        logger.warning("%s is not valid JSON or group:%s pairs; ignoring it", key, value_label)
         return {}
+    return mapping
+
+
+def load_role_mapping(config):
+    mapping = _load_mapping(config, "OIDC_ROLE_MAPPING", "Role")
 
     normalized = {}
     for group, role in mapping.items():
@@ -51,18 +56,38 @@ def load_role_mapping(config):
     return normalized
 
 
-def map_claims_to_role(claims: dict, config) -> str:
-    default_role = config.get("OIDC_DEFAULT_ROLE", "Viewer")
-    if default_role not in VALID_ROLES:
-        default_role = "Viewer"
-
+def claim_groups(claims: dict, config) -> list[str]:
     groups_claim = config.get("OIDC_GROUPS_CLAIM", "groups")
     groups = claims.get(groups_claim, [])
     if isinstance(groups, str):
         groups = [groups]
     if not isinstance(groups, Iterable):
         groups = []
+    return [g for g in groups if isinstance(g, str)]
 
+
+def load_team_mapping(config) -> dict[str, str]:
+    """OIDC_TEAM_MAPPING: IdP group -> team slug, as JSON
+    (``{"payments-eng": "payments"}``) or ``group:slug`` pairs."""
+    mapping = _load_mapping(config, "OIDC_TEAM_MAPPING", "team-slug")
+    return {
+        group: slug.strip().lower()
+        for group, slug in mapping.items()
+        if isinstance(group, str) and isinstance(slug, str) and slug.strip()
+    }
+
+
+def map_claims_to_team_slugs(claims: dict, config) -> set[str]:
+    mapping = load_team_mapping(config)
+    return {mapping[g] for g in claim_groups(claims, config) if g in mapping}
+
+
+def map_claims_to_role(claims: dict, config) -> str:
+    default_role = config.get("OIDC_DEFAULT_ROLE", "Viewer")
+    if default_role not in VALID_ROLES:
+        default_role = "Viewer"
+
+    groups = claim_groups(claims, config)
     mapping = load_role_mapping(config)
     for group in groups:
         mapped = mapping.get(group)

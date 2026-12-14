@@ -114,6 +114,21 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    refuses finding fields/filters with a pointer to `/api/findings`.
 6. **Team isolation hardening.** No auto-enroll, per-user default team, OIDC
    group mapping, no NULL-team products; scope review with tests per endpoint.
+   ✅ v4.7.0 (membership): nobody joins a team automatically (registration,
+   admin create, boot); admin create/invite take `team_ids`; `seed-admin`
+   puts the bootstrap Admin in the Default team. A user's first team is their
+   default; `PUT /api/me/teams/default` changes it. Members can leave the
+   Default team like any other. A team that owns products, systems, findings
+   or advisories cannot be deleted (409 with counts). Products always have a
+   team (migration 0010 moves NULL-team ones to Default, then NOT NULL).
+   A CVE row never has a team (manual create, an edit that adds a CVE id,
+   ingest; 0010 clears existing stamps); non-CVE advisories belong to the
+   creator's team. `OIDC_TEAM_MAPPING` (group → team slug) syncs membership
+   of the mapped teams at every SSO sign-in and leaves other memberships
+   alone. A user in no team sees the CVE catalog only and is told so.
+   Next, v4.7.1 (scope review): shared CVE rows editable by Admins only,
+   notes/watchers/mentions/history scoped per team, per-endpoint isolation
+   matrix test.
    Known from step 4: notes (comments) and watchers on a shared CVE row are
    visible across teams (the UI says so). (Links from a CVE to
    app versions, per-version attack vectors and the list's `product_id`

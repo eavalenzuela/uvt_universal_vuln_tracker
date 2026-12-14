@@ -10,6 +10,7 @@ from backend.models import (
     Vulnerability,
     VulnerabilityVersion,
 )
+from backend.services.team_scope import ensure_default_team
 
 NOW = datetime.now(timezone.utc)
 
@@ -28,7 +29,7 @@ def test_product_filter_matches_any_version(app, client, admin_user, auth_header
     product, version = sample_product_version
     with app.app_context():
         v2 = ProductVersion(product_id=product.id, version="2.0.0")
-        other = Product(name="Other", created_by=admin_user.id)
+        other = Product(name="Other", created_by=admin_user.id, team_id=ensure_default_team().id)
         db.session.add_all([v2, other])
         db.session.flush()
         other_v = ProductVersion(product_id=other.id, version="1")

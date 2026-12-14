@@ -37,3 +37,8 @@ export async function addTeamMember(teamId, userId) {
 export async function removeTeamMember(teamId, userId) {
   return apiFetch(`/api/teams/${teamId}/members/${userId}`, { method: "DELETE" });
 }
+
+// The team your new records go to when none is picked (members only).
+export async function setMyDefaultTeam(teamId) {
+  return apiFetch("/api/me/teams/default", { method: "PUT", body: { team_id: teamId } });
+}

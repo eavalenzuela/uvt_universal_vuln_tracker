@@ -522,11 +522,9 @@ def create_vulnerability():
     data = request.get_json(silent=True) or {}
 
     try:
-        v = create_vulnerability_workflow(
-            data=data,
-            actor_id=request.user.id,
-            team_id=getattr(request, "current_team_id", None),
-        )
+        # A CVE is shared (no team); anything else gets the caller's team,
+        # or data["team_id"] for members of several.
+        v = create_vulnerability_workflow(data=data, actor_id=request.user.id)
     except ValidationError as exc:
         db.session.rollback()
         return error_response(exc.error, field=exc.field, details=exc.details)

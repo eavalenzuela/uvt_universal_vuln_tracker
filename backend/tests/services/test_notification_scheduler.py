@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 
 from backend.auth import create_user
 from backend.database import db
-from backend.services.team_scope import ensure_default_team
 from backend.models import (
     Finding,
     FindingNotificationCheckpoint,
@@ -14,10 +13,13 @@ from backend.models import (
     Vulnerability,
 )
 from backend.services.notification_rules import run_scheduled_notification_scan
+from backend.services.team_scope import add_membership, ensure_default_team
 
 
 def _seed_admin():
     admin = create_user("admin_sched", "admin_sched@example.com", "secret-pass-12", role="Admin")
+    add_membership(admin.id, ensure_default_team().id)  # an Admin's assignment
+    db.session.commit()
     db.session.flush()
     return admin
 

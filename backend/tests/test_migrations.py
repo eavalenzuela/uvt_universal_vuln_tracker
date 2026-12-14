@@ -137,3 +137,34 @@ def test_migrations_downgrade_cleanly(migrated_app):
         assert remaining == set(), f"downgrade left tables behind: {sorted(remaining)}"
         # Leave the database usable for teardown.
         upgrade()
+
+
+def test_0010_gives_teamless_products_a_team_and_shares_cves(migrated_app):
+    """0010: products without a team move to the Default team (recreated if
+    missing) before team_id becomes NOT NULL; CVE rows lose their team."""
+    from sqlalchemy import text
+
+    with migrated_app.app_context():
+        downgrade(revision="0009")
+        with db.engine.begin() as conn:
+            conn.execute(text("DELETE FROM teams WHERE slug = 'default'"))
+            conn.execute(text(
+                "INSERT INTO teams (name, slug, is_default, created_at, updated_at) "
+                "VALUES ('Alpha', 'alpha', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+            alpha = conn.execute(text("SELECT id FROM teams WHERE slug = 'alpha'")).scalar()
+            # Through the model tables, so their Python-side defaults fill in.
+            from backend.models import Product, Vulnerability
+            conn.execute(Product.__table__.insert().values(name="Orphan", team_id=None))
+            conn.execute(Vulnerability.__table__.insert(), [
+                {"title": "Lib bug", "cve_id": "CVE-2026-0010", "team_id": alpha},
+                {"title": "Our check", "cve_id": None, "team_id": alpha},
+            ])
+        upgrade(revision="0010")
+        with db.engine.connect() as conn:
+            default_id = conn.execute(text("SELECT id FROM teams WHERE slug = 'default'")).scalar()
+            assert default_id is not None
+            assert conn.execute(text("SELECT team_id FROM products WHERE name = 'Orphan'")).scalar() == default_id
+            assert conn.execute(text("SELECT team_id FROM vulnerabilities WHERE cve_id = 'CVE-2026-0010'")).scalar() is None
+            assert conn.execute(text("SELECT team_id FROM vulnerabilities WHERE title = 'Our check'")).scalar() == alpha
+        cols = {c["name"]: c for c in inspect(db.engine).get_columns("products")}
+        assert cols["team_id"]["nullable"] is False

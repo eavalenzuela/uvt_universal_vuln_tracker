@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from backend.auth import create_user, generate_token
 from backend.database import db
 from backend.models import Product, ProductVersion, Vulnerability
+from backend.services.team_scope import add_membership, ensure_default_team
 
 
 def _auth_header(user):
@@ -13,6 +14,8 @@ def _auth_header(user):
 def _create_admin(app):
     with app.app_context():
         user = create_user("dash_admin", "dash_admin@example.com", "secret-pass-12", role="Admin")
+        add_membership(user.id, ensure_default_team().id)  # an Admin's assignment
+        db.session.commit()
         db.session.refresh(user)
         db.session.expunge(user)
         return user
@@ -202,7 +205,7 @@ def test_risk_trends_groups_by_product_version_and_bucket(app, client):
     admin = _create_admin(app)
 
     with app.app_context():
-        product = Product(name="Payments", created_by=admin.id)
+        product = Product(name="Payments", created_by=admin.id, team_id=ensure_default_team().id)
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")

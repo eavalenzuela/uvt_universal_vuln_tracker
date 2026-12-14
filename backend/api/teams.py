@@ -1,7 +1,9 @@
-"""Teams admin API (F15 Phase 1).
+"""Teams API.
 
-Admin-only CRUD for teams and membership. Non-admin endpoints for listing the
-caller's own memberships live under ``/api/me/teams``.
+Admin-only CRUD for teams and membership. Nobody joins a team automatically
+(v4.7.0): Admins add people here, or an OIDC group mapping does at sign-in.
+Every user can list their own memberships and pick their default team under
+``/api/me/teams``.
 """
 
 from __future__ import annotations
@@ -16,7 +18,13 @@ from ..auth import admin_required, login_required
 from ..database import db
 from ..models import Team, User, UserTeam
 from ..services.audit import record_audit as _audit
-from ..services.team_scope import DEFAULT_TEAM_SLUG, resolve_current_team_id, team_ids_for_user
+from ..services.team_scope import (
+    DEFAULT_TEAM_SLUG,
+    add_membership,
+    remove_membership,
+    resolve_current_team_id,
+    set_default_membership,
+)
 from .validation import error_response, required_string
 
 bp = Blueprint("teams_api", __name__, url_prefix="/api")
@@ -64,6 +72,22 @@ def list_my_teams():
         if m.team_id in teams
     ]
     return jsonify({"items": items, "current_team_id": current})
+
+
+@bp.put("/me/teams/default")
+@login_required
+def set_my_default_team():
+    """Choose the team new records go to when none is picked."""
+    data = request.get_json(silent=True) or {}
+    team_id = data.get("team_id")
+    if not isinstance(team_id, int) or isinstance(team_id, bool):
+        return error_response("team_id must be an integer", field="team_id")
+    if not set_default_membership(request.user.id, team_id):
+        return error_response("you are not a member of this team", field="team_id", status_code=403)
+    _audit("team.set_default", "user_teams", team_id, new_values={"user_id": request.user.id, "team_id": team_id})
+    db.session.commit()
+    request.current_team_id = resolve_current_team_id(request.user)  # resolved before the change
+    return list_my_teams()
 
 
 # ---------------------------------------------------------------------------
@@ -144,12 +168,29 @@ def delete_team(team_id: int):
         return error_response("team not found", status_code=404)
     if team.is_default:
         return error_response("cannot delete the Default team", status_code=400)
+    owned = _owned_record_counts(team_id)
+    if any(owned.values()):
+        return error_response(
+            "this team still owns records; move or delete them first",
+            details=owned, status_code=409,
+        )
 
     db.session.delete(team)
     db.session.commit()
     _audit("team.delete", "teams", team_id)
     db.session.commit()
     return "", 204
+
+
+def _owned_record_counts(team_id: int) -> dict:
+    from ..models import Finding, Product, System, Vulnerability
+    return {
+        "products": Product.query.filter_by(team_id=team_id).count(),
+        "systems": System.query.filter_by(team_id=team_id).count(),
+        "findings": Finding.query.filter_by(team_id=team_id).count(),
+        # Its own advisories: the FK would set them to NULL, i.e. shared with everyone.
+        "advisories": Vulnerability.query.filter_by(team_id=team_id).count(),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -193,16 +234,15 @@ def add_team_member(team_id: int):
     if user is None:
         return error_response("user not found", field="user_id", status_code=404)
 
-    existing = UserTeam.query.filter_by(user_id=user_id, team_id=team_id).first()
-    if existing is not None:
+    membership, created = add_membership(user_id, team_id)
+    if not created:
+        db.session.rollback()
         return jsonify({"user_id": user_id, "team_id": team_id, "already_member": True}), 200
-
-    membership = UserTeam(user_id=user_id, team_id=team_id, is_default=False)
-    db.session.add(membership)
     db.session.commit()
     _audit("team.add_member", "user_teams", membership.id, new_values={"user_id": user_id, "team_id": team_id})
     db.session.commit()
-    return jsonify({"user_id": user_id, "team_id": team_id, "already_member": False}), 201
+    return jsonify({"user_id": user_id, "team_id": team_id, "already_member": False,
+                    "is_default": membership.is_default}), 201
 
 
 @bp.delete("/teams/<int:team_id>/members/<int:user_id>")
@@ -211,15 +251,14 @@ def remove_team_member(team_id: int, user_id: int):
     team = db.session.get(Team, team_id)
     if team is None:
         return error_response("team not found", status_code=404)
-    if team.is_default:
-        return error_response("cannot remove members from the Default team", status_code=400)
 
     membership = UserTeam.query.filter_by(user_id=user_id, team_id=team_id).first()
     if membership is None:
         return error_response("membership not found", status_code=404)
 
-    db.session.delete(membership)
+    membership_id = membership.id
+    remove_membership(membership)
     db.session.commit()
-    _audit("team.remove_member", "user_teams", membership.id, old_values={"user_id": user_id, "team_id": team_id})
+    _audit("team.remove_member", "user_teams", membership_id, old_values={"user_id": user_id, "team_id": team_id})
     db.session.commit()
     return "", 204
