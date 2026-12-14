@@ -62,7 +62,7 @@ def test_extract_ignores_non_string_values():
 
 def test_returns_zero_when_cve_id_is_none(app):
     with app.app_context():
-        vuln = Vulnerability(title="No CVE", severity="Low", status="Open")
+        vuln = Vulnerability(title="No CVE", severity="Low")
         db.session.add(vuln)
         db.session.flush()
         assert correlate_vulnerability_to_components(vuln, source="test", cve_id=None) == 0
@@ -86,7 +86,7 @@ def test_correlate_by_sbom_cve_metadata(app, admin_user):
         db.session.add(comp)
         db.session.flush()
 
-        vuln = Vulnerability(cve_id="CVE-2026-9999", title="V", severity="High", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-9999", title="V", severity="High", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
 
@@ -119,7 +119,7 @@ def test_correlate_by_purl(app, admin_user):
         db.session.add(comp)
         db.session.flush()
 
-        vuln = Vulnerability(cve_id="CVE-2026-8888", title="V2", severity="Medium", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-8888", title="V2", severity="Medium", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
 
@@ -151,7 +151,7 @@ def test_correlate_by_cpe(app, admin_user):
         db.session.add(comp)
         db.session.flush()
 
-        vuln = Vulnerability(cve_id="CVE-2026-7777", title="V3", severity="Low", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-7777", title="V3", severity="Low", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
 
@@ -184,7 +184,7 @@ def test_correlate_updates_existing_link(app, admin_user):
         db.session.add(comp)
         db.session.flush()
 
-        vuln = Vulnerability(cve_id="CVE-2026-6666", title="V4", severity="High", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-6666", title="V4", severity="High", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
 
@@ -220,7 +220,7 @@ def test_correlate_no_match_returns_zero(app, admin_user):
         db.session.add(comp)
         db.session.flush()
 
-        vuln = Vulnerability(cve_id="CVE-2026-5555", title="V5", severity="Low", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-5555", title="V5", severity="Low", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
 
@@ -248,7 +248,7 @@ def test_correlate_reads_dependency_path_from_metadata(app, admin_user):
         db.session.add(comp)
         db.session.flush()
 
-        vuln = Vulnerability(cve_id="CVE-2026-4444", title="V6", severity="Medium", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-4444", title="V6", severity="Medium", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
 

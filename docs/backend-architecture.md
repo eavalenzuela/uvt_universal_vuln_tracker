@@ -15,13 +15,13 @@ The backend model layer is organized as a package at `backend/models/` and split
   - Add here when data is anchored to product/version topology.
 
 - `backend/models/vulnerabilities.py`
-  - Ownership: vulnerability records, scoring, metadata, and vulnerability workflow state.
+  - Ownership: the vulnerability catalog (CVE records, scoring, metadata). Workflow state (status, SLA, assignee, risk acceptance) is per system: `backend/models/findings.py`.
   - Models: `SavedVulnerabilityFilter`, `DashboardLayoutPreset`, `Vulnerability`, `VulnerabilityComment`, `VulnerabilityWatcher`, `VulnerabilityComponent`, `VulnerabilityVersion`, `AttackVector`, `TerminalImpact`, `VulnerabilityAttackVector`, `VulnerabilityTerminalImpact`, `VulnerabilitySource`, `SlaPolicy`.
   - Add here when data exists to classify, enrich, triage, or track vulnerability state.
 
 - `backend/models/notifications.py`
   - Ownership: outbound notification subscriptions and delivery telemetry.
-  - Models: `Notification`, `NotificationRule`, `NotificationDeliveryLog`, `NotificationDeliveryCheckpoint`.
+  - Models: `Notification`, `NotificationRule`, `NotificationDeliveryLog`, `FindingNotificationCheckpoint`.
   - Add here when data is related to deciding who gets notified and what was delivered.
 
 - `backend/models/plugins.py`

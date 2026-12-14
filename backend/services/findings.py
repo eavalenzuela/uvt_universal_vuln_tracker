@@ -259,6 +259,21 @@ def recompute_finding_sla(finding: Finding, policy: dict | None = None) -> None:
     finding.sla_due_at = start + timedelta(days=resolve_finding_sla_days(finding, policy))
 
 
+def recompute_open_finding_slas(vulnerability_id: int) -> int:
+    """Re-derive SLA due dates of a vulnerability's open findings, after its
+    severity changed. Findings with a severity override keep their basis but
+    are recomputed too (cheap, and the policy may have moved). The caller
+    commits. Returns how many were updated."""
+    policy = get_sla_policy()
+    findings = Finding.query.filter(
+        Finding.vulnerability_id == vulnerability_id,
+        Finding.status.in_(OPEN_FINDING_STATUSES),
+    ).all()
+    for finding in findings:
+        recompute_finding_sla(finding, policy)
+    return len(findings)
+
+
 def finding_sla_state(finding: Finding, policy: dict | None = None) -> str:
     if finding.status in ("Resolved", "Closed"):
         return "met"

@@ -109,7 +109,7 @@ Screenshots land in `screenshots/` (gitignored). Use `--save-as <label>` to copy
 **Three-layer design:** Blueprints → Services → Models
 
 - **`/backend/api/`** — Flask blueprints (32 route modules: auth, products, vulnerabilities, vuln_comments/versions/bulk, reports (exports/templates/schedules), plugins, notifications (rules/delivery/live), users, users_tokens, audit_logs, controls, components, attack_vectors, terminal_impacts, sla_policy, vulnerability_filters, dashboard_layout_presets, tasks, search, webhooks, teams, branding, user_preferences) plus `validation.py` (input parsers)
-- **`/backend/services/`** — Business logic (auth, notifications, SBOM ingest, CVE enrichment, deduplication, Jira sync, email, Slack, reporting, SLA tracking, team scoping (`team_scope`), data retention, scanner imports, webhook ingest)
+- **`/backend/services/`** — Business logic (auth, notifications, findings, SBOM ingest, CVE enrichment, Jira sync, email, Slack, reporting, SLA tracking, team scoping (`team_scope`), data retention, scanner imports, webhook ingest)
 - **`/backend/models/`** — SQLAlchemy models organized by bounded context:
   - `auth.py` — User, ApiToken, RefreshToken, AuditLog
   - `teams.py` — Team, UserTeam

@@ -2,13 +2,14 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from backend.database import db
+from backend.services.team_scope import ensure_default_team
 from backend.live_notifications import hub
-from backend.models import NotificationRule, Vulnerability
+from backend.models import Finding, NotificationRule, System, Vulnerability, VulnerabilityWatcher
 from backend.services.notification_rules import (
     NotificationEvent,
+    notify_vulnerability_event,
     run_scheduled_notification_scan,
     trigger_mention_notifications,
-    trigger_notifications_for_event,
 )
 
 
@@ -43,56 +44,53 @@ def test_triggers_publish_live_events(app, admin_user, user_factory):
     mentioned = user_factory(username="mentioned_user")
 
     with app.app_context():
-        vuln = Vulnerability(
-            cve_id="CVE-2026-9991",
-            title="Queue publish",
-            severity="High",
-            status="Open",
-            created_by=admin_user.id,
-            assigned_to=mentioned.id,
-        )
+        vuln = Vulnerability(cve_id="CVE-2026-9991", title="Queue publish", severity="High",
+                             created_by=admin_user.id)
         db.session.add(vuln)
+        db.session.flush()
+        db.session.add(VulnerabilityWatcher(vulnerability_id=vuln.id, user_id=mentioned.id))
         db.session.commit()
 
         queue = hub.subscribe(mentioned.id)
-
-        trigger_mention_notifications(
-            vulnerability_id=vuln.id,
-            actor_id=admin_user.id,
-            comment_id=42,
-            comment_text="hello @mentioned_user",
-        )
-        trigger_notifications_for_event(
-            NotificationEvent(
-                event_type="assignment_change",
+        try:
+            trigger_mention_notifications(
                 vulnerability_id=vuln.id,
                 actor_id=admin_user.id,
-                assignment_changed=True,
+                comment_id=42,
+                comment_text="hello @mentioned_user",
             )
-        )
+            notify_vulnerability_event(NotificationEvent(
+                event_type="updated", vulnerability_id=vuln.id, actor_id=admin_user.id,
+            ))
+            event_types = {queue.get(timeout=1)["type"], queue.get(timeout=1)["type"]}
+            assert event_types == {"mention_notification_created", "watched_vulnerability_updated"}
+        finally:
+            hub.unsubscribe(mentioned.id, queue)
 
-        events = [queue.get(timeout=1), queue.get(timeout=1)]
-        event_types = {event["type"] for event in events}
-        assert "mention_notification_created" in event_types
-        assert "rule_triggered" in event_types
 
-        hub.unsubscribe(mentioned.id, queue)
+def test_finding_assignment_publishes_live_event(app, client, admin_user, user_factory, auth_header, sample_findings):
+    assignee = user_factory(role="Analyst")
+    queue = hub.subscribe(assignee.id)
+    try:
+        resp = client.patch(f"/api/findings/{sample_findings[1]}", json={"assigned_to": assignee.id},
+                            headers=auth_header(admin_user))
+        assert resp.status_code == 200, resp.get_json()
+        event = _next_event_of_type(queue, "finding_assigned")
+        assert event["payload"]["notification"]["finding_id"] == sample_findings[1]
+    finally:
+        hub.unsubscribe(assignee.id, queue)
 
 
 def test_scheduled_scan_escalation_publishes_event(app, admin_user):
     with app.app_context():
-        vuln = Vulnerability(
-            cve_id="CVE-2026-9992",
-            title="Escalation publish",
-            severity="Critical",
-            status="Open",
-            created_by=admin_user.id,
-            assigned_to=admin_user.id,
-            sla_due_at=datetime.now(timezone.utc) - timedelta(days=10),
-        )
-        db.session.add(vuln)
+        vuln = Vulnerability(cve_id="CVE-2026-9992", title="Escalation publish", severity="Critical",
+                             created_by=admin_user.id)
+        system = System(name="esc-01", system_type="host", identifier="esc-01", team_id=ensure_default_team().id)
+        db.session.add_all([vuln, system])
         db.session.flush()
-
+        finding = Finding(vulnerability_id=vuln.id, system_id=system.id, team_id=system.team_id, status="Open",
+                          assigned_to=admin_user.id,
+                          sla_due_at=datetime.now(timezone.utc) - timedelta(days=10))
         rule = NotificationRule(
             name="Escalation rule",
             is_enabled=True,
@@ -102,60 +100,17 @@ def test_scheduled_scan_escalation_publishes_event(app, admin_user):
             created_by=admin_user.id,
             escalation_after_days=1,
         )
-        db.session.add(rule)
+        db.session.add_all([finding, rule])
         db.session.commit()
 
         queue = hub.subscribe(admin_user.id)
-        run_scheduled_notification_scan(now=datetime.now(timezone.utc), dry_run=True)
-        event = queue.get(timeout=1)
-        assert event["type"] == "scheduled_scan_escalation_logged"
-        assert event["payload"]["vulnerability_id"] == vuln.id
-        hub.unsubscribe(admin_user.id, queue)
-
-
-def test_dashboard_metric_events_published_on_create_update_and_resolve(app, client, admin_user, auth_header):
-    queue = hub.subscribe(admin_user.id)
-    try:
-        create_resp = client.post(
-            "/api/vulnerabilities",
-            headers=auth_header(admin_user),
-            json={"title": "Realtime metric", "severity": "High", "status": "Open"},
-        )
-        assert create_resp.status_code == 201
-        vuln_id = create_resp.get_json()["id"]
-
-        created_event = _next_event_of_type(queue, "dashboard_metric_change")
-        assert created_event["type"] == "dashboard_metric_change"
-        assert created_event["payload"]["action"] == "created"
-        assert created_event["payload"]["vulnerability_id"] == vuln_id
-
-        update_resp = client.put(
-            f"/api/vulnerabilities/{vuln_id}",
-            headers=auth_header(admin_user),
-            json={"severity": "Critical", "status": "In Progress"},
-        )
-        assert update_resp.status_code == 200
-
-        updated_event = _next_event_of_type(queue, "dashboard_metric_change")
-        assert updated_event["type"] == "dashboard_metric_change"
-        assert updated_event["payload"]["action"] == "updated"
-        assert updated_event["payload"]["previous_status"] == "Open"
-        assert updated_event["payload"]["status"] == "In Progress"
-
-        resolve_resp = client.put(
-            f"/api/vulnerabilities/{vuln_id}",
-            headers=auth_header(admin_user),
-            json={"status": "Resolved"},
-        )
-        assert resolve_resp.status_code == 200
-
-        resolved_event = _next_event_of_type(queue, "dashboard_metric_change")
-        assert resolved_event["type"] == "dashboard_metric_change"
-        assert resolved_event["payload"]["action"] == "resolved"
-        assert resolved_event["payload"]["previous_status"] == "In Progress"
-        assert resolved_event["payload"]["status"] == "Resolved"
-    finally:
-        hub.unsubscribe(admin_user.id, queue)
+        try:
+            run_scheduled_notification_scan(now=datetime.now(timezone.utc), dry_run=True)
+            event = _next_event_of_type(queue, "scheduled_scan_escalation_logged")
+            assert event["payload"]["finding_id"] == finding.id
+            assert event["payload"]["vulnerability_id"] == vuln.id
+        finally:
+            hub.unsubscribe(admin_user.id, queue)
 
 
 def test_notification_stream_rejects_token_in_query_string(client, admin_user, auth_header):

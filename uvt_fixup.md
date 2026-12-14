@@ -533,3 +533,26 @@ _(updated as items land)_
   v3 saved list filters are no longer offered. Product cards count
   vulnerabilities affecting a version and not yet mitigated there, instead of
   v3 status. New `sample_findings` test fixture.
+- **2026-12-13 — v4.6.1** (v4 step 5, part 2: the v3 workflow is gone).
+  Migration 0009 drops status, SLA, assignee, risk acceptance and merge
+  bookkeeping from `vulnerabilities` (with their indexes, CHECK and FKs) and
+  the `vulnerability_attachments` and `notification_delivery_checkpoints`
+  tables; tested up and down on SQLite and PostgreSQL, and on the dev stack.
+  `team_id` stays on vulnerabilities (NULL = shared CVE, a team id = that
+  team's own advisory), a deviation from the plan, recorded there. Removed:
+  bulk/batch edits, merge candidates/merge (and `services/dedup.py`), risk
+  acceptance and attachments on vulnerabilities, the live dashboard metric
+  events. The catalog refuses status/assignee/SLA/risk fields and filters
+  (API, exports, schedules) with a 400 that points to `/api/findings`; a
+  catalog schedule with finding filters is refused when saved instead of
+  failing every run. A vulnerability's severity change (edit, enrichment, a
+  feed re-score) now re-dates its open findings' SLAs. Rule notifications are
+  findings-only: test-send dry-runs on the rule's team's latest finding, and
+  retry/replay now really redeliver (before, both only ran a dry run); pre-v4
+  attempts get a 409. Watchers hear about catalog edits; live toasts listen
+  for assignments and watched changes (`rule_triggered` was no longer sent).
+  `vuln_bulk.py` → `vuln_watchers.py`, `vuln_risk.py` → `vuln_epss.py`; an
+  import cycle (vuln_ingest → api → plugins → vuln_ingest) broken. Frontend:
+  v3 adapters and the unused v3 list-filter module removed. Backend: 591
+  passed on SQLite and on PostgreSQL; frontend 65; browser walkthrough on the
+  migrated dev stack clean (no page or API errors).

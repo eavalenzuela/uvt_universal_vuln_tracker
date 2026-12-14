@@ -4,7 +4,7 @@ A full-stack vulnerability management platform with a Python/Flask API backend a
 
 **Key capabilities:**
 - Product catalog with SBOM ingestion (CycloneDX/SPDX) and dependency graphing
-- Vulnerability lifecycle management with severity, status, SLA tracking, and merge/dedup
+- A vulnerability catalog (CVE, CVSS, EPSS, KEV) and findings: each vulnerability on each system, with status, assignee, SLA, risk acceptance and AWS (ECR, Inspector, Security Hub, GuardDuty) imports
 - Team-based access control (Default team + custom teams) layered on top of Admin / Analyst / Viewer roles, JWT + cookie auth, optional OIDC SSO and email verification on sign-up
 - Multi-widget dashboard with risk trends, SLA deadlines, and per-user work queues
 - Plugin framework for external feeds (NVD, ExploitDB, CISA KEV) and integrations (Slack, Jira)

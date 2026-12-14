@@ -11,7 +11,6 @@ from ..models import (
 from ..auth import role_required
 from ..services.team_scope import get_vulnerability_or_404, product_version_visible
 from ..services.audit import record_audit
-from ..services.notification_rules import NotificationEvent, trigger_notifications_for_event
 from ..services.sla import app_link_json
 from .validation import ValidationError, error_response, parse_iso_datetime_field
 
@@ -114,14 +113,6 @@ def attach_versions(vuln_id: int):
     record_audit("ATTACH", "vulnerability_versions", v.id, old_values=None, new_values={
         "added": added, "product_version_ids": pv_ids
     })
-
-    if added > 0:
-        trigger_notifications_for_event(NotificationEvent(
-            event_type="product_scope_change",
-            vulnerability_id=v.id,
-            actor_id=request.user.id,
-            new_values={"added_product_version_ids": pv_ids},
-        ))
 
     db.session.commit()
     return jsonify({"ok": True, "added": added})
@@ -249,14 +240,6 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
         "sla_due_at": mapping.sla_due_at.isoformat() if mapping.sla_due_at else None,
     })
 
-    trigger_notifications_for_event(NotificationEvent(
-        event_type="product_scope_change",
-        vulnerability_id=vuln_id,
-        actor_id=request.user.id,
-        old_values=old_values,
-        new_values={"affected": mapping.affected, "mitigation_status": mapping.mitigation_status},
-    ))
-
     db.session.commit()
 
     return jsonify({
@@ -315,14 +298,6 @@ def delete_vulnerability_version(vuln_id: int, mapping_id: int):
         "affected": mapping.affected,
         "fixed_in_version": mapping.fixed_in_version,
     }, new_values=None)
-
-    trigger_notifications_for_event(NotificationEvent(
-        event_type="product_scope_change",
-        vulnerability_id=vuln_id,
-        actor_id=request.user.id,
-        old_values={"product_version_id": mapping.product_version_id},
-        new_values=None,
-    ))
 
     db.session.delete(mapping)
     db.session.commit()

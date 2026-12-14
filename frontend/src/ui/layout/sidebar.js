@@ -123,11 +123,12 @@ function navLink(item, activePath) {
 function eventSummary(entry) {
   const type = entry?.type;
   const payload = entry?.payload || {};
-  if (type === "mention_notification_created") {
-    return payload?.notification?.message || "You were mentioned.";
+  if (payload?.notification?.message) {
+    // Mentions, assignments, watched vulnerabilities, expired acceptances.
+    return payload.notification.message;
   }
-  if (type === "rule_triggered") {
-    return `Rule event on vulnerability #${payload?.vulnerability_id || "?"}`;
+  if (type === "mention_notification_created") {
+    return "You were mentioned.";
   }
   if (type === "scheduled_scan_escalation_logged") {
     return payload?.finding_id
@@ -135,7 +136,7 @@ function eventSummary(entry) {
       : `Escalation step ${payload?.escalation_step || 0} on #${payload?.vulnerability_id || "?"}`;
   }
   if (type === "risk_acceptance_expired") {
-    return `Risk acceptance expired on #${payload?.vulnerability_id || "?"}`;
+    return "A risk acceptance expired";
   }
   return "Live notification";
 }

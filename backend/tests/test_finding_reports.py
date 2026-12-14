@@ -23,9 +23,8 @@ def world(app, user_factory, admin_user):
         team_b = Team(name="Bravo", slug="bravo", is_default=False)
         db.session.add_all([team_a, team_b])
         db.session.flush()
-        crit = Vulnerability(title="Heap overflow in libfoo", cve_id="CVE-2099-4001", severity="Critical",
-                             status="Open", known_exploited=True)
-        low = Vulnerability(title="Info leak in libbar", cve_id="CVE-2099-4002", severity="Low", status="Open")
+        crit = Vulnerability(title="Heap overflow in libfoo", cve_id="CVE-2099-4001", severity="Critical", known_exploited=True)
+        low = Vulnerability(title="Info leak in libbar", cve_id="CVE-2099-4002", severity="Low")
         db.session.add_all([crit, low])
         db.session.flush()
         web = System(name="web-alpha-01", system_type="host", identifier="web-alpha-01", team_id=team_a.id,

@@ -31,7 +31,7 @@ def world(app, user_factory, admin_user):
         team_b = Team(name="Bravo", slug="bravo", is_default=False)
         db.session.add_all([team_a, team_b])
         db.session.flush()
-        vuln = Vulnerability(title="RCE in libfoo", cve_id="CVE-2099-3001", severity="High", status="Open")
+        vuln = Vulnerability(title="RCE in libfoo", cve_id="CVE-2099-3001", severity="High")
         db.session.add(vuln)
         db.session.flush()
         sys_a = System(name="app-a-01", system_type="host", identifier="app-a-01", team_id=team_a.id)
@@ -168,7 +168,7 @@ def test_expired_finding_acceptance_lapses_with_its_signoff(app, world):
                      risk_acceptance_reason="later")
     with app.app_context():
         result = expire_risk_acceptances()
-        assert result["findings_expired"] == 1 and result["findings_notified"] == 2
+        assert result == {"expired": 1, "notified": 2}
         f = db.session.get(Finding, fid)
         assert f.risk_accepted is False and f.risk_accepted_until is None
         assert f.risk_signoff_by is None and f.risk_signoff_at is None and f.risk_signoff_note is None
@@ -188,7 +188,7 @@ def test_sla_policy_recompute_redates_open_findings(app, client, auth_header, wo
     resp = client.put("/api/sla_policy", json={"global": {"High": 3}, "recompute_open": True},
                       headers=auth_header(world["admin"]))
     assert resp.status_code == 200, resp.get_json()
-    assert resp.get_json()["recomputed_findings"] == 1
+    assert resp.get_json()["recomputed_count"] == 1
     with app.app_context():
         f = db.session.get(Finding, open_id)
         due = f.sla_due_at if f.sla_due_at.tzinfo else f.sla_due_at.replace(tzinfo=timezone.utc)

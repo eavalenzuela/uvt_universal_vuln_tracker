@@ -42,7 +42,6 @@ class Vulnerability(db.Model):
     __tablename__ = "vulnerabilities"
     __table_args__ = (
         db.CheckConstraint("severity IN ('Critical', 'High', 'Medium', 'Low', 'None')", name="ck_vulnerabilities_severity"),
-        db.CheckConstraint("status IN ('Open', 'In Progress', 'Resolved', 'Closed')", name="ck_vulnerabilities_status"),
         db.CheckConstraint("cvss_score IS NULL OR (cvss_score >= 0 AND cvss_score <= 10)", name="ck_vulnerabilities_cvss_score"),
     )
 
@@ -79,46 +78,20 @@ class Vulnerability(db.Model):
     published_date = db.Column(db.Date)
     last_modified_date = db.Column(db.Date)
 
-    status = db.Column(db.String(20), default="Open", nullable=False, index=True)  # Open/In Progress/Resolved/Closed
-    sla_due_at = db.Column(TZDateTime)
-    # Stamped when status transitions into Resolved/Closed; cleared on reopen.
-    # Basis for remediation (MTTR) metrics.
-    resolved_at = db.Column(TZDateTime)
-
-    # Risk acceptance.
-    #
-    # "Accepted Risk" existed only as a status string with nothing behind it,
-    # so an acceptance never expired and never came back for review — the
-    # decision, who made it, and why were all unrecorded. An acceptance without
-    # an expiry is not a risk decision, it is a way of losing a finding.
-    # server_default matches migration 0002 — the drift test compares server
-    # defaults too, so declaring it only in the migration counts as drift.
-    risk_accepted = db.Column(
-        db.Boolean, default=False, server_default=db.false(), nullable=False, index=True
-    )
-    risk_accepted_at = db.Column(TZDateTime)
-    risk_accepted_until = db.Column(TZDateTime, index=True)
-    risk_accepted_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    risk_acceptance_reason = db.Column(db.Text)
-
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
-    is_merged = db.Column(db.Boolean, default=False, nullable=False, index=True)
-    merged_into_id = db.Column(db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="SET NULL"), index=True)
-    merge_metadata_json = db.Column(db.JSON, default=dict, nullable=False)
-
-    # F15: NULL = shared/global pool visible to every authenticated user
-    # (typical for CVE enrichment and unattached ingest); populated value
-    # restricts visibility to members of that team. See docs/plans/done/F15-team-acl.md.
+    # v4: a vulnerability is catalog data (a CVE, or a scanner's non-CVE
+    # finding type). Status, assignee, SLA and risk acceptance live on
+    # findings (a vulnerability on one system); v4.6.1 dropped them here.
+    #
+    # NULL = shared catalog row visible to every authenticated user (every
+    # CVE); a team id = a team's own advisory (non-CVE scanner finding types
+    # and manually recorded issues), visible to that team only.
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
 
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
-    assigned_to = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
 
     creator = db.relationship("User", foreign_keys=[created_by])
-    assignee = db.relationship("User", foreign_keys=[assigned_to])
-    risk_accepter = db.relationship("User", foreign_keys=[risk_accepted_by])
-    merged_into = db.relationship("Vulnerability", remote_side=[id], foreign_keys=[merged_into_id])
     team = db.relationship("Team", foreign_keys=[team_id])
 
     versions = db.relationship("VulnerabilityVersion", back_populates="vulnerability", cascade="all, delete-orphan")
@@ -302,38 +275,3 @@ class SlaPolicy(db.Model):
     updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
 
     updater = db.relationship("User", foreign_keys=[updated_by])
-
-
-class VulnerabilityAttachment(db.Model):
-    """Evidence attached to a finding — scanner output, screenshots, proof of fix.
-
-    A vulnerability tracker without attachments pushes evidence into comment
-    bodies, ticket systems, or Slack threads, where it is not scoped, not
-    retained with the record, and not exported with it.
-
-    Files are stored on disk under the instance directory; only metadata and a
-    content hash live in the database. ``sha256`` lets duplicate uploads be
-    recognised and gives a tamper check for anything used as evidence.
-    """
-
-    __tablename__ = "vulnerability_attachments"
-
-    id = db.Column(db.Integer, primary_key=True)
-    vulnerability_id = db.Column(
-        db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-
-    filename = db.Column(db.String(255), nullable=False)
-    content_type = db.Column(db.String(120), nullable=False)
-    size_bytes = db.Column(db.Integer, nullable=False)
-    sha256 = db.Column(db.String(64), nullable=False, index=True)
-    storage_path = db.Column(db.String(500), nullable=False)
-    description = db.Column(db.String(500))
-
-    uploaded_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
-
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-
-    vulnerability = db.relationship("Vulnerability", backref=db.backref("attachments", cascade="all, delete-orphan"))
-    uploader = db.relationship("User", foreign_keys=[uploaded_by])

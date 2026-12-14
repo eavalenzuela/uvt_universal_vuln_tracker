@@ -1,111 +1,96 @@
+"""A rule's product scope matches a finding through what its system runs
+(SystemDeployment -> ProductVersion -> Product)."""
 from sqlalchemy import event
 
 from backend.auth import create_user
 from backend.database import db
-from backend.models import NotificationRule, Product, ProductVersion, Vulnerability, VulnerabilityVersion
-from backend.services.notification_rules import _passes_product_scope
+from backend.services.team_scope import ensure_default_team
+from backend.models import (
+    Finding,
+    NotificationRule,
+    Product,
+    ProductVersion,
+    System,
+    SystemDeployment,
+    Vulnerability,
+)
+from backend.services.finding_notifications import rule_applies
 
 
-def _seed_admin():
+def _seed():
     admin = create_user("admin_scope", "admin_scope@example.com", "secret-pass-12", role="Admin")
     db.session.flush()
-    return admin
+    vuln = Vulnerability(title="Scoped vuln", severity="High")
+    system = System(name="host-1", system_type="host", identifier="host-1", team_id=ensure_default_team().id)
+    db.session.add_all([vuln, system])
+    db.session.flush()
+    finding = Finding(vulnerability_id=vuln.id, system_id=system.id, team_id=system.team_id, status="Open")
+    db.session.add(finding)
+    db.session.flush()
+    return admin, system, finding
 
 
-def _create_rule(admin_id: int, product_scope):
+def _rule(admin_id: int, product_scope):
     rule = NotificationRule(
-        name="scope rule",
-        delivery_adapter="email",
-        delivery_config={},
-        severity_threshold="Low",
-        notify_on_status_change=True,
-        notify_on_assignment_change=True,
-        product_scope=product_scope,
-        frequency_days=1,
-        escalation_after_days=1,
-        channels=[],
-        recipients=["owner@example.com"],
-        created_by=admin_id,
-        is_enabled=True,
+        name="scope rule", delivery_adapter="email", delivery_config={}, severity_threshold="Low",
+        product_scope=product_scope, frequency_days=1, escalation_after_days=1,
+        channels=[], recipients=["owner@example.com"], created_by=admin_id, is_enabled=True,
     )
     db.session.add(rule)
     db.session.flush()
     return rule
 
 
-def _create_vulnerability():
-    vulnerability = Vulnerability(title="Scoped vuln", severity="High", status="Open")
-    db.session.add(vulnerability)
+def _deploy(system_id: int, product_id: int, version: str = "1.0.0"):
+    pv = ProductVersion(product_id=product_id, version=version)
+    db.session.add(pv)
     db.session.flush()
-    return vulnerability
-
-
-def _attach_vulnerability_to_product(vulnerability_id: int, product_id: int, version: str = "1.0.0"):
-    product_version = ProductVersion(product_id=product_id, version=version)
-    db.session.add(product_version)
-    db.session.flush()
-    db.session.add(VulnerabilityVersion(vulnerability_id=vulnerability_id, product_version_id=product_version.id))
+    db.session.add(SystemDeployment(system_id=system_id, product_version_id=pv.id))
     db.session.flush()
 
 
-def test_passes_product_scope_returns_true_when_rule_is_unscoped(app):
+def test_unscoped_rule_applies(app):
     with app.app_context():
-        admin = _seed_admin()
-        rule = _create_rule(admin.id, product_scope=[])
-        vulnerability = _create_vulnerability()
-
-        assert _passes_product_scope(rule, vulnerability) is True
+        admin, _, finding = _seed()
+        assert rule_applies(_rule(admin.id, product_scope=[]), finding) is True
 
 
-def test_passes_product_scope_honors_scoped_products(app):
+def test_scoped_rule_follows_the_systems_deployments(app):
     with app.app_context():
-        admin = _seed_admin()
-
-        in_scope_product = Product(name="In Scope Product", created_by=admin.id)
-        out_scope_product = Product(name="Out Scope Product", created_by=admin.id)
-        db.session.add_all([in_scope_product, out_scope_product])
+        admin, system, finding = _seed()
+        in_scope = Product(name="In Scope Product", created_by=admin.id)
+        out_scope = Product(name="Out Scope Product", created_by=admin.id)
+        db.session.add_all([in_scope, out_scope])
         db.session.flush()
+        _deploy(system.id, out_scope.id)
 
-        vulnerability = _create_vulnerability()
-        _attach_vulnerability_to_product(vulnerability.id, out_scope_product.id, version="1.0.0")
-
-        scoped_rule = _create_rule(admin.id, product_scope=[in_scope_product.id])
-        unscoped_rule = _create_rule(admin.id, product_scope=[out_scope_product.id])
-
-        assert _passes_product_scope(scoped_rule, vulnerability) is False
-        assert _passes_product_scope(unscoped_rule, vulnerability) is True
+        assert rule_applies(_rule(admin.id, product_scope=[in_scope.id]), finding) is False
+        assert rule_applies(_rule(admin.id, product_scope=[out_scope.id]), finding) is True
+        assert rule_applies(_rule(admin.id, product_scope=["junk"]), finding) is False
 
 
-def test_passes_product_scope_uses_single_joined_query_for_many_versions(app):
+def test_scope_check_is_one_query_for_many_deployments(app):
     with app.app_context():
-        admin = _seed_admin()
-        vulnerability = _create_vulnerability()
-
-        scoped_product = Product(name="Scoped Product", created_by=admin.id)
-        db.session.add(scoped_product)
+        admin, system, finding = _seed()
+        others = [Product(name=f"Other Product {idx}", created_by=admin.id) for idx in range(60)]
+        scoped = Product(name="Scoped Product", created_by=admin.id)
+        db.session.add_all(others + [scoped])
         db.session.flush()
+        for idx, product in enumerate(others):
+            _deploy(system.id, product.id, version=f"1.{idx}.0")
+        _deploy(system.id, scoped.id, version="9.9.9")
+        rule = _rule(admin.id, product_scope=[scoped.id])
+        assert finding.vulnerability is not None  # loaded up front: the count is about the scope check
 
-        many_other_products = [Product(name=f"Other Product {idx}", created_by=admin.id) for idx in range(120)]
-        db.session.add_all(many_other_products)
-        db.session.flush()
+        selects = []
 
-        for idx, product in enumerate(many_other_products):
-            _attach_vulnerability_to_product(vulnerability.id, product.id, version=f"1.{idx}.0")
-
-        _attach_vulnerability_to_product(vulnerability.id, scoped_product.id, version="9.9.9")
-
-        rule = _create_rule(admin.id, product_scope=[scoped_product.id])
-
-        select_statements = []
-
-        def _before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
+        def _before(conn, cursor, statement, parameters, context, executemany):
             if statement.lstrip().upper().startswith("SELECT"):
-                select_statements.append(statement)
+                selects.append(statement)
 
-        event.listen(db.engine, "before_cursor_execute", _before_cursor_execute)
+        event.listen(db.engine, "before_cursor_execute", _before)
         try:
-            assert _passes_product_scope(rule, vulnerability) is True
+            assert rule_applies(rule, finding) is True
         finally:
-            event.remove(db.engine, "before_cursor_execute", _before_cursor_execute)
-
-        assert len(select_statements) == 1
+            event.remove(db.engine, "before_cursor_execute", _before)
+        assert len(selects) == 1

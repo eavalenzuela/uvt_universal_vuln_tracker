@@ -186,6 +186,22 @@ def trigger_finding_event(finding: Finding, event_type: str, *, actor_id: int | 
     return logs
 
 
+def deliver_once(rule: NotificationRule, finding: Finding, event_type: str, context: dict | None = None,
+                 *, dry_run: bool = False) -> NotificationDeliveryLog:
+    """Deliver one event for one finding through one rule, ignoring the
+    rule's filters (test sends, operator retries), and log it. The caller
+    commits."""
+    success, response, error = deliver(rule, finding, event_type, context, dry_run=dry_run)
+    log = NotificationDeliveryLog(
+        rule_id=rule.id, vulnerability_id=finding.vulnerability_id, finding_id=finding.id,
+        event_type=event_type, delivery_adapter=rule.delivery_adapter,
+        success=success, response_payload=response, error_message=error,
+    )
+    db.session.add(log)
+    db.session.flush()
+    return log
+
+
 def _escalation_step(rule: NotificationRule, finding: Finding, now: datetime) -> int:
     due = _aware(finding.sla_due_at)
     if due is None or due > now:

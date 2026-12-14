@@ -296,14 +296,15 @@ def _watch(app, vuln_id, user_id):
         db.session.commit()
 
 
-def test_watchers_notified_on_status_change(app, client, admin_user, user_factory, auth_header, sample_vulnerabilities):
+def test_watchers_notified_when_the_catalog_entry_changes(app, client, admin_user, user_factory, auth_header, sample_vulnerabilities):
     watcher = user_factory(role="Viewer")
     vuln = sample_vulnerabilities[0]
     _watch(app, vuln.id, watcher.id)
+    _watch(app, vuln.id, admin_user.id)
 
     resp = client.put(
         f"/api/vulnerabilities/{vuln.id}",
-        json={"status": "In Progress"},
+        json={"severity": "High"},
         headers=auth_header(admin_user),
     )
     assert resp.status_code == 200
@@ -311,7 +312,7 @@ def test_watchers_notified_on_status_change(app, client, admin_user, user_factor
     with app.app_context():
         rows = Notification.query.filter_by(user_id=watcher.id, vulnerability_id=vuln.id).all()
         assert len(rows) == 1
-        assert "status changed to In Progress" in rows[0].message
+        assert "was updated" in rows[0].message
         # The acting admin gets no self-notification.
         assert Notification.query.filter_by(user_id=admin_user.id, vulnerability_id=vuln.id).count() == 0
 
@@ -383,27 +384,28 @@ def test_audit_csv_export(client, admin_user, user_factory, auth_header, sample_
 # Remediation metrics (resolved_at + endpoint)
 # ---------------------------------------------------------------------------
 
-def test_resolved_at_stamped_and_cleared(app, client, admin_user, auth_header, sample_vulnerabilities):
-    vuln = sample_vulnerabilities[0]
+def test_resolved_at_stamped_and_cleared(app, client, admin_user, auth_header, sample_findings):
+    """On findings since v4."""
+    from backend.models import Finding
 
-    resp = client.put(f"/api/vulnerabilities/{vuln.id}", json={"status": "Resolved"}, headers=auth_header(admin_user))
-    assert resp.status_code == 200
+    fid = sample_findings[0]
+    h = auth_header(admin_user)
+
+    resp = client.patch(f"/api/findings/{fid}", json={"status": "Resolved"}, headers=h)
+    assert resp.status_code == 200, resp.get_json()
     with app.app_context():
-        row = db.session.get(Vulnerability, vuln.id)
-        assert row.resolved_at is not None
-        stamped = row.resolved_at
+        stamped = db.session.get(Finding, fid).resolved_at
+        assert stamped is not None
 
     # Idempotent: staying in the resolved family keeps the original stamp.
-    client.put(f"/api/vulnerabilities/{vuln.id}", json={"status": "Closed"}, headers=auth_header(admin_user))
+    client.patch(f"/api/findings/{fid}", json={"status": "Closed"}, headers=h)
     with app.app_context():
-        row = db.session.get(Vulnerability, vuln.id)
-        assert row.resolved_at == stamped
+        assert db.session.get(Finding, fid).resolved_at == stamped
 
     # Reopening clears it.
-    client.put(f"/api/vulnerabilities/{vuln.id}", json={"status": "Open"}, headers=auth_header(admin_user))
+    client.patch(f"/api/findings/{fid}", json={"status": "Open"}, headers=h)
     with app.app_context():
-        row = db.session.get(Vulnerability, vuln.id)
-        assert row.resolved_at is None
+        assert db.session.get(Finding, fid).resolved_at is None
 
 
 def test_remediation_metrics_endpoint(app, client, admin_user, auth_header, sample_findings):

@@ -7,7 +7,6 @@ import {
 } from "../../../api/vulnerabilities.js";
 
 
-export const STATUS_OPTIONS = ["Open", "In Progress", "Resolved", "Closed"];
 export const SEVERITY_OPTIONS = ["Critical", "High", "Medium", "Low", "None"];
 export const ATTACK_COMPLEXITY_OPTIONS = ["Not Defined", "Low", "High"];
 export const IMPACT_OPTIONS = ["Not Defined", "None", "Low", "Medium", "High"];

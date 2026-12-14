@@ -6,9 +6,9 @@ from flask import Blueprint, jsonify, request
 
 from ..auth import role_required
 from ..database import db
-from ..models import NotificationDeliveryLog, NotificationRule
+from ..models import Finding, NotificationDeliveryLog, NotificationRule
 from ..services.audit import record_audit
-from ..services.notification_rules import NotificationEvent, trigger_notifications_for_event
+from ..services.finding_notifications import deliver_once
 from ..services.team_scope import team_ids_for_user
 from .validation import ValidationError, error_response, parse_int
 
@@ -177,21 +177,20 @@ def list_delivery_attempts():
 def _retry_or_replay(*, log_row: NotificationDeliveryLog, action: str, guard_failures_only: bool) -> dict:
     if guard_failures_only and log_row.success:
         raise ValidationError("Only failed delivery attempts can be retried", field="attempt_id", status_code=409)
-    if not log_row.rule_id or not log_row.vulnerability_id:
-        raise ValidationError("Cannot replay delivery without rule_id and vulnerability_id", field="attempt_id", status_code=409)
-
-    event = NotificationEvent(
-        event_type=log_row.event_type,
-        vulnerability_id=log_row.vulnerability_id,
-        actor_id=request.user.id,
-        new_values={
-            "source_attempt_id": log_row.id,
-            "operator_action": action,
-        },
-    )
-    logs = trigger_notifications_for_event(event, dry_run_rule_id=log_row.rule_id)
-    latest_id = logs[-1].id if logs else None
-    return {"ok": True, "attempts": len(logs), "latest_attempt_id": latest_id}
+    # Deliveries are about findings since v4; older attempts were about the
+    # v3 vulnerability workflow, which no longer exists to deliver.
+    rule = db.session.get(NotificationRule, log_row.rule_id) if log_row.rule_id else None
+    finding = db.session.get(Finding, log_row.finding_id) if log_row.finding_id else None
+    if rule is None or finding is None:
+        raise ValidationError(
+            "Only deliveries about an existing finding and rule can be sent again",
+            field="attempt_id", status_code=409,
+        )
+    log = deliver_once(rule, finding, log_row.event_type, {
+        "source_attempt_id": log_row.id,
+        "operator_action": action,
+    })
+    return {"ok": True, "attempts": 1, "latest_attempt_id": log.id, "delivered": bool(log.success)}
 
 
 @bp.post("/notification-delivery-attempts/<int:attempt_id>/retry")

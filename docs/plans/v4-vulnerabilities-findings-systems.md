@@ -37,9 +37,10 @@ Wording: per-system instances are always "findings" in UI, API and docs; a
 ## Data migration
 
 None ("start fresh", per decision). Migration 0004 creates the new tables;
-existing `vulnerabilities` rows remain as CVE records. A later migration drops
+existing `vulnerabilities` rows remain as CVE records. Migration 0009 (v4.6.1) drops
 the workflow columns from `vulnerabilities` (status, assignee, SLA, risk,
-team, merge) and the tables that hang off the old instance model.
+merge) and the tables that hang off the old instance model; `team_id` stays,
+see "Decided along the way".
 
 ## Ingest
 
@@ -104,8 +105,13 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    the executive-summary PDF and scheduled summaries are computed from
    findings; the vulnerability export is a catalog export (EPSS, KEV, CWE,
    open findings, affected systems; no status/assignee); product cards
-   count unmitigated app-version links instead of v3 status. Next (v4.6.1):
-   remove the v3 workflow endpoints, notifications and columns (migration).
+   count unmitigated app-version links instead of v3 status. ✅ v4.6.1:
+   migration 0009 drops the workflow columns (status, SLA, assignee, risk
+   acceptance, merge bookkeeping) and the per-vulnerability attachment and
+   notification-checkpoint tables; bulk/batch, merge, risk-acceptance and
+   attachment endpoints on vulnerabilities are gone (findings have them);
+   rule notifications, test-send and retry run on findings; the catalog
+   refuses finding fields/filters with a pointer to `/api/findings`.
 6. **Team isolation hardening.** No auto-enroll, per-user default team, OIDC
    group mapping, no NULL-team products; scope review with tests per endpoint.
    Known from step 4: notes (comments) and watchers on a shared CVE row are
@@ -118,6 +124,15 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    system moves to a fixed version.
 
 ## Decided along the way
+
+- 2026-12-13 (v4.6.1): `vulnerabilities.team_id` stays, though the plan
+  listed it with the workflow columns to drop: NULL for a CVE (shared catalog), a team id for a
+  team's own non-CVE advisory ("GuardDuty: ...", a scanner check), which is
+  how ingest matches those. Changing a vulnerability's severity (edit,
+  enrichment, a feed re-scoring it) re-dates its open findings' SLAs.
+  Retrying a failed delivery now redelivers for real (before, retry and
+  test-send only ran a dry run); attempts from before v4 cannot be retried.
+  Files of v3 vulnerability attachments are left in storage, unreferenced.
 
 - 2026-12-13 (v4.6.0): the executive summary is a findings report, so its
   PDF layout moved to the findings export; product cards count

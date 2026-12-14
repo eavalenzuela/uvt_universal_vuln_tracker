@@ -12,15 +12,36 @@ from backend.models import (
     User,
     Vulnerability,
     VulnerabilityComponent,
-    VulnerabilityVersion,
-    VulnerabilityComment,
-    VulnerabilityWatcher,
 )
 
 
 def auth_header(user):
     token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)
     return {"Authorization": f"Bearer {token}"}
+
+
+def seed_finding(app, vuln_id, name="host-01", *, runs=None, **fields):
+    """A finding of ``vuln_id`` on a Default-team host (running product
+    version ``runs``, if given), with its SLA computed; returns its id.
+    (Status, assignee and SLA live on findings since v4.)"""
+    from backend.models import Finding, System, SystemDeployment
+    from backend.services.findings import recompute_finding_sla
+    from backend.services.team_scope import ensure_default_team
+
+    with app.app_context():
+        team_id = ensure_default_team().id
+        system = System(name=name, system_type="host", identifier=name, team_id=team_id)
+        db.session.add(system)
+        db.session.flush()
+        if runs is not None:
+            db.session.add(SystemDeployment(system_id=system.id, product_version_id=runs))
+        fields.setdefault("status", "Open")
+        finding = Finding(vulnerability_id=vuln_id, system_id=system.id, team_id=team_id, **fields)
+        db.session.add(finding)
+        db.session.flush()
+        recompute_finding_sla(finding)
+        db.session.commit()
+        return finding.id
 
 
 def create_admin(app):
@@ -416,7 +437,6 @@ def test_product_crud_with_versions(app, client):
 
 def test_vulnerability_endpoints(app, client):
     admin = create_admin(app)
-    analyst = create_user_direct(app, "analyst", "analyst@example.com")
     headers = auth_header(admin)
 
     product, pv1 = create_product_with_version(app, owner_id=admin.id, version="1.0")
@@ -439,15 +459,13 @@ def test_vulnerability_endpoints(app, client):
             "cvss_score": 7.2,
             "published_date": "2024-01-02",
             "last_modified_date": "2024-01-03",
-            "status": "Open",
-            "assigned_to": analyst.id,
             "affected_versions": [pv1.id],
         },
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
 
-    list_resp = client.get("/api/vulnerabilities?severity=High&status=Open&search=Example", headers=headers)
+    list_resp = client.get("/api/vulnerabilities?severity=High&search=Example", headers=headers)
     assert list_resp.status_code == 200
     assert list_resp.get_json()["total"] == 1
 
@@ -466,7 +484,7 @@ def test_vulnerability_endpoints(app, client):
     update_resp = client.put(
         f"/api/vulnerabilities/{vuln_id}",
         headers=headers,
-        json={"title": "Updated vuln", "cvss_score": 9.9, "severity": "Critical", "status": "In Progress"},
+        json={"title": "Updated vuln", "cvss_score": 9.9, "severity": "Critical"},
     )
     assert update_resp.status_code == 200
 
@@ -510,7 +528,7 @@ def test_vulnerability_history_requires_authentication(app, client):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=auth_header(admin),
-        json={"title": "History auth vuln", "severity": "Medium", "status": "Open"},
+        json={"title": "History auth vuln", "severity": "Medium"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
@@ -526,7 +544,7 @@ def test_vulnerability_history_payload_format(app, client):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "History payload vuln", "severity": "Low", "status": "Open"},
+        json={"title": "History payload vuln", "severity": "Low"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
@@ -534,7 +552,7 @@ def test_vulnerability_history_payload_format(app, client):
     update_resp = client.put(
         f"/api/vulnerabilities/{vuln_id}",
         headers=headers,
-        json={"severity": "High", "status": "Resolved"},
+        json={"severity": "High"},
     )
     assert update_resp.status_code == 200
 
@@ -552,189 +570,6 @@ def test_vulnerability_history_payload_format(app, client):
     assert isinstance(update_event["field_diff"], dict)
     assert "severity" in update_event["field_diff"]
     assert update_event["field_diff"]["severity"] == {"before": "Low", "after": "High"}
-
-def test_vulnerability_batch_update_mutation(app, client):
-    admin = create_admin(app)
-    analyst = create_user_direct(app, "batch-analyst", "batch-analyst@example.com")
-    headers = auth_header(admin)
-
-    vuln_ids = []
-    for idx in range(2):
-        resp = client.post(
-            "/api/vulnerabilities",
-            headers=headers,
-            json={
-                "title": f"Batch vuln {idx}",
-                "severity": "Medium",
-                "status": "Open",
-            },
-        )
-        assert resp.status_code == 201
-        vuln_ids.append(resp.get_json()["id"])
-
-    update_resp = client.patch(
-        "/api/vulnerabilities/bulk",
-        headers=headers,
-        json={
-            "vulnerability_ids": vuln_ids,
-            "status": "Resolved",
-            "severity": "High",
-            "assigned_to": analyst.id,
-            "sla_due_at": "2026-01-01T08:30:00",
-        },
-    )
-    assert update_resp.status_code == 200
-    payload = update_resp.get_json()
-    assert payload["updated_count"] == 2
-    assert payload["missing_count"] == 0
-    assert payload["skipped_count"] == 0
-
-    detail = client.get(f"/api/vulnerabilities/{vuln_ids[0]}", headers=headers)
-    assert detail.status_code == 200
-    detail_json = detail.get_json()
-    assert detail_json["status"] == "Resolved"
-    assert detail_json["severity"] == "High"
-    assert detail_json["assigned_to"] == analyst.id
-    assert detail_json["sla_due_at"].startswith("2026-01-01T08:30:00")
-
-    log = _latest_audit(app, action="BATCH_UPDATE", table_name="vulnerabilities")
-    assert log is not None
-    assert log.record_id in vuln_ids
-    assert "field_diff" in (log.new_values or {})
-
-
-def test_vulnerability_batch_update_validation_and_missing(app, client):
-    admin = create_admin(app)
-    headers = auth_header(admin)
-
-    create_resp = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={"title": "Validation batch vuln", "severity": "Low", "status": "Open"},
-    )
-    assert create_resp.status_code == 201
-    vuln_id = create_resp.get_json()["id"]
-
-    invalid_resp = client.patch(
-        "/api/vulnerabilities/bulk",
-        headers=headers,
-        json={"vulnerability_ids": [vuln_id], "status": "Bad Status"},
-    )
-    assert invalid_resp.status_code == 400
-
-    partial_resp = client.patch(
-        "/api/vulnerabilities/bulk",
-        headers=headers,
-        json={"vulnerability_ids": [vuln_id, 999999], "status": "Closed"},
-    )
-    assert partial_resp.status_code == 200
-    partial_json = partial_resp.get_json()
-    assert partial_json["updated_count"] == 1
-    assert partial_json["missing_count"] == 1
-
-
-def test_vulnerability_bulk_update_reports_per_record_failures(app, client):
-    admin = create_admin(app)
-    headers = auth_header(admin)
-
-    create_resp = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={"title": "Merged bulk vuln", "severity": "Low", "status": "Open"},
-    )
-    assert create_resp.status_code == 201
-    vuln_id = create_resp.get_json()["id"]
-
-    with app.app_context():
-        vuln = db.session.get(Vulnerability, vuln_id)
-        vuln.is_merged = True
-        db.session.commit()
-
-    resp = client.patch(
-        "/api/vulnerabilities/bulk",
-        headers=headers,
-        json={"vulnerability_ids": [vuln_id], "status": "Closed"},
-    )
-    assert resp.status_code == 200
-    payload = resp.get_json()
-    assert payload["updated_count"] == 0
-    assert payload["failed_count"] == 1
-    assert payload["failed"][0]["id"] == vuln_id
-    assert payload["failed"][0]["error"] == "merged vulnerabilities cannot be updated"
-
-
-def test_vulnerability_merge_candidates_and_merge_flow(app, client):
-    admin = create_admin(app)
-    headers = auth_header(admin)
-    _, pv = create_product_with_version(app, owner_id=admin.id, version="3.0")
-
-    create_target = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={
-            "cve_id": "CVE-2024-9000",
-            "title": "SQL Injection in Widget Service",
-            "severity": "High",
-            "affected_versions": [pv.id],
-        },
-    )
-    assert create_target.status_code == 201
-    target_id = create_target.get_json()["id"]
-
-    create_source = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={
-            "title": "SQL injection in widget-service",
-            "severity": "High",
-            "affected_versions": [pv.id],
-        },
-    )
-    assert create_source.status_code == 201
-    source_id = create_source.get_json()["id"]
-
-    with app.app_context():
-        component = SoftwareComponent(
-            product_version_id=pv.id,
-            name="widget-core",
-            version="1.0.0",
-            ecosystem="pypi",
-        )
-        db.session.add(component)
-        db.session.flush()
-        db.session.add(VulnerabilityComponent(vulnerability_id=source_id, component_id=component.id, source="manual", match_type="direct"))
-        db.session.add(VulnerabilityComment(vulnerability_id=source_id, author_id=admin.id, body="dedup me"))
-        db.session.add(VulnerabilityWatcher(vulnerability_id=source_id, user_id=admin.id, added_by=admin.id))
-        db.session.commit()
-
-    candidates = client.get(f"/api/vulnerabilities/{target_id}/merge_candidates", headers=headers)
-    assert candidates.status_code == 200
-    items = candidates.get_json()["items"]
-    assert any(item["candidate"]["id"] == source_id for item in items)
-
-    merge_resp = client.post(
-        f"/api/vulnerabilities/{target_id}/merge",
-        headers=headers,
-        json={"source_vulnerability_id": source_id, "reason": "duplicate ingest"},
-    )
-    assert merge_resp.status_code == 200
-
-    target_detail = client.get(f"/api/vulnerabilities/{target_id}", headers=headers)
-    assert target_detail.status_code == 200
-    target_payload = target_detail.get_json()
-    assert target_payload["is_merged"] is False
-    assert any(component["name"] == "widget-core" for component in target_payload["affected_components"])
-
-    source_detail = client.get(f"/api/vulnerabilities/{source_id}", headers=headers)
-    assert source_detail.status_code == 200
-    source_payload = source_detail.get_json()
-    assert source_payload["is_merged"] is True
-    assert source_payload["merged_into_id"] == target_id
-
-    comments = client.get(f"/api/vulnerabilities/{target_id}/comments", headers=headers)
-    assert comments.status_code == 200
-    assert any(comment["body"] == "dedup me" for comment in comments.get_json())
-
 
 def test_vulnerability_rejects_invalid_cve_id(app, client):
     admin = create_admin(app)
@@ -851,18 +686,20 @@ def test_vulnerability_rejects_invalid_severity_status_enums(app, client):
     assert invalid_create_severity.status_code == 400
     assert invalid_create_severity.get_json()["field"] == "severity"
 
-    invalid_create_status = client.post(
+    # Status is a finding's field since v4: refused on the catalog, any value.
+    create_with_status = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Bad Status", "status": "Doing"},
+        json={"title": "Bad Status", "status": "Open"},
     )
-    assert invalid_create_status.status_code == 400
-    assert invalid_create_status.get_json()["field"] == "status"
+    assert create_with_status.status_code == 400
+    assert create_with_status.get_json()["field"] == "status"
+    assert "/api/findings" in create_with_status.get_json()["error"]
 
     valid_create = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Enum Base", "severity": "High", "status": "Open"},
+        json={"title": "Enum Base", "severity": "High"},
     )
     assert valid_create.status_code == 201
     vuln_id = valid_create.get_json()["id"]
@@ -875,58 +712,38 @@ def test_vulnerability_rejects_invalid_severity_status_enums(app, client):
     assert invalid_update_severity.status_code == 400
     assert invalid_update_severity.get_json()["field"] == "severity"
 
-    invalid_update_status = client.put(
+    update_with_status = client.put(
         f"/api/vulnerabilities/{vuln_id}",
         headers=headers,
-        json={"status": "Working"},
+        json={"status": "Resolved"},
     )
-    assert invalid_update_status.status_code == 400
-    assert invalid_update_status.get_json()["field"] == "status"
+    assert update_with_status.status_code == 400
+    assert update_with_status.get_json()["field"] == "status"
 
 
-def test_vulnerability_assigned_to_validation(app, client):
+def test_vulnerability_refuses_finding_workflow_fields(app, client):
+    """Assignee, SLA and risk acceptance are set per finding since v4."""
     admin = create_admin(app)
     headers = auth_header(admin)
 
-    invalid_create_assignee_type = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={"title": "Bad Assignee Type", "assigned_to": "abc"},
-    )
-    assert invalid_create_assignee_type.status_code == 400
-    assert invalid_create_assignee_type.get_json()["field"] == "assigned_to"
+    for field, value in (("assigned_to", admin.id), ("sla_due_at", "2027-01-01T00:00:00Z"),
+                         ("risk_accepted", True)):
+        created = client.post("/api/vulnerabilities", headers=headers, json={"title": "Fields", field: value})
+        assert created.status_code == 400, field
+        assert created.get_json()["field"] == field
 
-    invalid_create_assignee_missing = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={"title": "Bad Assignee Missing", "assigned_to": 999999},
-    )
-    assert invalid_create_assignee_missing.status_code == 400
-    assert invalid_create_assignee_missing.get_json()["field"] == "assigned_to"
-
-    valid_create = client.post(
-        "/api/vulnerabilities",
-        headers=headers,
-        json={"title": "Assigned Base"},
-    )
+    valid_create = client.post("/api/vulnerabilities", headers=headers, json={"title": "Assigned Base"})
     assert valid_create.status_code == 201
     vuln_id = valid_create.get_json()["id"]
 
-    invalid_update_assignee_type = client.put(
-        f"/api/vulnerabilities/{vuln_id}",
-        headers=headers,
-        json={"assigned_to": 0},
-    )
-    assert invalid_update_assignee_type.status_code == 400
-    assert invalid_update_assignee_type.get_json()["field"] == "assigned_to"
+    updated = client.put(f"/api/vulnerabilities/{vuln_id}", headers=headers, json={"assigned_to": admin.id})
+    assert updated.status_code == 400
+    assert updated.get_json()["field"] == "assigned_to"
 
-    invalid_update_assignee_missing = client.put(
-        f"/api/vulnerabilities/{vuln_id}",
-        headers=headers,
-        json={"assigned_to": 999999},
-    )
-    assert invalid_update_assignee_missing.status_code == 400
-    assert invalid_update_assignee_missing.get_json()["field"] == "assigned_to"
+    detail = client.get(f"/api/vulnerabilities/{vuln_id}", headers=headers).get_json()
+    for gone in ("status", "assigned_to", "sla_due_at", "risk_accepted", "is_merged"):
+        assert gone not in detail, gone
+
 
 def test_vulnerability_cvss_validation_accepts_edge_values(app, client):
     admin = create_admin(app)
@@ -1078,7 +895,7 @@ def test_attack_vectors_and_mappings(app, client):
     vuln_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Vector vuln", "severity": "Low", "status": "Open"},
+        json={"title": "Vector vuln", "severity": "Low"},
     )
     assert vuln_resp.status_code == 201
     vuln_id = vuln_resp.get_json()["id"]
@@ -1155,7 +972,7 @@ def test_terminal_impacts_and_mappings(app, client):
     vuln_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Impact vuln", "severity": "Medium", "status": "Open"},
+        json={"title": "Impact vuln", "severity": "Medium"},
     )
     assert vuln_resp.status_code == 201
     vuln_id = vuln_resp.get_json()["id"]
@@ -1453,7 +1270,7 @@ def test_vulnerability_create_emits_audit_log(app, client):
     resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Audit vuln", "severity": "Low", "status": "Open"},
+        json={"title": "Audit vuln", "severity": "Low"},
     )
     assert resp.status_code == 201
     vuln_id = resp.get_json()["id"]
@@ -1463,8 +1280,10 @@ def test_vulnerability_create_emits_audit_log(app, client):
     assert log.user_id == admin.id
     assert log.record_id == vuln_id
     assert log.new_values["title"] == "Audit vuln"
-    for key in ["severity", "status", "cvss_score", "assigned_to", "sla_due_at"]:
+    for key in ["severity", "cvss_score", "attack_complexity"]:
         assert key in log.new_values
+    for key in ["status", "assigned_to", "sla_due_at"]:  # findings' fields since v4
+        assert key not in log.new_values
 
 
 def test_vulnerability_update_emits_full_audit_snapshot(app, client):
@@ -1474,7 +1293,7 @@ def test_vulnerability_update_emits_full_audit_snapshot(app, client):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Update audit vuln", "severity": "Low", "status": "Open"},
+        json={"title": "Update audit vuln", "severity": "Low"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
@@ -1482,22 +1301,20 @@ def test_vulnerability_update_emits_full_audit_snapshot(app, client):
     update_resp = client.put(
         f"/api/vulnerabilities/{vuln_id}",
         headers=headers,
-        json={"severity": "High", "status": "In Progress"},
+        json={"severity": "High"},
     )
     assert update_resp.status_code == 200
 
     log = _latest_audit(app, action="UPDATE", table_name="vulnerabilities")
     assert log is not None
     assert log.record_id == vuln_id
-    for key in ["severity", "status", "cvss_score", "assigned_to", "sla_due_at"]:
+    for key in ["severity", "cvss_score", "cvss_vector", "cwe_id"]:
         assert key in log.old_values
         assert key in log.new_values
 
     field_diff = log.new_values["field_diff"]
     assert field_diff["severity"] == {"before": "Low", "after": "High"}
-    assert field_diff["status"] == {"before": "Open", "after": "In Progress"}
     assert "cvss_score" not in field_diff
-    assert "assigned_to" not in field_diff
 
 
 def test_product_update_emits_audit_log(app, client):
@@ -1568,9 +1385,10 @@ def test_notification_rule_crud_and_test_send(app, client):
     vuln_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Notif Seed", "severity": "High", "status": "Open"},
+        json={"title": "Notif Seed", "severity": "High"},
     )
     assert vuln_resp.status_code == 201
+    seed_finding(app, vuln_resp.get_json()["id"])
 
     create_resp = client.post(
         "/api/notification-rules",
@@ -1609,7 +1427,7 @@ def test_notification_rule_crud_and_test_send(app, client):
     assert any(log["rule_id"] == rule_id for log in log_resp.get_json())
 
 
-def test_notification_trigger_on_vulnerability_status_change(app, client):
+def test_notification_trigger_on_finding_status_change(app, client):
     admin = create_admin(app)
     headers = auth_header(admin)
 
@@ -1630,22 +1448,24 @@ def test_notification_trigger_on_vulnerability_status_change(app, client):
     vuln_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Status change target", "severity": "High", "status": "Open"},
+        json={"title": "Status change target", "severity": "High"},
     )
     assert vuln_resp.status_code == 201
     vuln_id = vuln_resp.get_json()["id"]
+    finding_id = seed_finding(app, vuln_id)
 
-    update_resp = client.put(
-        f"/api/vulnerabilities/{vuln_id}",
+    update_resp = client.patch(
+        f"/api/findings/{finding_id}",
         headers=headers,
         json={"status": "Resolved"},
     )
-    assert update_resp.status_code == 200
+    assert update_resp.status_code == 200, update_resp.get_json()
 
     logs_resp = client.get("/api/notification-delivery-logs", headers=headers)
     assert logs_resp.status_code == 200
     logs = logs_resp.get_json()
-    assert any(log["vulnerability_id"] == vuln_id and log["event_type"] == "status_change" for log in logs)
+    assert any(log["finding_id"] == finding_id and log["vulnerability_id"] == vuln_id
+               and log["event_type"] == "status_change" for log in logs)
 
 
 def test_notification_delivery_attempts_list_retry_and_replay(app, client):
@@ -1655,7 +1475,7 @@ def test_notification_delivery_attempts_list_retry_and_replay(app, client):
     vuln_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Delivery retry target", "severity": "High", "status": "Open"},
+        json={"title": "Delivery retry target", "severity": "High"},
     )
     assert vuln_resp.status_code == 201
     vuln_id = vuln_resp.get_json()["id"]
@@ -1673,9 +1493,10 @@ def test_notification_delivery_attempts_list_retry_and_replay(app, client):
         },
     )
     assert rule_resp.status_code == 201
+    finding_id = seed_finding(app, vuln_id)
 
-    trigger_resp = client.put(
-        f"/api/vulnerabilities/{vuln_id}",
+    trigger_resp = client.patch(
+        f"/api/findings/{finding_id}",
         headers=headers,
         json={"status": "In Progress"},
     )
@@ -1721,7 +1542,7 @@ def test_saved_vulnerability_filters_crud_and_visibility(app, client):
         headers=analyst_headers,
         json={
             "name": "My Open High",
-            "filter_json": {"status": "Open", "severity": "High"},
+            "filter_json": {"severity": "High"},
             "visibility": "private",
             "is_default": True,
         },
@@ -1784,7 +1605,7 @@ def test_saved_vulnerability_filters_crud_and_visibility(app, client):
     assert delete_resp.status_code == 204
 
 
-def test_sla_policy_and_vulnerability_due_dates(app, client):
+def test_sla_policy_and_finding_due_dates(app, client):
     admin = create_admin(app)
     headers = auth_header(admin)
     product, pv = create_product_with_version(app, owner_id=admin.id)
@@ -1804,40 +1625,31 @@ def test_sla_policy_and_vulnerability_due_dates(app, client):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={
-            "title": "Critical vuln",
-            "severity": "Critical",
-            "affected_versions": [pv.id],
-        },
+        json={"title": "Critical vuln", "severity": "Critical", "affected_versions": [pv.id]},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
+    # The product override reaches the host through the version it runs.
+    on_app_host = seed_finding(app, vuln_id, "app-host", runs=pv.id)
+    elsewhere = seed_finding(app, vuln_id, "other-host")
+    closed = seed_finding(app, vuln_id, "closed-host", status="Resolved")
 
-    detail = client.get(f"/api/vulnerabilities/{vuln_id}", headers=headers)
-    assert detail.status_code == 200
-    payload = detail.get_json()
-    due_at = datetime.fromisoformat(payload["sla_due_at"])
-    created_at = datetime.fromisoformat(payload["created_at"])
-    assert due_at - created_at < timedelta(days=3)
-    assert payload["sla_state"] in {"on_track", "due_soon"}
+    def due_days(fid):
+        body = client.get(f"/api/findings/{fid}", headers=headers).get_json()
+        due = datetime.fromisoformat(body["sla_due_at"])
+        seen = datetime.fromisoformat(body["first_seen_at"] or body["created_at"])
+        return (due - seen).days, body["sla_state"]
 
-    list_resp = client.get("/api/vulnerabilities", headers=headers)
-    assert list_resp.status_code == 200
-    item = next(row for row in list_resp.get_json()["items"] if row["id"] == vuln_id)
-    assert item["sla_due_at"] is not None
-    assert item["sla_state"] in {"on_track", "due_soon", "breached"}
+    assert due_days(on_app_host) == (2, "due_soon")
+    assert due_days(elsewhere)[0] == 10
+    closed_before = client.get(f"/api/findings/{closed}", headers=headers).get_json()["sla_due_at"]
 
-    update_resp = client.put(
-        f"/api/vulnerabilities/{vuln_id}",
-        headers=headers,
-        json={"severity": "Low"},
-    )
+    # The vulnerability's severity drives its open findings' SLA.
+    update_resp = client.put(f"/api/vulnerabilities/{vuln_id}", headers=headers, json={"severity": "Low"})
     assert update_resp.status_code == 200
-
-    detail2 = client.get(f"/api/vulnerabilities/{vuln_id}", headers=headers).get_json()
-    due_at_low = datetime.fromisoformat(detail2["sla_due_at"])
-    created_at_low = datetime.fromisoformat(detail2["created_at"])
-    assert due_at_low - created_at_low > timedelta(days=30)
+    assert due_days(on_app_host) == (40, "on_track")
+    assert due_days(elsewhere)[0] == 40
+    assert client.get(f"/api/findings/{closed}", headers=headers).get_json()["sla_due_at"] == closed_before
 
 
 def test_validation_error_payload_shape_consistent(app, client):
@@ -1866,18 +1678,21 @@ def test_reports_export_endpoints_apply_filters_and_schema(app, client):
     client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Critical item", "severity": "Critical", "status": "Open", "assigned_to": analyst.id},
+        json={"title": "Critical item", "severity": "Critical"},
     )
     client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Low item", "severity": "Low", "status": "Closed"},
+        json={"title": "Low item", "severity": "Low"},
     )
 
-    export_resp = client.get(
+    # Status and assignee are finding filters since v4: the catalog export refuses them.
+    refused = client.get(
         f"/api/reports/vulnerabilities/export?severity=Critical&status=Open&assigned_to={analyst.id}",
         headers=headers,
     )
+    assert refused.status_code == 400
+    export_resp = client.get("/api/reports/vulnerabilities/export?severity=Critical", headers=headers)
     assert export_resp.status_code == 200
     export_payload = export_resp.get_json()
     export_download = client.get(export_payload["artifact"]["download_url"], headers=headers)
@@ -1937,7 +1752,7 @@ def test_report_schedule_permissions_and_run(app, client, monkeypatch):
             "timezone": "America/New_York",
             "filter_preset": "critical-open",
             "delivery_preferences": {"subject_suffix": "[SOC]"},
-            "filters": {"severity": "Critical", "status": "Open"},
+            "filters": {"severity": "Critical"},
         },
     )
     assert create_resp.status_code == 201
@@ -2137,7 +1952,7 @@ def test_dependency_graph_endpoint_returns_nodes_edges_and_vulnerabilities(app, 
             depth=1,
             is_direct=True,
         )
-        vuln = Vulnerability(title="Lodash issue", severity="High", status="Open")
+        vuln = Vulnerability(title="Lodash issue", severity="High")
         db.session.add_all([dep, vuln])
         db.session.flush()
         db.session.add(VulnerabilityComponent(
@@ -2221,7 +2036,7 @@ def test_vulnerability_comment_mentions_create_notifications(app, client):
     vuln_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Mention test vuln", "severity": "High", "status": "Open"},
+        json={"title": "Mention test vuln", "severity": "High"},
     )
     assert vuln_resp.status_code == 201
     vuln_id = vuln_resp.get_json()["id"]
@@ -2364,7 +2179,7 @@ def test_vulnerability_enrich_success(app, client, monkeypatch):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Needs enrichment", "cve_id": "CVE-2024-1234", "severity": "Low", "status": "Open"},
+        json={"title": "Needs enrichment", "cve_id": "CVE-2024-1234", "severity": "Low"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
@@ -2406,7 +2221,7 @@ def test_vulnerability_enrich_missing_cve_id(app, client):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "No cve", "severity": "Low", "status": "Open"},
+        json={"title": "No cve", "severity": "Low"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
@@ -2427,7 +2242,7 @@ def test_vulnerability_enrich_upstream_not_found_and_timeout(app, client, monkey
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Upstream failures", "cve_id": "CVE-2024-9999", "severity": "Low", "status": "Open"},
+        json={"title": "Upstream failures", "cve_id": "CVE-2024-9999", "severity": "Low"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]
@@ -2456,7 +2271,7 @@ def test_vulnerability_enrich_merge_vs_force(app, client, monkeypatch):
     create_resp = client.post(
         "/api/vulnerabilities",
         headers=headers,
-        json={"title": "Keep my title", "cve_id": "CVE-2024-5555", "severity": "Low", "status": "Open"},
+        json={"title": "Keep my title", "cve_id": "CVE-2024-5555", "severity": "Low"},
     )
     assert create_resp.status_code == 201
     vuln_id = create_resp.get_json()["id"]

@@ -25,21 +25,18 @@ def _seed_vulnerabilities(app, user_id):
             Vulnerability(
                 title="Critical open",
                 severity="Critical",
-                status="Open",
                 created_by=user_id,
                 updated_at=now - timedelta(days=1),
             ),
             Vulnerability(
                 title="High in progress",
                 severity="High",
-                status="In Progress",
                 created_by=user_id,
                 updated_at=now - timedelta(days=2),
             ),
             Vulnerability(
                 title="Medium resolved",
                 severity="Medium",
-                status="Resolved",
                 created_by=user_id,
                 updated_at=now - timedelta(days=20),
             ),
@@ -113,15 +110,14 @@ def test_list_vulnerabilities_supports_multi_value_filters(app, client):
     _seed_vulnerabilities(app, admin.id)
 
     resp = client.get(
-        "/api/vulnerabilities?status=Open,In Progress&severity=Critical,High&page_size=50",
+        "/api/vulnerabilities?severity=Critical,High&page_size=50",
         headers=_auth_header(admin),
     )
 
     assert resp.status_code == 200
     payload = resp.get_json()
     assert payload["total"] == 2
-    returned = {(item["severity"], item["status"]) for item in payload["items"]}
-    assert returned == {("Critical", "Open"), ("High", "In Progress")}
+    assert {item["severity"] for item in payload["items"]} == {"Critical", "High"}
 
 
 
@@ -131,15 +127,14 @@ def test_list_vulnerabilities_supports_severity_in_alias(app, client):
     _seed_vulnerabilities(app, admin.id)
 
     resp = client.get(
-        "/api/vulnerabilities?status=Open,In Progress&severity_in=Critical,High&page_size=50",
+        "/api/vulnerabilities?severity_in=Critical,High&page_size=50",
         headers=_auth_header(admin),
     )
 
     assert resp.status_code == 200
     payload = resp.get_json()
     assert payload["total"] == 2
-    returned = {(item["severity"], item["status"]) for item in payload["items"]}
-    assert returned == {("Critical", "Open"), ("High", "In Progress")}
+    assert {item["severity"] for item in payload["items"]} == {"Critical", "High"}
 
 
 def test_list_vulnerabilities_multi_severity_pagination_has_consistent_items_and_total(app, client):
@@ -152,35 +147,30 @@ def test_list_vulnerabilities_multi_severity_pagination_has_consistent_items_and
                 Vulnerability(
                     title="Critical newest",
                     severity="Critical",
-                    status="Open",
                     created_by=admin.id,
                     updated_at=now - timedelta(minutes=1),
                 ),
                 Vulnerability(
                     title="High newer",
                     severity="High",
-                    status="Open",
                     created_by=admin.id,
                     updated_at=now - timedelta(minutes=2),
                 ),
                 Vulnerability(
                     title="Critical older",
                     severity="Critical",
-                    status="Open",
                     created_by=admin.id,
                     updated_at=now - timedelta(minutes=3),
                 ),
                 Vulnerability(
                     title="High oldest",
                     severity="High",
-                    status="Open",
                     created_by=admin.id,
                     updated_at=now - timedelta(minutes=4),
                 ),
                 Vulnerability(
                     title="Medium ignored",
                     severity="Medium",
-                    status="Open",
                     created_by=admin.id,
                     updated_at=now - timedelta(minutes=5),
                 ),
@@ -189,11 +179,11 @@ def test_list_vulnerabilities_multi_severity_pagination_has_consistent_items_and
         db.session.commit()
 
     page_1 = client.get(
-        "/api/vulnerabilities?status=Open&severity_in=Critical,High&page=1&page_size=2&sort=updated_at&order=desc",
+        "/api/vulnerabilities?severity_in=Critical,High&page=1&page_size=2&sort=updated_at&order=desc",
         headers=_auth_header(admin),
     )
     page_2 = client.get(
-        "/api/vulnerabilities?status=Open&severity_in=Critical,High&page=2&page_size=2&sort=updated_at&order=desc",
+        "/api/vulnerabilities?severity_in=Critical,High&page=2&page_size=2&sort=updated_at&order=desc",
         headers=_auth_header(admin),
     )
 

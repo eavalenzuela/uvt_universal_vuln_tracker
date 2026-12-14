@@ -7,7 +7,7 @@ from backend.models import ReportSchedule
 def _create(client, headers, **overrides):
     body = {
         "name": "Weekly urgent",
-        "report_type": "vulnerabilities",
+        "report_type": "findings",
         "frequency": "weekly",
         "delivery_channel": "email",
         "recipients": ["secops@example.com"],
@@ -46,6 +46,21 @@ def test_analyst_manages_own_schedules_only(app, client, user_factory, auth_head
     assert {mine["id"], theirs["id"]} <= ids
 
 
+def test_catalog_schedule_refuses_finding_filters(client, user_factory, auth_header):
+    h = auth_header(user_factory(role="Analyst"))
+    body = {"name": "x", "report_type": "vulnerabilities", "frequency": "weekly", "delivery_channel": "email",
+            "recipients": ["secops@example.com"], "filters": {"status": "Open", "severity": "High"}}
+    refused = client.post("/api/reports/schedules", json=body, headers=h)
+    assert refused.status_code == 400
+    assert refused.get_json()["field"] == "filters"
+    ok = _create(client, h, report_type="vulnerabilities", filters={"severity": "High", "in_environment": "true"})
+    # Switching a findings schedule to the catalog with finding filters is refused too.
+    findings = _create(client, h, name="f")
+    switched = client.patch(f"/api/reports/schedules/{findings['id']}", json={"report_type": "vulnerabilities"}, headers=h)
+    assert switched.status_code == 400
+    assert ok["report_type"] == "vulnerabilities"
+
+
 def test_failure_reason_is_the_message_not_json(app, client, user_factory, auth_header, monkeypatch):
     alice = user_factory(role="Analyst")
     schedule = _create(client, auth_header(alice))
@@ -61,12 +76,15 @@ def test_failure_reason_is_the_message_not_json(app, client, user_factory, auth_
         assert db.session.get(ReportSchedule, schedule["id"]).last_run_status == "retrying"
 
 
-def test_sla_policy_change_can_recompute_open_findings(app, client, admin_user, user_factory, auth_header, sample_vulnerabilities):
-    from datetime import timedelta
-    from backend.models import Vulnerability
+def test_sla_policy_change_can_recompute_open_findings(app, client, admin_user, user_factory, auth_header, sample_findings):
+    from datetime import timedelta, timezone
+    from backend.models import Finding
+
+    def utc(d):
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
     with app.app_context():
-        before = {v.id: (v.sla_due_at, v.updated_at) for v in Vulnerability.query.all()}
+        before = {f.id: (f.sla_due_at, f.updated_at) for f in Finding.query.all()}
     h = auth_header(admin_user)
     policy = {"global": {"Critical": 3, "High": 10, "Medium": 30, "Low": 60, "None": 90}, "overrides": [], "due_soon_days": 5}
 
@@ -78,13 +96,11 @@ def test_sla_policy_change_can_recompute_open_findings(app, client, admin_user, 
     assert body["recomputed_count"] == 2  # Open + In Progress; the Resolved one is left alone
     assert "recompute_open" not in body
     with app.app_context():
-        crit = db.session.get(Vulnerability, sample_vulnerabilities[0].id)
-        def utc(d):
-            from datetime import timezone
-            return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
-        assert utc(crit.sla_due_at) - utc(crit.created_at) == timedelta(days=3)
+        crit = db.session.get(Finding, sample_findings[0])
+        start = crit.first_seen_at or crit.created_at
+        assert utc(crit.sla_due_at) - utc(start) == timedelta(days=3)
         assert utc(crit.updated_at) == utc(before[crit.id][1])  # not an edit
-        resolved = db.session.get(Vulnerability, sample_vulnerabilities[2].id)
+        resolved = db.session.get(Finding, sample_findings[2])
         assert resolved.sla_due_at == before[resolved.id][0]
     analyst = user_factory(role="Analyst")
     assert client.put("/api/sla_policy", json=policy, headers=auth_header(analyst)).status_code == 403

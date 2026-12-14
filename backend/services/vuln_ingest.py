@@ -5,7 +5,6 @@ from datetime import date, datetime
 from typing import Any, Mapping
 
 from backend.database import db
-from backend.api.validation import normalize_cve_id
 from backend.models import ProductVersion, Vulnerability, VulnerabilitySource, VulnerabilityVersion
 from backend.services.component_correlation import correlate_vulnerability_to_components
 
@@ -66,21 +65,16 @@ class NormalizedVuln:
     state: str = "open"
 
 
-_OPEN_STATUSES = ("Open", "In Progress")
 
 
 def attach_finding(vulnerability: Vulnerability, *, product_version_id: int | None = None) -> bool:
-    """Treat an imported scanner/webhook result as a finding in our estate.
-
-    Links it to the product version it was found in (the webhook setting for
-    this was stored but never applied) and gives it an SLA due date: due
-    dates were only set on manual create/edit, so imported findings never
-    became overdue. Feed imports (NVD, KEV) do not call this, since a CVE
-    in a feed is not a finding until it is matched to something we run.
+    """Link an imported scanner/webhook result's vulnerability to the product
+    version it was found in (the import or webhook setting), as app-level
+    tracking. The per-system finding, with its SLA, is made by the caller.
+    Feed imports (NVD, KEV) do not call this, since a CVE in a feed is not
+    in our estate until it is matched to something we run.
     Returns True if a new product link was made. Does not commit.
     """
-    from backend.services.sla import recompute_vulnerability_sla
-
     linked = False
     if product_version_id:
         exists = VulnerabilityVersion.query.filter_by(
@@ -92,9 +86,6 @@ def attach_finding(vulnerability: Vulnerability, *, product_version_id: int | No
                 product_version=db.session.get(ProductVersion, product_version_id),
             ))
             linked = True
-    if vulnerability.status in _OPEN_STATUSES and (linked or vulnerability.sla_due_at is None):
-        # A new product link can bring a stricter per-product override.
-        recompute_vulnerability_sla(vulnerability)
     return linked
 
 
@@ -130,6 +121,10 @@ def _upsert_vulnerability_no_commit(
     source_id: str | None = None,
     team_id: int | None = None,
 ) -> Vulnerability:
+    # Imported here: backend.api's package import loads the plugins, which
+    # import this module (a cycle when this module is imported first).
+    from backend.api.validation import normalize_cve_id
+
     normalized = replace(
         normalized,
         cve_id=normalize_cve_id(normalized.cve_id, required=False),
@@ -219,8 +214,13 @@ def _apply_normalized(vulnerability: Vulnerability, normalized: NormalizedVuln) 
         vulnerability.cve_id = normalized.cve_id
     if normalized.description is not None:
         vulnerability.description = normalized.description
-    if normalized.severity is not None:
+    if normalized.severity is not None and normalized.severity != vulnerability.severity:
+        had_severity = vulnerability.id is not None
         vulnerability.severity = normalized.severity
+        if had_severity:
+            # Open findings take their SLA from it (a feed can re-score a CVE).
+            from .findings import recompute_open_finding_slas
+            recompute_open_finding_slas(vulnerability.id)
     if normalized.cvss_score is not None:
         vulnerability.cvss_score = normalized.cvss_score
     if normalized.cvss_vector is not None:

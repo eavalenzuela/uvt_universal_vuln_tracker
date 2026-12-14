@@ -119,7 +119,7 @@ def test_plugin_artifact_linkage_query_traceability(app, client, admin_user, aut
     _, product_version = sample_product_version
 
     with app.app_context():
-        vuln = Vulnerability(title="Artifact linked vuln", severity="Low", status="Open", created_by=admin_user.id)
+        vuln = Vulnerability(title="Artifact linked vuln", severity="Low", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.commit()
         vuln_id = vuln.id

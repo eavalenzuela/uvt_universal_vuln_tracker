@@ -83,7 +83,7 @@ def test_vulnerability_terminal_impact_mapping(app, client):
     headers = _headers(admin)
 
     with app.app_context():
-        vuln = Vulnerability(cve_id="CVE-2026-8001", title="Test", severity="High", status="Open", created_by=admin.id)
+        vuln = Vulnerability(cve_id="CVE-2026-8001", title="Test", severity="High", created_by=admin.id)
         impact = TerminalImpact(name="Service Outage")
         db.session.add_all([vuln, impact])
         db.session.commit()
@@ -119,7 +119,7 @@ def test_attach_invalid_terminal_impact(app, client):
     headers = _headers(admin)
 
     with app.app_context():
-        vuln = Vulnerability(cve_id="CVE-2026-8002", title="Test", severity="High", status="Open", created_by=admin.id)
+        vuln = Vulnerability(cve_id="CVE-2026-8002", title="Test", severity="High", created_by=admin.id)
         db.session.add(vuln)
         db.session.commit()
         vuln_id = vuln.id

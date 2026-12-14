@@ -175,7 +175,7 @@ export async function ProductDependencyGraphView(params = {}) {
                   ...(node.vulnerabilities || []).map((vuln) =>
                     el("div", { class: "detail-border" },
                       el("div", { class: "font-semibold", style: `color:${severityColor(vuln.severity)};`, text: vuln.title || `Vulnerability ${vuln.id}` }),
-                      el("div", { class: "muted", text: `${vuln.severity || "-"} • ${vuln.status || "-"}` }),
+                      el("div", { class: "muted", text: `${vuln.severity || "-"}${vuln.known_exploited ? " • known exploited" : ""}` }),
                       el("button", { class: "btn", type: "button", onClick: () => navigate(`/vulnerabilities/${vuln.id}`) }, "Open vulnerability detail"),
                     ),
                   ),

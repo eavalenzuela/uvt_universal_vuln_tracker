@@ -1,5 +1,3 @@
-from datetime import datetime, timedelta, timezone
-
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import asc
 from sqlalchemy.orm import selectinload
@@ -13,15 +11,14 @@ from ..models import (
     VulnerabilityVersion,
     VulnerabilityAttackVector,
     VulnerabilityTerminalImpact,
-    AttackVector,
     ProductVersion,
     Product,
-    VulnerabilityComponent,
 )
 from ..auth import login_required, role_required
 from ..services.audit import build_field_diff, model_snapshot, record_audit
-from ..services.notification_rules import NotificationEvent, trigger_notifications_for_event
-from ..services.sla import app_link_json, compute_sla_state, get_sla_policy, recompute_vulnerability_sla
+from ..services.notification_rules import NotificationEvent, notify_vulnerability_event
+from ..services.sla import app_link_json
+from ..services.findings import recompute_open_finding_slas
 from ..services.cve_enrichment import (
     CveNotFoundError,
     CveUpstreamRequestError,
@@ -29,21 +26,14 @@ from ..services.cve_enrichment import (
     fetch_cve_enrichment,
 )
 from ..rate_limiter import rate_limit
-from .validation import ValidationError, error_response, normalize_cve_id, parse_float, parse_int, parse_iso_date, parse_query_bool, required_string
+from .validation import ValidationError, error_response, parse_query_bool
 from ..services.vulnerability_query import build_vulnerability_query
 from ..services.team_scope import get_vulnerability_or_404 as _get_vuln_or_404, product_version_visible, team_scope
-from ..services.dedup import list_merge_candidates as get_merge_candidates, merge_vulnerabilities
 from ..services.severity_consistency import check_severity_consistency
 from ..services.vuln_catalog import finding_stats_for as _finding_stats_for
-from ..services.dashboard_live_metrics import classify_vulnerability_metric_action, publish_vulnerability_metric_event
 from ..services.vulnerability_service import (
-    ATTACK_COMPLEXITY_OPTIONS,
-    IMPACT_OPTIONS,
-    SEVERITY_OPTIONS,
-    STATUS_OPTIONS,
     attach_attack_vectors,
     create_vulnerability as create_vulnerability_workflow,
-    parse_sla_due_at,
     update_vulnerability as update_vulnerability_workflow,
 )
 from ..serializers.vulnerability_serializers import (
@@ -54,10 +44,6 @@ from ..serializers.vulnerability_serializers import (
 bp = Blueprint("vulns_api", __name__, url_prefix="/api")
 
 MAX_PAGE_SIZE = 100
-
-
-def _parse_sla_due_at(value, *, field="sla_due_at"):
-    return parse_sla_due_at(value, field=field)
 
 
 def _is_empty_value(value):
@@ -189,21 +175,6 @@ def list_vulnerabilities():
             type: string
           description: Alternative multi-value severity filter (comma-separated)
         - in: query
-          name: status
-          required: false
-          schema:
-            type: string
-          description: Filter by status (comma-separated for multiple, e.g. Open,In Progress)
-        - in: query
-          name: assigned_to
-          required: false
-          schema:
-            oneOf:
-              - type: integer
-              - type: string
-                enum: [unassigned]
-          description: Filter by assigned user ID or 'unassigned'
-        - in: query
           name: search
           required: false
           schema:
@@ -259,23 +230,11 @@ def list_vulnerabilities():
             type: boolean
           description: Filter by CISA KEV known-exploited flag
         - in: query
-          name: risk_accepted
-          required: false
-          schema:
-            type: boolean
-          description: Only findings with (true) or without (false) an unexpired risk acceptance
-        - in: query
           name: product_id
           required: false
           schema:
             type: string
-          description: Product id(s), comma-separated; matches findings linked to any version of them
-        - in: query
-          name: sla_state
-          required: false
-          schema:
-            type: string
-          description: Comma-separated SLA states (breached, due_soon, on_track, accepted, met)
+          description: Product id(s), comma-separated; vulnerabilities linked to any version of them (your products only)
         - in: query
           name: epss_min
           required: false
@@ -318,8 +277,14 @@ def list_vulnerabilities():
           schema:
             type: string
             default: updated_at
-            enum: [id, cve_id, title, severity, cvss_score, status, published_date, last_modified_date, created_at, updated_at, assigned_to, sla_due_at, epss_score]
-          description: Field to sort by
+            enum: [id, cve_id, title, severity, cvss_score, published_date, last_modified_date, created_at, updated_at, epss_score, open_findings, affected_systems]
+          description: Field to sort by (open_findings and affected_systems count your teams' findings)
+        - in: query
+          name: in_environment
+          required: false
+          schema:
+            type: boolean
+          description: Only vulnerabilities with open findings on your systems
         - in: query
           name: order
           required: false
@@ -364,7 +329,7 @@ def list_vulnerabilities():
                   total:
                     type: integer
         400:
-          description: Invalid query parameter
+          description: Invalid query parameter (status, assigned_to, risk_accepted and sla_state are finding filters since v4)
           content:
             application/json:
               schema:
@@ -439,7 +404,6 @@ def list_vulnerabilities():
     q = q.options(selectinload(Vulnerability.affected_components))
 
     items = q.paginate(page=page, per_page=page_size, error_out=False)
-    policy = get_sla_policy()
     page_ids = [v.id for v in items.items]
     finding_stats = finding_stats_for(page_ids, user)
     version_counts = affected_version_counts(page_ids, user)
@@ -460,27 +424,18 @@ def list_vulnerabilities():
             "kev_date_added": v.kev_date_added.isoformat() if v.kev_date_added else None,
             "epss_score": float(v.epss_score) if v.epss_score is not None else None,
             "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
-            "risk_accepted": bool(v.risk_accepted),
-            "risk_accepted_until": v.risk_accepted_until.isoformat() if v.risk_accepted_until else None,
             "attack_complexity": v.attack_complexity,
             "confidentiality_impact": v.confidentiality_impact,
             "integrity_impact": v.integrity_impact,
             "availability_impact": v.availability_impact,
-            "status": v.status,
-            "assigned_to": v.assigned_to,
+            "team_id": v.team_id,
             "published_date": v.published_date.isoformat() if v.published_date else None,
             "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
             "created_at": v.created_at.isoformat(),
             "updated_at": v.updated_at.isoformat(),
-            "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
-            "sla_state": compute_sla_state(v, policy),
-            "resolved_at": v.resolved_at.isoformat() if v.resolved_at else None,
             "affected_components_count": len(v.affected_components or []),
             "affected_versions_count": version_counts.get(v.id, 0),
             "findings": finding_stats.get(v.id, no_findings),
-            "is_merged": bool(v.is_merged),
-            "merged_into_id": v.merged_into_id,
-            "merge_metadata_json": v.merge_metadata_json or {},
         } for v in items.items],
         "page": page,
         "page_size": page_size,
@@ -514,10 +469,7 @@ def create_vulnerability():
                   type: string
                 severity:
                   type: string
-                  enum: [Critical, High, Medium, Low, Informational]
-                status:
-                  type: string
-                  enum: [Open, In Progress, Resolved, Closed, Accepted]
+                  enum: [Critical, High, Medium, Low, None]
                 cvss_score:
                   type: number
                   format: float
@@ -539,13 +491,6 @@ def create_vulnerability():
                   type: string
                 availability_impact:
                   type: string
-                assigned_to:
-                  type: integer
-                  nullable: true
-                sla_due_at:
-                  type: string
-                  format: date-time
-                  nullable: true
                 published_date:
                   type: string
                   format: date-time
@@ -564,7 +509,7 @@ def create_vulnerability():
                   id:
                     type: integer
         400:
-          description: Validation error or duplicate CVE
+          description: Validation error or duplicate CVE (status, assignee, SLA and risk acceptance are set on findings)
           content:
             application/json:
               schema:
@@ -587,23 +532,13 @@ def create_vulnerability():
         return error_response(exc.error, field=exc.field, details=exc.details)
 
     record_audit("CREATE", "vulnerabilities", v.id, old_values=None, new_values={
-        "cve_id": v.cve_id, "title": v.title, "severity": v.severity, "status": v.status,
+        "cve_id": v.cve_id, "title": v.title, "severity": v.severity,
         "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-        "assigned_to": v.assigned_to,
-        "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
         "attack_complexity": v.attack_complexity,
         "confidentiality_impact": v.confidentiality_impact,
         "integrity_impact": v.integrity_impact,
         "availability_impact": v.availability_impact,
     })
-
-    trigger_notifications_for_event(NotificationEvent(
-        event_type="created",
-        vulnerability_id=v.id,
-        actor_id=request.user.id,
-        old_values=None,
-        new_values={"status": v.status, "assigned_to": v.assigned_to},
-    ))
 
     try:
         db.session.commit()
@@ -612,7 +547,6 @@ def create_vulnerability():
         db.session.rollback()
         return error_response("Failed to create vulnerability (duplicate CVE? invalid data?)", status_code=400)
 
-    publish_vulnerability_metric_event(vulnerability=v, action="created")
     return jsonify({"id": v.id}), 201
 
 @bp.get("/vulnerabilities/<int:vuln_id>")
@@ -726,16 +660,6 @@ def get_vulnerability(vuln_id: int):
         "epss_score": float(v.epss_score) if v.epss_score is not None else None,
         "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
         "epss_updated_at": v.epss_updated_at.isoformat() if v.epss_updated_at else None,
-        "risk_accepted": bool(v.risk_accepted),
-        "risk_accepted_at": v.risk_accepted_at.isoformat() if v.risk_accepted_at else None,
-        "risk_accepted_until": v.risk_accepted_until.isoformat() if v.risk_accepted_until else None,
-        "risk_accepted_by": v.risk_accepted_by,
-        "risk_accepter_username": v.risk_accepter.username if v.risk_accepter else None,
-        "risk_acceptance_reason": v.risk_acceptance_reason,
-        "risk_acceptance_expired": bool(
-            v.risk_accepted and v.risk_accepted_until
-            and v.risk_accepted_until <= datetime.now(timezone.utc)
-        ),
         "severity_consistency": check_severity_consistency(v.severity, v.cvss_score),
         "attack_complexity": v.attack_complexity,
         "confidentiality_impact": v.confidentiality_impact,
@@ -743,16 +667,10 @@ def get_vulnerability(vuln_id: int):
         "availability_impact": v.availability_impact,
         "published_date": v.published_date.isoformat() if v.published_date else None,
         "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
-        "status": v.status,
         "created_by": v.created_by,
         "creator_username": v.creator.username if v.creator else None,
-        "assigned_to": v.assigned_to,
-        "assignee_username": v.assignee.username if v.assignee else None,
         "created_at": v.created_at.isoformat(),
         "updated_at": v.updated_at.isoformat(),
-        "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
-        "sla_state": compute_sla_state(v),
-        "resolved_at": v.resolved_at.isoformat() if v.resolved_at else None,
         "team_id": getattr(v, "team_id", None),
         "team_name": v.team.name if getattr(v, "team", None) else None,
         "affected_versions": version_rows,
@@ -762,155 +680,7 @@ def get_vulnerability(vuln_id: int):
         "attack_vectors": attack_vector_rows,
         "terminal_impacts": terminal_impact_rows,
         "affected_components": component_rows,
-        "is_merged": bool(v.is_merged),
-        "merged_into_id": v.merged_into_id,
-        "merge_metadata_json": v.merge_metadata_json or {},
     })
-
-
-@bp.get("/vulnerabilities/<int:vuln_id>/merge_candidates")
-@role_required("Admin", "Analyst")
-def list_vulnerability_merge_candidates(vuln_id: int):
-    """List merge candidates for a vulnerability.
-    ---
-    get:
-      summary: List merge candidates for a vulnerability
-      security:
-        - BearerAuth: []
-      parameters:
-        - in: path
-          name: vuln_id
-          required: true
-          schema:
-            type: integer
-        - in: query
-          name: limit
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            default: 20
-          description: Maximum number of candidates to return
-      responses:
-        200:
-          description: List of merge candidates
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-        400:
-          description: Invalid limit parameter
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        401:
-          description: Unauthorized
-        403:
-          description: Forbidden — requires Admin or Analyst role
-        404:
-          description: Vulnerability not found
-    """
-    v = _get_vuln_or_404(vuln_id)
-    try:
-        limit = parse_int(request.args.get("limit"), field="limit", minimum=1) or 20
-    except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
-
-    scoped = team_scope(
-        Vulnerability.query, Vulnerability, getattr(request, "user", None), allow_null_team=True,
-    )
-    return jsonify({"items": get_merge_candidates(v, limit=limit, base_query=scoped)})
-
-
-@bp.post("/vulnerabilities/<int:target_vuln_id>/merge")
-@role_required("Admin", "Analyst")
-def merge_vulnerability_into_target(target_vuln_id: int):
-    """Merge a source vulnerability into a target vulnerability.
-    ---
-    post:
-      summary: Merge a source vulnerability into a target
-      security:
-        - BearerAuth: []
-      parameters:
-        - in: path
-          name: target_vuln_id
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - source_vulnerability_id
-              properties:
-                source_vulnerability_id:
-                  type: integer
-                  description: ID of the vulnerability to merge into the target
-                reason:
-                  type: string
-                  description: Optional reason for the merge
-      responses:
-        200:
-          description: Merge successful
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Ok'
-                  - type: object
-                    description: Additional merge result fields
-        400:
-          description: Validation error or merge conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        401:
-          description: Unauthorized
-        403:
-          description: Forbidden — requires Admin or Analyst role
-        404:
-          description: Source or target vulnerability not found
-    """
-    target = _get_vuln_or_404(target_vuln_id)
-    data = request.get_json(silent=True) or {}
-    try:
-        source_vuln_id = parse_int(data.get("source_vulnerability_id"), field="source_vulnerability_id", minimum=1, required=True)
-    except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
-
-    if source_vuln_id == target_vuln_id:
-        return error_response("source_vulnerability_id must be different from target", field="source_vulnerability_id")
-
-    # F15: source must also be visible to the caller.
-    source = team_scope(
-        Vulnerability.query, Vulnerability, getattr(request, "user", None), allow_null_team=True,
-    ).filter(Vulnerability.id == source_vuln_id).first()
-    if not source:
-        return error_response("Source vulnerability not found", field="source_vulnerability_id", status_code=404)
-
-    reason = (data.get("reason") or "").strip() or None
-
-    try:
-        result = merge_vulnerabilities(target=target, source=source, actor_id=request.user.id, reason=reason)
-    except ValueError as exc:
-        return error_response(str(exc), status_code=400)
-
-    record_audit("MERGE", "vulnerabilities", target.id,
-                 old_values={"target_id": target.id, "source_id": source.id},
-                 new_values={"target_id": target.id, "source_id": source.id, "reason": reason})
-
-    db.session.commit()
-    return jsonify({"ok": True, **result})
 
 
 @bp.get("/vulnerabilities/<int:vuln_id>/activity")
@@ -1076,10 +846,7 @@ def update_vulnerability(vuln_id: int):
                   type: string
                 severity:
                   type: string
-                  enum: [Critical, High, Medium, Low, Informational]
-                status:
-                  type: string
-                  enum: [Open, In Progress, Resolved, Closed, Accepted]
+                  enum: [Critical, High, Medium, Low, None]
                 cvss_score:
                   type: number
                   format: float
@@ -1102,13 +869,6 @@ def update_vulnerability(vuln_id: int):
                   type: string
                 availability_impact:
                   type: string
-                assigned_to:
-                  type: integer
-                  nullable: true
-                sla_due_at:
-                  type: string
-                  format: date-time
-                  nullable: true
                 attack_vectors:
                   type: array
                   items:
@@ -1136,72 +896,40 @@ def update_vulnerability(vuln_id: int):
     v = _get_vuln_or_404(vuln_id)
     data = request.get_json(silent=True) or {}
 
-    old = {
-        "cve_id": v.cve_id,
-        "title": v.title,
-        "severity": v.severity,
-        "status": v.status,
-        "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-        "assigned_to": v.assigned_to,
-        "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
-        "attack_complexity": v.attack_complexity,
-        "confidentiality_impact": v.confidentiality_impact,
-        "integrity_impact": v.integrity_impact,
-        "availability_impact": v.availability_impact,
-    }
+    def snapshot():
+        return {
+            "cve_id": v.cve_id,
+            "title": v.title,
+            "severity": v.severity,
+            "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
+            "cvss_vector": v.cvss_vector,
+            "cwe_id": v.cwe_id,
+            "attack_complexity": v.attack_complexity,
+            "confidentiality_impact": v.confidentiality_impact,
+            "integrity_impact": v.integrity_impact,
+            "availability_impact": v.availability_impact,
+        }
 
+    old = snapshot()
     try:
         update_vulnerability_workflow(v, data)
     except ValidationError as exc:
         db.session.rollback()
         return error_response(exc.error, field=exc.field, details=exc.details)
 
-    new_values = {
-        "cve_id": v.cve_id,
-        "title": v.title,
-        "severity": v.severity,
-        "status": v.status,
-        "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-        "assigned_to": v.assigned_to,
-        "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
-        "attack_complexity": v.attack_complexity,
-        "confidentiality_impact": v.confidentiality_impact,
-        "integrity_impact": v.integrity_impact,
-        "availability_impact": v.availability_impact,
-    }
-    new_values["field_diff"] = build_field_diff(
-        old,
-        new_values,
-        ["severity", "status", "cvss_score", "assigned_to", "sla_due_at"],
-    )
-
+    new_values = snapshot()
+    new_values["field_diff"] = build_field_diff(old, new_values, ["severity", "cvss_score", "cvss_vector", "cwe_id"])
     record_audit("UPDATE", "vulnerabilities", v.id, old_values=old, new_values=new_values)
 
-    event_type = "updated"
-    status_changed = old.get("status") != v.status
-    assignment_changed = data.get("assigned_to", old.get("assigned_to")) != old.get("assigned_to") if "assigned_to" in data else False
-    if status_changed:
-        event_type = "status_change"
-    elif assignment_changed:
-        event_type = "assignment_change"
-
-    trigger_notifications_for_event(NotificationEvent(
-        event_type=event_type,
-        vulnerability_id=v.id,
-        actor_id=request.user.id,
-        old_values=old,
-        new_values={"status": v.status, "assigned_to": v.assigned_to},
-        status_changed=status_changed,
-        assignment_changed=assignment_changed,
+    # Findings take their SLA from the (effective) severity.
+    if old["severity"] != v.severity:
+        recompute_open_finding_slas(v.id)
+    notify_vulnerability_event(NotificationEvent(
+        event_type="updated", vulnerability_id=v.id, actor_id=request.user.id,
+        old_values=old, new_values=new_values,
     ))
 
     db.session.commit()
-
-    publish_vulnerability_metric_event(
-        vulnerability=v,
-        action=classify_vulnerability_metric_action(previous_status=old.get("status"), current_status=v.status),
-        previous={"status": old.get("status"), "severity": old.get("severity")},
-    )
     return jsonify({"ok": True})
 
 @bp.delete("/vulnerabilities/<int:vuln_id>")
@@ -1237,14 +965,6 @@ def delete_vulnerability(vuln_id: int):
     old = model_snapshot(v)
 
     record_audit("DELETE", "vulnerabilities", v.id, old_values=old, new_values=None)
-
-    trigger_notifications_for_event(NotificationEvent(
-        event_type="deleted",
-        vulnerability_id=v.id,
-        actor_id=request.user.id,
-        old_values=old,
-        new_values=None,
-    ))
 
     db.session.delete(v)
     db.session.commit()
@@ -1321,10 +1041,6 @@ def enrich_vulnerability(vuln_id: int):
                         type: array
                         items:
                           type: string
-                      sla_due_at:
-                        type: string
-                        format: date-time
-                        nullable: true
         400:
           description: Vulnerability has no cve_id
           content:
@@ -1378,7 +1094,6 @@ def enrich_vulnerability(vuln_id: int):
         "references_json": v.references_json or [],
         "published_date": v.published_date.isoformat() if v.published_date else None,
         "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
-        "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
     }
 
     updates = {
@@ -1403,8 +1118,8 @@ def enrich_vulnerability(vuln_id: int):
         setattr(v, field, value)
         applied_fields.append(field)
 
-    if old["severity"] != v.severity or old["cvss_score"] != (float(v.cvss_score) if v.cvss_score is not None else None):
-        recompute_vulnerability_sla(v)
+    if old["severity"] != v.severity:
+        recompute_open_finding_slas(v.id)
 
     new_values = {
         "title": v.title,
@@ -1417,18 +1132,14 @@ def enrich_vulnerability(vuln_id: int):
         "references_json": v.references_json or [],
         "published_date": v.published_date.isoformat() if v.published_date else None,
         "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
-        "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
         "force": force,
         "applied_fields": applied_fields,
     }
 
     record_audit("ENRICH", "vulnerabilities", v.id, old_values=old, new_values=new_values)
-    trigger_notifications_for_event(NotificationEvent(
-        event_type="updated",
-        vulnerability_id=v.id,
-        actor_id=request.user.id,
-        old_values=old,
-        new_values={"status": v.status, "assigned_to": v.assigned_to},
+    notify_vulnerability_event(NotificationEvent(
+        event_type="updated", vulnerability_id=v.id, actor_id=request.user.id,
+        old_values=old, new_values=new_values,
     ))
 
     db.session.commit()
@@ -1448,6 +1159,5 @@ def enrich_vulnerability(vuln_id: int):
             "cvss_version": v.cvss_version,
             "cwe_id": v.cwe_id,
             "references_json": v.references_json or [],
-            "sla_due_at": v.sla_due_at.isoformat() if v.sla_due_at else None,
         },
     })

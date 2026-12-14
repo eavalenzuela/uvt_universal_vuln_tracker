@@ -13,6 +13,25 @@ from ..serializers.report_serializers import serialize_template
 from ..services.audit import record_audit
 
 
+def _check_filters_fit(report_type, filters):
+    """A catalog report cannot take finding filters (status, assignee, SLA
+    state, risk acceptance): the run would fail every time. Say so now."""
+    from ..services.vulnerability_query import FINDING_ONLY_FILTERS
+
+    if filters is None:
+        return
+    if not isinstance(filters, dict):
+        raise ValidationError("filters must be an object", field="filters")
+    if report_type == "vulnerabilities":
+        moved = [k for k in FINDING_ONLY_FILTERS if filters.get(k) not in (None, "")]
+        if moved:
+            raise ValidationError(
+                f"{', '.join(moved)} {'is a finding filter' if len(moved) == 1 else 'are finding filters'}: "
+                "schedule a findings report for them",
+                field="filters",
+            )
+
+
 def _audit_schedule(action, schedule, *, team_id=None):
     # Recipients matter most here: a schedule mails data out of the system.
     record_audit(action, "report_schedules", schedule.id, team_id=team_id or schedule.team_id, new_values={
@@ -194,6 +213,10 @@ def create_report_schedule():
         recipients = report_template.recipients_json or recipients
         payload["filters"] = report_template.filters_json or payload.get("filters")
         delivery_preferences = report_template.delivery_preferences_json or delivery_preferences
+    try:
+        _check_filters_fit(report_type, payload.get("filters"))
+    except ValidationError as exc:
+        return error_response(exc.error, field=exc.field, details=exc.details)
 
     schedule = ReportSchedule(
         name=name,
@@ -387,6 +410,8 @@ def update_report_schedule(schedule_id):
             if not isinstance(prefs, dict):
                 raise ValidationError("delivery_preferences must be an object", field="delivery_preferences")
             schedule.delivery_preferences_json = prefs
+        if "filters" in payload or "report_type" in payload:
+            _check_filters_fit(schedule.report_type, schedule.filters_json)
     except ValidationError as exc:
         return error_response(exc.error, field=exc.field, details=exc.details)
 

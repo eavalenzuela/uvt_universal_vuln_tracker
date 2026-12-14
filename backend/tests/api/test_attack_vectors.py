@@ -86,7 +86,7 @@ def test_vulnerability_attack_vector_mapping(app, client):
     headers = _headers(admin)
 
     with app.app_context():
-        vuln = Vulnerability(cve_id="CVE-2026-9001", title="Test", severity="High", status="Open", created_by=admin.id)
+        vuln = Vulnerability(cve_id="CVE-2026-9001", title="Test", severity="High", created_by=admin.id)
         vector = AttackVector(name="Network")
         db.session.add_all([vuln, vector])
         db.session.commit()
@@ -122,7 +122,7 @@ def test_attach_invalid_attack_vector(app, client):
     headers = _headers(admin)
 
     with app.app_context():
-        vuln = Vulnerability(cve_id="CVE-2026-9002", title="Test", severity="High", status="Open", created_by=admin.id)
+        vuln = Vulnerability(cve_id="CVE-2026-9002", title="Test", severity="High", created_by=admin.id)
         db.session.add(vuln)
         db.session.commit()
         vuln_id = vuln.id

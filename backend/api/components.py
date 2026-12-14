@@ -346,7 +346,7 @@ def get_dependency_graph(product_version_id: int):
                 "id": row.vulnerability.id,
                 "title": row.vulnerability.title,
                 "severity": row.vulnerability.severity,
-                "status": row.vulnerability.status,
+                "known_exploited": bool(row.vulnerability.known_exploited),
             })
 
     severity_order = {"Critical": 5, "High": 4, "Medium": 3, "Low": 2, "None": 1}

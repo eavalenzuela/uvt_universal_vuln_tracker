@@ -53,20 +53,21 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | `controls.py` | `/api/controls` | Security control CRUD |
 | `attack_vectors.py` | `/api/attack_vectors` | Attack vector CRUD + vulnerability mapping |
 | `terminal_impacts.py` | `/api/terminal_impacts` | Terminal impact CRUD + vulnerability mapping |
-| `vuln_crud.py` | `/api/vulnerabilities` | Vulnerability CRUD, merge, enrich, activity/history. v4 catalog: each row and the detail carry `findings` {open_findings, total_findings, affected_systems} and rows `affected_versions_count`, all scoped to the caller's teams (`services/vuln_catalog.py`); `in_environment=true` keeps CVEs open on the caller's systems; `sort=affected_systems|open_findings` |
+| `vuln_crud.py` | `/api/vulnerabilities` | Vulnerability (catalog) CRUD, enrich, activity/history. Status, assignee, SLA and risk acceptance are findings' since v4.6.1: the catalog refuses those fields and filters with a 400 that points to `/api/findings`; a severity change re-dates open findings' SLAs. v4 catalog: each row and the detail carry `findings` {open_findings, total_findings, affected_systems} and rows `affected_versions_count`, all scoped to the caller's teams (`services/vuln_catalog.py`); `in_environment=true` keeps CVEs open on the caller's systems; `sort=affected_systems|open_findings` |
 | `systems.py` | `/api/systems` | Systems (hosts, VMs, containers, images, cloud resources, services): CRUD, open-finding counts, deployments of product versions (v4) |
 | `findings.py` | `/api/findings` | Findings (a vulnerability in a system): list/filter, summary, CRUD, bulk, severity override, risk acceptance + Admin sign-off, comments, attachments (v4). Exports: `/api/reports/findings/export` (report type `findings`, also for templates and schedules) |
 | `vuln_comments.py` | `/api/vulnerabilities` | Comment threads on vulnerabilities |
 | `vuln_versions.py` | `/api/vulnerabilities` | Affected product version associations |
-| `vuln_bulk.py` | `/api/vulnerabilities` | Batch/bulk updates, watchers |
+| `vuln_watchers.py` | `/api/vulnerabilities` | Watchers (in-app notice when the catalog entry changes). Bulk edits are on findings: `POST /api/findings/bulk` |
+| `vuln_epss.py` | `/api/vulnerabilities/epss-refresh` | Refresh EPSS scores from FIRST.org |
 | `vulnerability_filters.py` | `/api/vulnerabilities/filters` | Saved filter presets |
 | `users_crud.py` | `/api/users` | User CRUD, invite, impersonate, toggle active, export |
 | `users_tokens.py` | `/api/users` | API token management (personal + admin) |
 | `user_preferences.py` | `/api/users/me/preferences` | Per-user settings (timezone, default filter, channels) |
 | `audit_logs.py` | `/api/audit-logs` | Audit log listing |
 | `plugins.py` | `/api/plugins` | Plugin listing, run, config, artifact download, import |
-| `notification_rules.py` | `/api/notification-rules` | Notification rule CRUD, test-send, delivery logs |
-| `notification_delivery.py` | `/api` | Delivery attempt retry/replay |
+| `notification_rules.py` | `/api/notification-rules` | Notification rule CRUD, test-send (a dry run on the rule's team's latest finding), delivery logs |
+| `notification_delivery.py` | `/api` | Delivery attempt retry/replay: redelivers for real to the same rule and finding; pre-v4 attempts (no finding) get a 409 |
 | `notifications.py` | `/api/notifications` | In-app notification CRUD, read-all |
 | `live_notifications.py` | `/api/notifications/stream` | SSE real-time event stream |
 | `sla_policy.py` | `/api/sla_policy` | SLA policy get/set |
@@ -99,11 +100,9 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `component_diff.py` | Compares component lists between product versions |
 | `controls_ingest.py` | Security control framework ingestion and upsert |
 | `cve_enrichment.py` | Upstream CVE data enrichment |
-| `dedup.py` | Vulnerability deduplication and merge |
 | `sla.py` | SLA due-date computation from severity-based policy |
 | `audit.py` | Audit log recording with model snapshots and secret filtering |
-| `notification_rules.py` | Rule evaluation, scheduled notification scan, multi-channel delivery |
-| `dashboard_live_metrics.py` | Publishes SSE events for real-time dashboard updates |
+| `notification_rules.py` | Shared notification plumbing: channel senders (Slack, Jira, webhook, email), mentions, watcher notices; `run_scheduled_notification_scan` runs the findings scan |
 | `email_delivery.py` | SMTP email delivery |
 | `slack_alerts.py` | Slack webhook message delivery |
 | `jira_sync.py` | Jira API integration (create/update issues) |
@@ -146,7 +145,7 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 - `ComponentDependency` — parent/child dependency edges with depth tracking
 
 **Vulnerabilities** (`models/vulnerabilities.py`):
-- `Vulnerability` — CVE ID, severity, CVSS, status, SLA, merge support, assignment
+- `Vulnerability` — the catalog entry: CVE ID, severity, CVSS, EPSS, KEV, CWE, references. `team_id` is NULL for a CVE (shared by all teams) and a team id for a team's own non-CVE advisory. No workflow: status, assignee, SLA and risk acceptance live on `Finding` (dropped from vulnerabilities in migration 0009, v4.6.1)
 - `VulnerabilityVersion` — affected product version link with mitigation status, fixed-in version, and optional app-level `owner_id` / `sla_due_at` (blank by default, v4.0.1)
 - `VulnerabilityComment` — threaded comments with edit tracking
 - `VulnerabilityWatcher` — per-user watch subscriptions
@@ -170,7 +169,6 @@ the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `Notification` — per-user in-app notifications
 - `NotificationRule` — delivery rules (adapter, severity, scope, escalation)
 - `NotificationDeliveryLog` — delivery attempt records
-- `NotificationDeliveryCheckpoint` — per-rule per-vuln notification state
 - `FindingNotificationCheckpoint` — per-rule per-finding scan state (v4); `Notification` and `NotificationDeliveryLog` also carry `finding_id`
 
 **Plugins** (`models/plugins.py`):

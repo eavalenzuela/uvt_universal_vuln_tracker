@@ -241,7 +241,7 @@ def test_ingest_sbom_maps_vulnerabilities(app, admin_user):
         db.session.flush()
 
         vuln = Vulnerability(
-            cve_id="CVE-2026-1234", title="Test", severity="High", status="Open", created_by=admin_user.id,
+            cve_id="CVE-2026-1234", title="Test", severity="High", created_by=admin_user.id,
         )
         db.session.add(vuln)
         db.session.commit()

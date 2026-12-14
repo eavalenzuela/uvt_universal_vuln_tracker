@@ -45,9 +45,20 @@ from ..services.sla import get_sla_policy, risk_acceptance_active
 from ..services.team_scope import is_admin, team_scope
 from ..storage import storage_dir
 from .validation import ValidationError, error_response, parse_iso_datetime_field
-from .vuln_risk import ALLOWED_ATTACHMENT_EXTS, MAX_ACCEPTANCE_DAYS, MAX_ATTACHMENT_BYTES
 
 bp = Blueprint("findings_api", __name__, url_prefix="/api")
+
+# Attachment policy. Deliberately an allowlist: evidence is uploaded by one
+# user and downloaded by another, so anything the browser might execute in our
+# origin (HTML, SVG) stays out regardless of Content-Disposition.
+ALLOWED_ATTACHMENT_EXTS = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp",
+    ".txt", ".log", ".csv", ".json", ".xml", ".yaml", ".yml",
+    ".pdf", ".zip", ".nessus", ".sarif",
+})
+MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+# An acceptance that never expires is a way of losing a finding.
+MAX_ACCEPTANCE_DAYS = 365
 
 MAX_ATTACHMENTS_PER_FINDING = 25
 MAX_BULK = 500

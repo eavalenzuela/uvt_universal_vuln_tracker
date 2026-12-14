@@ -26,7 +26,7 @@ def link(app, user_factory, admin_user):
         db.session.flush()
         version = ProductVersion(product_id=product.id, version="3.1")
         vuln = Vulnerability(title="Deserialization in widget lib", cve_id="CVE-2099-2001",
-                             severity="High", status="Open", team_id=team_a.id)
+                             severity="High", team_id=team_a.id)
         db.session.add_all([version, vuln])
         db.session.flush()
         mapping = VulnerabilityVersion(vulnerability_id=vuln.id, product_version_id=version.id)

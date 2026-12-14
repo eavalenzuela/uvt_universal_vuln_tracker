@@ -5,11 +5,9 @@ from sqlalchemy import update
 
 from ..database import db
 from ..auth import login_required, role_required
-from ..models import SlaPolicy, Vulnerability
+from ..models import SlaPolicy
 from ..services.audit import log_audit_event
-from ..services.sla import get_sla_policy, normalize_sla_policy, resolve_sla_days
-
-OPEN_STATUSES = ("Open", "In Progress")
+from ..services.sla import get_sla_policy, normalize_sla_policy
 
 bp = Blueprint("sla_policy_api", __name__, url_prefix="/api")
 
@@ -57,7 +55,7 @@ def update_policy():
                       description: Also recalculate due dates of open / in-progress vulnerabilities and findings under the new policy
       responses:
         200:
-          description: SLA policy updated (plus recomputed_count and recomputed_findings when recompute_open was set)
+          description: SLA policy updated (plus recomputed_count, the open findings re-dated, when recompute_open was set)
           content:
             application/json:
               schema:
@@ -90,23 +88,11 @@ def update_policy():
         # A Core UPDATE that sets updated_at to itself: a policy change is not
         # an edit to each finding, and bumping updated_at would float every
         # open finding to the top of "Last updated".
-        recomputed = 0
-        open_vulns = Vulnerability.query.filter(Vulnerability.status.in_(OPEN_STATUSES)).order_by(Vulnerability.id).all()
-        for vuln in open_vulns:
-            created = vuln.created_at or datetime.now(timezone.utc)
-            due = created + timedelta(days=resolve_sla_days(vuln, policy=normalized))
-            db.session.execute(
-                update(Vulnerability)
-                .where(Vulnerability.id == vuln.id)
-                .values(sla_due_at=due, updated_at=Vulnerability.updated_at)
-                .execution_options(synchronize_session=False)
-            )
-            recomputed += 1
-        findings_recomputed = _recompute_open_findings(normalized)
+        recomputed = _recompute_open_findings(normalized)
     db.session.commit()
     if recomputed is None:
         return jsonify(normalized)
-    return jsonify({**normalized, "recomputed_count": recomputed, "recomputed_findings": findings_recomputed})
+    return jsonify({**normalized, "recomputed_count": recomputed})
 
 
 def _recompute_open_findings(policy: dict) -> int:

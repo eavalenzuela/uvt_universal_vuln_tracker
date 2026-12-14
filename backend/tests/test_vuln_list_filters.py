@@ -1,4 +1,4 @@
-"""List filters added in v3.x: product, SLA state, EPSS, date ranges, and
+"""List filters added in v3.x: product, SLA state (findings since v4), EPSS, date ranges, and
 literal (escaped) search; plus the per-product counts on the products list."""
 from datetime import date, datetime, timedelta, timezone
 
@@ -10,7 +10,6 @@ from backend.models import (
     Vulnerability,
     VulnerabilityVersion,
 )
-from backend.services.sla import compute_sla_state
 
 NOW = datetime.now(timezone.utc)
 
@@ -52,37 +51,51 @@ def test_product_filter_matches_any_version(app, client, admin_user, auth_header
     assert client.get("/api/vulnerabilities?product_id=abc", headers=h).status_code == 400
 
 
-def test_sla_state_filter_agrees_with_compute_sla_state(app, client, admin_user, auth_header, sample_vulnerabilities):
+def test_finding_sla_state_filter_agrees_with_finding_sla_state(app, client, admin_user, auth_header, sample_findings):
+    """The SQL filter on /api/findings and the per-row state must agree."""
+    from backend.models import Finding, System
+    from backend.services.findings import finding_sla_state
+
     with app.app_context():
-        a, b, c = (db.session.get(Vulnerability, v.id) for v in sample_vulnerabilities)
+        a, b, c = (db.session.get(Finding, fid) for fid in sample_findings)
         a.sla_due_at = NOW - timedelta(days=1)  # breached
         b.sla_due_at = NOW + timedelta(days=2)  # due soon (default window 7d)
         c.sla_due_at = NOW - timedelta(days=5)  # resolved -> met
-        d = Vulnerability(cve_id="CVE-2026-3004", title="Accepted", severity="High", status="Open",
-                          created_by=admin_user.id, sla_due_at=NOW - timedelta(days=1),
-                          risk_accepted=True, risk_accepted_until=NOW + timedelta(days=30))
-        e = Vulnerability(cve_id="CVE-2026-3005", title="Far off", severity="Low", status="Open",
-                          created_by=admin_user.id, sla_due_at=NOW + timedelta(days=60))
-        f = Vulnerability(cve_id="CVE-2026-3006", title="No due date", severity="Low", status="Open",
-                          created_by=admin_user.id)
-        g = Vulnerability(cve_id="CVE-2026-3007", title="Lapsed acceptance", severity="High", status="Open",
-                          created_by=admin_user.id, sla_due_at=NOW - timedelta(days=1),
-                          risk_accepted=True, risk_accepted_until=NOW - timedelta(hours=1))
-        db.session.add_all([d, e, f, g])
+        vuln_id, team_id = a.vulnerability_id, a.team_id
+        extra = [
+            dict(sla_due_at=NOW - timedelta(days=1), risk_accepted=True,
+                 risk_accepted_until=NOW + timedelta(days=30)),                         # accepted
+            dict(sla_due_at=NOW + timedelta(days=60)),                                  # on track
+            dict(sla_due_at=None),                                                      # no due date
+            dict(sla_due_at=NOW - timedelta(days=1), risk_accepted=True,
+                 risk_accepted_until=NOW - timedelta(hours=1)),                         # lapsed acceptance
+        ]
+        for idx, fields in enumerate(extra):
+            system = System(name=f"sla-{idx}", system_type="host", identifier=f"sla-{idx}", team_id=team_id)
+            db.session.add(system)
+            db.session.flush()
+            db.session.add(Finding(vulnerability_id=vuln_id, system_id=system.id, team_id=team_id,
+                                   status="Open", **fields))
         db.session.commit()
-        # f has no due date: the model may stamp one on insert; whatever it
-        # holds, the SQL filter must agree with the Python state.
         expected = {}
-        for v in Vulnerability.query.all():
-            expected.setdefault(compute_sla_state(v), set()).add(v.cve_id)
+        for f in Finding.query.all():
+            expected.setdefault(finding_sla_state(f), set()).add(f.id)
 
     h = auth_header(admin_user)
+
+    def ids(qs):
+        res = client.get(f"/api/findings?page_size=100&{qs}", headers=h)
+        assert res.status_code == 200, res.get_json()
+        return {item["id"] for item in res.get_json()["items"]}
+
     for state in ("breached", "due_soon", "on_track", "accepted", "met"):
-        assert _ids(client, h, f"sla_state={state}") == expected.get(state, set()), state
-    assert "CVE-2026-3007" in expected["breached"]
-    assert "CVE-2026-3004" in expected["accepted"]
-    assert _ids(client, h, "sla_state=breached,due_soon") == expected["breached"] | expected["due_soon"]
-    assert client.get("/api/vulnerabilities?sla_state=late", headers=h).status_code == 400
+        assert ids(f"sla_state={state}") == expected.get(state, set()), state
+    assert len(expected["breached"]) == 2  # incl. the lapsed acceptance
+    assert len(expected["accepted"]) == 1
+    assert ids("sla_state=breached,due_soon") == expected["breached"] | expected["due_soon"]
+    # On the catalog it is a finding filter: refused with a pointer.
+    moved = client.get("/api/vulnerabilities?sla_state=breached", headers=h)
+    assert moved.status_code == 400 and "/api/findings" in moved.get_json()["error"]
 
 
 def test_epss_and_date_filters(app, client, admin_user, auth_header, sample_vulnerabilities):
@@ -113,7 +126,7 @@ def test_epss_and_date_filters(app, client, admin_user, auth_header, sample_vuln
 def test_search_treats_wildcards_literally(app, client, admin_user, auth_header, sample_vulnerabilities):
     with app.app_context():
         db.session.add(Vulnerability(cve_id="CVE-2026-3010", title="100% CPU in parser_core",
-                                     severity="Low", status="Open", created_by=admin_user.id))
+                                     severity="Low", created_by=admin_user.id))
         db.session.commit()
     h = auth_header(admin_user)
     assert _ids(client, h, "search=_") == {"CVE-2026-3010"}

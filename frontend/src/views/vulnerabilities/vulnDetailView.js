@@ -97,7 +97,7 @@ export async function VulnDetailView(params = {}) {
         el("button", { class: "btn", type: "button", onClick: () => navigate("/vulnerabilities") }, "Back to the catalog")));
       return;
     }
-    const canEdit = writable && !vuln.is_merged;
+    const canEdit = writable;
     const stats = vuln.findings || { open_findings: 0, total_findings: 0, affected_systems: 0 };
     const affectedVersions = (vuln.affected_versions || []).filter((m) => m.affected);
 
@@ -215,7 +215,6 @@ export async function VulnDetailView(params = {}) {
           watchBtn,
           canEdit && vuln.cve_id ? el("button", { class: "btn", type: "button", onClick: refresh, title: "Fetch the latest from NVD, EPSS and KEV" }, "Refresh facts") : null,
           canEdit ? el("button", { class: "btn", type: "button", onClick: editFacts }, "Edit") : null)),
-      vuln.is_merged ? el("div", { class: "card" }, "Merged into ", el("a", { href: `#/vulnerabilities/${vuln.merged_into_id}`, text: `vulnerability #${vuln.merged_into_id}` }), ".") : null,
       el("div", { class: "card row gap-12 items-center flex-wrap" },
         severityBadge(vuln.severity),
         vuln.cvss_score != null ? el("span", { text: `CVSS ${Number(vuln.cvss_score).toFixed(1)}` }) : null,

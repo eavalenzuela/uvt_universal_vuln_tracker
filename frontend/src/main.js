@@ -63,12 +63,15 @@ function startLiveNotificationStream() {
     });
   });
 
-  liveStream.addEventListener("rule_triggered", (evt) => {
+  liveStream.addEventListener("finding_assigned", (evt) => {
     handleLiveEvent(evt, (payload) => {
-      toast({
-        title: "Rule triggered",
-        message: `Vulnerability #${payload?.vulnerability_id || "?"} updated (${payload?.event_type || "event"}).`,
-      });
+      toast({ title: "Assigned to you", message: payload?.notification?.message || "A finding was assigned to you." });
+    });
+  });
+
+  liveStream.addEventListener("watched_vulnerability_updated", (evt) => {
+    handleLiveEvent(evt, (payload) => {
+      toast({ title: "Watched vulnerability", message: payload?.notification?.message || "A vulnerability you watch changed." });
     });
   });
 
@@ -76,7 +79,7 @@ function startLiveNotificationStream() {
     handleLiveEvent(evt, (payload) => {
       toast({
         title: "Risk acceptance expired",
-        message: payload?.notification?.message || "A risk acceptance lapsed and is back in the queue.",
+        message: payload?.notification?.message || "A risk acceptance lapsed; the finding is back on the SLA clock.",
         variant: "warning",
       });
     });

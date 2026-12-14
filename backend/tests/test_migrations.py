@@ -103,8 +103,30 @@ def test_columns_added_in_v2_23_are_present(migrated_app):
         insp = inspect(db.engine)
         vuln_cols = {c["name"] for c in insp.get_columns("vulnerabilities")}
 
-    for column in ("known_exploited", "kev_date_added", "resolved_at"):
+    for column in ("known_exploited", "kev_date_added"):
         assert column in vuln_cols, f"vulnerabilities.{column} missing after migration"
+
+
+def test_v3_workflow_is_gone_from_vulnerabilities(migrated_app):
+    """0009: status, assignee, SLA, risk acceptance and merge bookkeeping live
+    on findings; the columns and the per-vulnerability tables are dropped.
+    team_id stays (a team's own non-CVE advisories)."""
+    with migrated_app.app_context():
+        insp = inspect(db.engine)
+        vuln_cols = {c["name"] for c in insp.get_columns("vulnerabilities")}
+        tables = set(insp.get_table_names())
+        checks = {c["name"] for c in insp.get_check_constraints("vulnerabilities")}
+        fk_cols = {tuple(fk["constrained_columns"]) for fk in insp.get_foreign_keys("vulnerabilities")}
+
+    gone = {"status", "sla_due_at", "resolved_at", "risk_accepted", "risk_accepted_at", "risk_accepted_until",
+            "risk_accepted_by", "risk_acceptance_reason", "is_merged", "merged_into_id", "merge_metadata_json",
+            "assigned_to"}
+    assert not (gone & vuln_cols), sorted(gone & vuln_cols)
+    assert {"team_id", "created_by", "severity", "epss_score"} <= vuln_cols
+    assert "ck_vulnerabilities_status" not in checks
+    assert fk_cols == {("team_id",), ("created_by",)}
+    assert "vulnerability_attachments" not in tables
+    assert "notification_delivery_checkpoints" not in tables
 
 
 def test_migrations_downgrade_cleanly(migrated_app):

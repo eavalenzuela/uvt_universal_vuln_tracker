@@ -9,8 +9,6 @@ from datetime import datetime, timedelta, timezone
 
 from backend.database import db
 from backend.models import (
-    NotificationDeliveryCheckpoint,
-    NotificationRule,
     Product,
     ProductVersion,
     SoftwareComponent,
@@ -19,7 +17,6 @@ from backend.models import (
 )
 from backend.api.validation import escape_like
 from backend.services.reporting_service import range_start
-from backend.services.sla import compute_sla_state
 from backend.live_notifications import hub
 
 
@@ -41,14 +38,16 @@ def test_range_start_is_timezone_aware_for_all_ranges():
         assert start <= now
 
 
-def test_compute_sla_state_met_for_resolved_or_closed():
+def test_finding_sla_state_met_for_resolved_or_closed():
+    from backend.services.findings import finding_sla_state
+
     past = datetime.now(timezone.utc) - timedelta(days=5)
     for status in ("Resolved", "Closed"):
-        vuln = types.SimpleNamespace(status=status, sla_due_at=past)
-        assert compute_sla_state(vuln, policy={}) == "met"
-    # An open, overdue vulnerability is still breached.
-    open_overdue = types.SimpleNamespace(status="Open", sla_due_at=past)
-    assert compute_sla_state(open_overdue, policy={}) == "breached"
+        finding = types.SimpleNamespace(status=status, sla_due_at=past, risk_accepted=False)
+        assert finding_sla_state(finding, policy={}) == "met"
+    # An open, overdue finding is still breached.
+    open_overdue = types.SimpleNamespace(status="Open", sla_due_at=past, risk_accepted=False)
+    assert finding_sla_state(open_overdue, policy={}) == "breached"
 
 
 def test_live_notification_sent_at_is_valid_iso():
@@ -75,8 +74,7 @@ def _make_component_vuln(app, admin_user):
         db.session.add(pv)
         db.session.flush()
         vuln = Vulnerability(
-            cve_id="CVE-2026-9001", title="Component vuln", severity="High",
-            status="Open", created_by=admin_user.id,
+            cve_id="CVE-2026-9001", title="Component vuln", severity="High", created_by=admin_user.id,
         )
         db.session.add(vuln)
         db.session.flush()
@@ -140,32 +138,5 @@ def test_can_demote_admin_when_another_admin_exists(app, client, admin_user, aut
 
 
 # ── scheduled scan retries after a failed delivery ────────────────────────
-
-def test_failed_delivery_does_not_advance_checkpoint(app, admin_user, monkeypatch):
-    from backend.services import notification_rules as nr
-
-    with app.app_context():
-        rule = NotificationRule(
-            name="retry-rule", delivery_adapter="slack", severity_threshold="Low",
-            created_by=admin_user.id, frequency_days=3,
-        )
-        db.session.add(rule)
-        vuln = Vulnerability(
-            title="needs alert", severity="High", status="Open", created_by=admin_user.id,
-            sla_due_at=datetime.now(timezone.utc) - timedelta(days=1),
-        )
-        db.session.add(vuln)
-        db.session.commit()
-
-        monkeypatch.setattr(nr, "_deliver", lambda *a, **k: (False, None, "boom"))
-
-        logs = nr.run_scheduled_notification_scan(now=datetime.now(timezone.utc))
-        db.session.commit()
-        assert len(logs) == 1 and logs[0].success is False
-        # Failed delivery must not create/advance a checkpoint, so it is retried.
-        assert NotificationDeliveryCheckpoint.query.filter_by(
-            rule_id=rule.id, vulnerability_id=vuln.id,
-        ).first() is None
-
-        logs2 = nr.run_scheduled_notification_scan(now=datetime.now(timezone.utc))
-        assert len(logs2) == 1  # retried rather than suppressed
+# Covered on findings since v4: test_finding_notifications.py::
+# test_failed_delivery_does_not_advance_checkpoint.

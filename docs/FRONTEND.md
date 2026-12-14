@@ -14,7 +14,7 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 
 **`index.html`** — HTML shell with zones for header, sidebar, main content, toast, and modal overlays. Loads four CSS files and boots via `src/main.js`.
 
-**`src/main.js`** — Initializes router, renders shell (header + sidebar), manages session, sets up SSE live notification stream (mentions, rule triggers, escalations), periodically refreshes session.
+**`src/main.js`** — Initializes router, renders shell (header + sidebar), manages session, sets up SSE live notification stream (mentions, finding assignments, watched-vulnerability changes, expired acceptances, escalations), periodically refreshes session.
 
 **`src/config.js`** — Reads API base from `window.__UVT_API_BASE__` (default: `""` — same-origin via nginx). Set the global before the app boots when running the SPA against a separate backend (e.g. dev mode without nginx, or the screenshot tool which injects it via Playwright `add_init_script`).
 
@@ -117,7 +117,7 @@ Imports create systems automatically; "Add system" covers anything no scanner re
 
 ### Vulnerability Detail (`/vulnerabilities/:id`)
 
-Sections: metadata editing, affected product versions, attack vectors (per version), terminal impacts, threaded comments, watchers, activity/history log, merge candidates with merge action.
+Sections: metadata editing, affected product versions, attack vectors (per version), terminal impacts, threaded comments, watchers, activity/history log.
 
 ### Products (`/products`, `/products/:id`)
 
@@ -177,7 +177,7 @@ Per-user preferences: timezone, default vulnerability filter, notification chann
 | `errors.js` | `ApiError` class |
 | `authRetry.js` | Token refresh with mutex, auto-logout on failure |
 | `auth.js` | Login, refresh, logout, register, OIDC providers, `/me` |
-| `vulnerabilities.js` | CRUD, bulk, versions, attack vectors, terminal impacts, comments, watchers, merge, activity |
+| `vulnerabilities.js` | Catalog CRUD and list (catalog filters only: status, assignee, SLA state and risk acceptance are findings filters), versions, attack vectors, terminal impacts, comments, watchers, enrich, activity |
 | `products.js` | Product + version CRUD |
 | `components.js` | Component listing, SBOM import, version diff, dependency graph |
 | `controls.js` | Control CRUD |
@@ -234,7 +234,7 @@ Theme: dark background (#0b0d12), light text (#e6e8ee), blue accent (#2563eb).
 - **Cookie auth** — `credentials: "include"` on all API calls, CSRF token from cookie
 - **Lazy views** — dynamic imports per route, no global bundle
 - **Reactive state** — pub/sub store drives header/sidebar updates
-- **SSE notifications** — `EventSource` for real-time dashboard and notification updates
+- **SSE notifications** — `EventSource` for real-time notification toasts and the sidebar inbox
 - **Closure-free widgets** — dashboard widgets receive `ctx = { user, writable }` as parameter
 - **Re-export shims** — `views/` re-exports from `features/` to avoid router changes after module splits
 - **Active team header** — when a non-Default team is selected in the top nav, `apiFetch()` reads `session.currentTeamId` and attaches it as `X-UVT-Team-Id`. The backend resolves it in `auth._populate_current_team` before scope checks.

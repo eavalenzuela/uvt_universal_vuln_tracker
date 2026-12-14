@@ -44,7 +44,6 @@ def world(app, user_factory, admin_user):
                 title=f"Remote code execution in parser {key}",
                 cve_id=f"CVE-2099-000{1 if key == 'a' else 2}",
                 severity="Critical",
-                status="Open",
                 team_id=team.id,
             )
             db.session.add(vuln)
@@ -69,22 +68,26 @@ def world(app, user_factory, admin_user):
     return ids
 
 
-def test_bulk_update_cannot_touch_other_teams_vulns(app, client, auth_header, world):
-    resp = client.patch(
-        "/api/vulnerabilities/bulk",
-        json={"vulnerability_ids": [world["vuln_a"], world["vuln_b"]], "status": "Closed"},
+def test_bulk_update_cannot_touch_other_teams_findings(app, client, auth_header, world):
+    with app.app_context():
+        fa = Finding.query.filter_by(vulnerability_id=world["vuln_a"]).one().id
+        fb = Finding.query.filter_by(vulnerability_id=world["vuln_b"]).one().id
+    resp = client.post(
+        "/api/findings/bulk",
+        json={"ids": [fa, fb], "status": "Closed"},
         headers=auth_header(world["analyst"]),
     )
-    assert resp.status_code in (200, 207), resp.get_json()
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json()["not_found"] == [fb]
     with app.app_context():
-        assert db.session.get(Vulnerability, world["vuln_a"]).status == "Closed"
-        assert db.session.get(Vulnerability, world["vuln_b"]).status == "Open"
+        assert db.session.get(Finding, fa).status == "Closed"
+        assert db.session.get(Finding, fb).status == "Open"
 
 
 def test_bulk_update_caps_request_size(client, auth_header, world):
-    resp = client.patch(
-        "/api/vulnerabilities/bulk",
-        json={"vulnerability_ids": list(range(1, 502)), "status": "Closed"},
+    resp = client.post(
+        "/api/findings/bulk",
+        json={"ids": list(range(1, 502)), "status": "Closed"},
         headers=auth_header(world["analyst"]),
     )
     assert resp.status_code == 400
@@ -102,26 +105,6 @@ def test_risk_trends_hide_other_teams_products(client, auth_header, world):
     body = resp.get_data(as_text=True)
     assert "Product-A" in body
     assert "Product-B" not in body
-
-
-def test_merge_candidates_exclude_other_teams(client, auth_header, world):
-    resp = client.get(
-        f"/api/vulnerabilities/{world['vuln_a']}/merge_candidates",
-        headers=auth_header(world["analyst"]),
-    )
-    assert resp.status_code == 200
-    candidate_ids = {row["candidate"]["id"] for row in resp.get_json()["items"]}
-    assert world["vuln_b"] not in candidate_ids
-
-
-def test_merge_candidates_visible_within_team_for_admin(client, auth_header, admin_user, world):
-    """Sanity check: the near-identical title in team B *is* a candidate for an Admin."""
-    resp = client.get(
-        f"/api/vulnerabilities/{world['vuln_a']}/merge_candidates",
-        headers=auth_header(admin_user),
-    )
-    candidate_ids = {row["candidate"]["id"] for row in resp.get_json()["items"]}
-    assert world["vuln_b"] in candidate_ids
 
 
 def test_component_compare_requires_visibility_of_both_versions(client, auth_header, world):
@@ -205,7 +188,7 @@ def test_ingest_title_match_is_team_local(app, world):
     from backend.services.vuln_ingest import NormalizedVuln, upsert_vulnerability
 
     with app.app_context():
-        b_record = Vulnerability(title="SSL certificate expired", severity="Low", status="Open", team_id=world["team_b"])
+        b_record = Vulnerability(title="SSL certificate expired", severity="Low", team_id=world["team_b"])
         db.session.add(b_record)
         db.session.commit()
 
@@ -232,7 +215,7 @@ def test_ingest_title_match_is_team_local(app, world):
 def test_severity_sort_is_by_rank_not_alphabet(app, client, auth_header, admin_user):
     with app.app_context():
         for i, sev in enumerate(["Low", "Critical", "Medium", "High"]):
-            db.session.add(Vulnerability(title=f"sev-{i}", severity=sev, status="Open"))
+            db.session.add(Vulnerability(title=f"sev-{i}", severity=sev))
         db.session.commit()
     resp = client.get(
         "/api/vulnerabilities",
@@ -246,7 +229,7 @@ def test_severity_sort_is_by_rank_not_alphabet(app, client, auth_header, admin_u
 def test_paging_is_stable_when_sort_keys_tie(app, client, auth_header, admin_user):
     with app.app_context():
         for i in range(30):
-            db.session.add(Vulnerability(title=f"tie-{i:02d}", severity="High", status="Open"))
+            db.session.add(Vulnerability(title=f"tie-{i:02d}", severity="High"))
         db.session.commit()
     seen = []
     for page in (1, 2, 3):

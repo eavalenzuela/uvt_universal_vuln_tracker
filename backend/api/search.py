@@ -31,7 +31,7 @@ def _vuln_hit(v):
         "cve_id": v.cve_id,
         "title": v.title,
         "severity": v.severity,
-        "status": v.status,
+        "known_exploited": bool(v.known_exploited),
     }
 
 

@@ -23,6 +23,7 @@ def _notification_json(row: Notification):
             "id": row.finding.id,
             "system_id": row.finding.system_id,
             "system_name": row.finding.system.name if row.finding.system else None,
+            "status": row.finding.status,
         } if row.finding_id and row.finding else None,
         "message": row.message,
         "is_read": bool(row.is_read),
@@ -30,8 +31,8 @@ def _notification_json(row: Notification):
         "vulnerability": {
             "id": vulnerability.id,
             "title": vulnerability.title,
+            "cve_id": vulnerability.cve_id,
             "severity": vulnerability.severity,
-            "status": vulnerability.status,
         } if vulnerability else None,
     }
 

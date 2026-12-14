@@ -21,7 +21,7 @@ def test_vulnerability_export_supports_all_formats(client, auth_header, admin_us
             client,
             auth_header,
             admin_user,
-            f"/api/reports/vulnerabilities/export?severity=Critical,High&status=Open,In Progress&format={export_format}",
+            f"/api/reports/vulnerabilities/export?severity=Critical,High&format={export_format}",
         )
 
         assert artifact["format"] == export_format
@@ -68,15 +68,22 @@ def test_report_artifact_download_enforces_token_and_owner(client, auth_header, 
     assert forbidden_other_analyst.status_code == 403
 
 
-def test_vulnerability_export_rejects_invalid_assignee_filter(client, auth_header, admin_user, sample_vulnerabilities):
+def test_vulnerability_export_rejects_finding_filters(client, auth_header, admin_user, sample_vulnerabilities):
     resp = client.get(
         "/api/reports/vulnerabilities/export?assigned_to=not-an-int",
         headers=auth_header(admin_user),
     )
-
     assert resp.status_code == 400
-    payload = resp.get_json()
-    assert payload["error"] == "assigned_to must be a user id or 'unassigned'"
+    assert "finding filter" in resp.get_json()["error"]
+
+
+def test_findings_export_rejects_invalid_assignee_filter(client, auth_header, admin_user, sample_findings):
+    resp = client.get(
+        "/api/reports/findings/export?assigned_to=not-an-int",
+        headers=auth_header(admin_user),
+    )
+    assert resp.status_code == 400
+    assert resp.get_json()["field"] == "assigned_to"
 
 
 def test_artifact_download_with_cookie_auth_only(client, admin_user, sample_vulnerabilities):

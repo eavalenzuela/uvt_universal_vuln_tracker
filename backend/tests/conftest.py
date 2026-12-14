@@ -118,6 +118,8 @@ def sample_product_version(app, admin_user):
 
 @pytest.fixture()
 def sample_vulnerabilities(app, admin_user):
+    """Three catalog CVEs (Critical, High, Medium). Titles keep their v3
+    wording; the statuses now live on ``sample_findings``."""
     now = datetime.now(timezone.utc)
     with app.app_context():
         vulns = [
@@ -125,8 +127,6 @@ def sample_vulnerabilities(app, admin_user):
                 cve_id="CVE-2026-3001",
                 title="Critical Open Vulnerability",
                 severity="Critical",
-                status="Open",
-                assigned_to=admin_user.id,
                 created_by=admin_user.id,
                 updated_at=now - timedelta(days=1),
             ),
@@ -134,7 +134,6 @@ def sample_vulnerabilities(app, admin_user):
                 cve_id="CVE-2026-3002",
                 title="High In Progress Vulnerability",
                 severity="High",
-                status="In Progress",
                 created_by=admin_user.id,
                 updated_at=now - timedelta(days=2),
             ),
@@ -142,7 +141,6 @@ def sample_vulnerabilities(app, admin_user):
                 cve_id="CVE-2026-3003",
                 title="Medium Resolved Vulnerability",
                 severity="Medium",
-                status="Resolved",
                 created_by=admin_user.id,
                 updated_at=now - timedelta(days=20),
             ),
@@ -157,7 +155,7 @@ def sample_vulnerabilities(app, admin_user):
 
 @pytest.fixture()
 def sample_findings(app, admin_user, sample_vulnerabilities, sample_product_version):
-    """One finding per sample vulnerability, with the same status, on a
+    """One finding per sample vulnerability (Open, In Progress, Resolved), on a
     Default-team host that runs the sample product version. The critical one
     is assigned to the admin. Returns the finding ids in the same order."""
     from backend.models import Finding, System, SystemDeployment

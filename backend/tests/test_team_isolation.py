@@ -74,7 +74,6 @@ def _seed_vuln(app, *, team_id: int | None, title: str, cve_id: str | None) -> i
             title=title,
             cve_id=cve_id,
             severity="High",
-            status="Open",
             team_id=team_id,
         )
         db.session.add(v)

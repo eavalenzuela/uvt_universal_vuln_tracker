@@ -1,6 +1,7 @@
 from backend.auth import generate_token, hash_password
 from backend.database import db
-from backend.models import NotificationDeliveryLog, NotificationRule, User, Vulnerability
+from backend.models import Finding, NotificationDeliveryLog, NotificationRule, System, User, Vulnerability
+from backend.services.team_scope import ensure_default_team
 
 
 def _make_user(app, role="Admin"):
@@ -22,11 +23,20 @@ _seed_counter = {"n": 0}
 
 
 def _seed_delivery_log(app, admin, *, success=False):
-    """Create a rule, vulnerability, and delivery log entry."""
+    """Create a rule, a vulnerability with a finding, and a delivery log entry
+    about the finding (deliveries are about findings since v4)."""
     _seed_counter["n"] += 1
     with app.app_context():
-        vuln = Vulnerability(cve_id=f"CVE-2026-7{_seed_counter['n']:03d}", title="Test", severity="High", status="Open", created_by=admin.id)
+        vuln = Vulnerability(cve_id=f"CVE-2026-7{_seed_counter['n']:03d}", title="Test", severity="High", created_by=admin.id)
         db.session.add(vuln)
+        db.session.flush()
+        team_id = ensure_default_team().id
+        name = f"delivery-host-{_seed_counter['n']}"
+        system = System(name=name, system_type="host", identifier=name, team_id=team_id)
+        db.session.add(system)
+        db.session.flush()
+        finding = Finding(vulnerability_id=vuln.id, system_id=system.id, team_id=team_id, status="Open")
+        db.session.add(finding)
         db.session.flush()
 
         rule = NotificationRule(
@@ -41,6 +51,7 @@ def _seed_delivery_log(app, admin, *, success=False):
         log = NotificationDeliveryLog(
             rule_id=rule.id,
             vulnerability_id=vuln.id,
+            finding_id=finding.id,
             event_type="status_change",
             delivery_adapter="webhook",
             success=success,

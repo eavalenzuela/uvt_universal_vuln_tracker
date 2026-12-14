@@ -1,14 +1,15 @@
 import { apiFetch } from "./client.js";
 
-// Filters passed straight through when set. risk_accepted / known_exploited
-// only accept "true" / "false"; anything else is dropped.
+// Catalog filters passed straight through when set. Status, assignee, SLA
+// state and risk acceptance are finding filters (api/findings.js): the
+// catalog refuses them. Boolean filters only accept "true" / "false".
 const LIST_FILTER_PARAMS = [
-  "search", "severity", "status", "attack_complexity", "confidentiality_impact",
-  "integrity_impact", "availability_impact", "assigned_to", "component_ecosystem",
-  "component_name", "component_depth_max", "product_id", "sla_state", "epss_min",
+  "search", "severity", "attack_complexity", "confidentiality_impact",
+  "integrity_impact", "availability_impact", "component_ecosystem",
+  "component_name", "component_depth_max", "product_id", "epss_min",
   "created_from", "created_to", "published_from", "published_to",
 ];
-const BOOLEAN_FILTER_PARAMS = ["risk_accepted", "known_exploited", "in_environment"];
+const BOOLEAN_FILTER_PARAMS = ["known_exploited", "in_environment"];
 
 export async function listVulnerabilities({
   sort = "updated_at",
@@ -33,17 +34,6 @@ export async function listVulnerabilities({
   return apiFetch(`/api/vulnerabilities?${params.toString()}`, { method: "GET" });
 }
 
-export async function listOpenHighCriticalVulnerabilities({ page = 1, page_size = 10, sort = "updated_at", order = "desc" } = {}) {
-  return listVulnerabilities({
-    severity: "Critical,High",
-    status: "Open",
-    page,
-    page_size,
-    sort,
-    order,
-  });
-}
-
 export async function createVulnerability(data) {
   return apiFetch("/api/vulnerabilities", { method: "POST", body: data });
 }
@@ -54,10 +44,6 @@ export async function getVulnerability(id) {
 
 export async function updateVulnerability(id, data) {
   return apiFetch(`/api/vulnerabilities/${id}`, { method: "PUT", body: data });
-}
-
-export async function batchUpdateVulnerabilities(data) {
-  return apiFetch("/api/vulnerabilities/bulk", { method: "PATCH", body: data });
 }
 
 export async function listVulnerabilityActivity(id) {
@@ -151,21 +137,6 @@ export async function deleteSavedVulnerabilityFilter(id) {
   return apiFetch(`/api/vulnerabilities/filters/${id}`, { method: "DELETE" });
 }
 
-
-
-export async function listMergeCandidates(id, { limit = 20 } = {}) {
-  const params = new URLSearchParams();
-  if (limit) params.set("limit", String(limit));
-  return apiFetch(`/api/vulnerabilities/${id}/merge_candidates?${params.toString()}`, { method: "GET" });
-}
-
-export async function mergeVulnerability(targetId, sourceVulnerabilityId, reason) {
-  return apiFetch(`/api/vulnerabilities/${targetId}/merge`, {
-    method: "POST",
-    body: { source_vulnerability_id: sourceVulnerabilityId, reason },
-  });
-}
-
 export async function listVulnerabilityComments(id) {
   return apiFetch(`/api/vulnerabilities/${id}/comments`, { method: "GET" });
 }
@@ -198,14 +169,6 @@ export async function watchVulnerability(id) {
 
 export async function unwatchVulnerability(id, userId) {
   return apiFetch(`/api/vulnerabilities/${id}/watch/${userId}`, { method: "DELETE" });
-}
-
-export async function acceptVulnerabilityRisk(id, { reason, until }) {
-  return apiFetch(`/api/vulnerabilities/${id}/risk-acceptance`, { method: "POST", body: { reason, until } });
-}
-
-export async function revokeVulnerabilityRiskAcceptance(id) {
-  return apiFetch(`/api/vulnerabilities/${id}/risk-acceptance`, { method: "DELETE" });
 }
 
 /** Re-fetch the CVE's facts (NVD, EPSS, KEV) now. */

@@ -6,9 +6,9 @@ from sqlalchemy import desc
 from ..auth import role_required
 from ..rate_limiter import rate_limit
 from ..database import db
-from ..models import NotificationDeliveryLog, NotificationRule, Vulnerability
+from ..models import Finding, NotificationDeliveryLog, NotificationRule
 from ..services.audit import record_audit as _audit
-from ..services.notification_rules import NotificationEvent, trigger_notifications_for_event
+from ..services.finding_notifications import deliver_once
 from ..services.team_scope import team_scope, current_team_id
 from ..serializers.notification_rule_serializers import rule_json as _rule_json
 from .validation import ValidationError, enum_value, error_response, paginate_query, parse_bool, parse_int, required_string
@@ -406,7 +406,7 @@ def delete_rule(rule_id: int):
 @role_required("Admin")
 @rate_limit("RATE_LIMIT_SENSITIVE_LIMIT", "RATE_LIMIT_SENSITIVE_WINDOW_SECONDS", identifier="notification_test_send")
 def test_send(rule_id: int):
-    """Send a test notification using the most recently updated vulnerability.
+    """Dry-run a rule against the most recently updated finding it covers.
     ---
     post:
       summary: Send a test notification for a rule
@@ -431,7 +431,7 @@ def test_send(rule_id: int):
                   sent:
                     type: integer
         400:
-          description: No vulnerabilities available for test
+          description: No findings available for the test
           content:
             application/json:
               schema:
@@ -456,21 +456,17 @@ def test_send(rule_id: int):
                 $ref: '#/components/schemas/Error'
     """
     rule = _get_rule_or_404(rule_id)
-    vuln = Vulnerability.query.order_by(desc(Vulnerability.updated_at)).first()
-    if not vuln:
-        return error_response("No vulnerabilities found to use for test-send", field="vulnerability_id")
+    # A team's rule only ever covers that team's findings.
+    q = Finding.query
+    if rule.team_id is not None:
+        q = q.filter(Finding.team_id == rule.team_id)
+    finding = q.order_by(desc(Finding.updated_at), desc(Finding.id)).first()
+    if not finding:
+        return error_response("No findings to use for a test send", field="finding_id")
 
-    logs = trigger_notifications_for_event(
-        NotificationEvent(
-            event_type="test_send",
-            vulnerability_id=vuln.id,
-            actor_id=request.user.id,
-            new_values={"test_send": True},
-        ),
-        dry_run_rule_id=rule.id,
-    )
+    deliver_once(rule, finding, "test_send", {"test_send": True}, dry_run=True)
     db.session.commit()
-    return jsonify({"ok": True, "sent": len(logs)})
+    return jsonify({"ok": True, "sent": 1})
 
 
 @bp.get("/notification-delivery-logs")
@@ -554,6 +550,7 @@ def list_delivery_logs():
             "id": row.id,
             "rule_id": row.rule_id,
             "vulnerability_id": row.vulnerability_id,
+            "finding_id": row.finding_id,
             "event_type": row.event_type,
             "delivery_adapter": row.delivery_adapter,
             "success": row.success,

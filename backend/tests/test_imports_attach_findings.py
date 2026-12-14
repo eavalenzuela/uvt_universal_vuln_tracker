@@ -1,16 +1,18 @@
-"""Scanner and webhook imports produce findings: linked to the product version
-they came from, with an SLA due date. Before, the webhook's product version was
-stored but never applied, and imported findings never got a due date."""
+"""Scanner and webhook imports produce findings with an SLA due date, and link
+the vulnerability to the product version they came from (app-level tracking).
+Before, the webhook's product version was stored but never applied, and
+imported results never got a due date."""
 import hashlib
 import hmac
 import io
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
-from backend.models import Vulnerability, VulnerabilityVersion
+from backend.models import Finding, Vulnerability, VulnerabilityVersion
 
 TRIVY = {
+    "ArtifactName": "app:1.0",  # the image: the system the findings belong to
     "Results": [{
         "Target": "app:1.0",
         "Vulnerabilities": [
@@ -25,12 +27,19 @@ def _utc(d):
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+def _finding(cve):
+    v = Vulnerability.query.filter_by(cve_id=cve).one()
+    return Finding.query.filter_by(vulnerability_id=v.id).one()
+
+
 def _assert_finding(app, cve, version_id, days):
     with app.app_context():
-        v = Vulnerability.query.filter_by(cve_id=cve).one()
-        assert VulnerabilityVersion.query.filter_by(vulnerability_id=v.id, product_version_id=version_id).count() == 1
-        assert v.sla_due_at is not None
-        assert abs(_utc(v.sla_due_at) - (_utc(v.created_at) + timedelta(days=days))) < timedelta(seconds=5)
+        f = _finding(cve)
+        if version_id is not None:
+            assert VulnerabilityVersion.query.filter_by(
+                vulnerability_id=f.vulnerability_id, product_version_id=version_id).count() == 1
+        assert f.sla_due_at is not None
+        assert abs(_utc(f.sla_due_at) - (_utc(f.first_seen_at) + timedelta(days=days))) < timedelta(seconds=5)
 
 
 def test_scanner_import_links_findings_and_sets_sla(app, client, admin_user, auth_header, sample_product_version):
@@ -48,7 +57,7 @@ def test_scanner_import_links_findings_and_sets_sla(app, client, admin_user, aut
 
     # Re-importing the same scan neither duplicates links nor moves due dates.
     with app.app_context():
-        before = _utc(Vulnerability.query.filter_by(cve_id="CVE-2026-7001").one().sla_due_at)
+        before = _utc(_finding("CVE-2026-7001").sla_due_at)
     client.post(
         "/api/imports/trivy",
         data={"file": (io.BytesIO(json.dumps(TRIVY).encode()), "trivy.json"), "product_version_id": str(version.id)},
@@ -56,7 +65,7 @@ def test_scanner_import_links_findings_and_sets_sla(app, client, admin_user, aut
     )
     _assert_finding(app, "CVE-2026-7001", version.id, 7)
     with app.app_context():
-        assert _utc(Vulnerability.query.filter_by(cve_id="CVE-2026-7001").one().sla_due_at) == before
+        assert _utc(_finding("CVE-2026-7001").sla_due_at) == before
 
 
 def test_scanner_import_rejects_unknown_or_bad_version(app, client, admin_user, auth_header):
@@ -69,8 +78,7 @@ def test_scanner_import_rejects_unknown_or_bad_version(app, client, admin_user, 
     # Without a version the import still works (unlinked findings, with SLA).
     res = client.post("/api/imports/trivy", data={"file": upload()}, headers=h, content_type="multipart/form-data")
     assert res.status_code == 202
-    with app.app_context():
-        assert Vulnerability.query.filter_by(cve_id="CVE-2026-7001").one().sla_due_at is not None
+    _assert_finding(app, "CVE-2026-7001", None, 7)
 
 
 def test_webhook_applies_its_product_version(app, client, admin_user, auth_header, sample_product_version):
@@ -90,20 +98,25 @@ def test_webhook_applies_its_product_version(app, client, admin_user, auth_heade
     _assert_finding(app, "CVE-2026-7001", version.id, 7)
 
 
-def test_link_to_a_product_with_a_stricter_override_shortens_the_sla(app, client, admin_user, auth_header, sample_product_version):
+def test_product_override_reaches_findings_on_systems_that_run_the_product(app, client, admin_user, auth_header, sample_product_version):
+    from backend.database import db
+    from backend.models import SystemDeployment
+
     product, version = sample_product_version
     h = auth_header(admin_user)
-    client.put("/api/sla_policy", json={
+    policy = {
         "global": {"Critical": 7, "High": 14, "Medium": 30, "Low": 60, "None": 90},
         "overrides": [{"product_id": product.id, "severity": "Low", "days": 10}],
         "due_soon_days": 7,
-    }, headers=h)
+    }
+    client.put("/api/sla_policy", json=policy, headers=h)
     client.post("/api/imports/trivy", data={"file": (io.BytesIO(json.dumps(TRIVY).encode()), "t.json")},
                 headers=h, content_type="multipart/form-data")
+    _assert_finding(app, "CVE-2026-7002", None, 60)  # the image runs no product yet
+
     with app.app_context():
-        assert abs(_utc(Vulnerability.query.filter_by(cve_id="CVE-2026-7002").one().sla_due_at)
-                   - datetime.now(timezone.utc) - timedelta(days=60)) < timedelta(minutes=1)
-    client.post("/api/imports/trivy", data={"file": (io.BytesIO(json.dumps(TRIVY).encode()), "t.json"),
-                                            "product_version_id": str(version.id)},
-                headers=h, content_type="multipart/form-data")
-    _assert_finding(app, "CVE-2026-7002", version.id, 10)
+        db.session.add(SystemDeployment(system_id=_finding("CVE-2026-7002").system_id, product_version_id=version.id))
+        db.session.commit()
+    resp = client.put("/api/sla_policy", json={**policy, "recompute_open": True}, headers=h)
+    assert resp.status_code == 200, resp.get_json()
+    _assert_finding(app, "CVE-2026-7002", None, 10)

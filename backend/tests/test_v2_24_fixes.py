@@ -258,13 +258,13 @@ def test_contradictory_severity_and_cvss_are_reported():
 
 
 # ---------------------------------------------------------------------------
-# FN-17 — risk acceptance had no expiry, approver, or reason
+# FN-17 — risk acceptance had no expiry, approver, or reason (on findings since v4)
 # ---------------------------------------------------------------------------
 
-def test_risk_acceptance_requires_an_expiry(client, admin_user, auth_header, sample_vulnerabilities):
-    vuln = sample_vulnerabilities[0]
+def test_risk_acceptance_requires_an_expiry(client, admin_user, auth_header, sample_findings):
+    fid = sample_findings[0]
     response = client.post(
-        f"/api/vulnerabilities/{vuln.id}/risk-acceptance",
+        f"/api/findings/{fid}/risk-acceptance",
         json={"reason": "Compensating control in place at the edge proxy."},
         headers=auth_header(admin_user),
     )
@@ -272,20 +272,20 @@ def test_risk_acceptance_requires_an_expiry(client, admin_user, auth_header, sam
     assert "expiry" in response.get_json()["error"].lower()
 
 
-def test_risk_acceptance_requires_a_substantive_reason(client, admin_user, auth_header, sample_vulnerabilities):
-    vuln = sample_vulnerabilities[0]
+def test_risk_acceptance_requires_a_substantive_reason(client, admin_user, auth_header, sample_findings):
+    fid = sample_findings[0]
     response = client.post(
-        f"/api/vulnerabilities/{vuln.id}/risk-acceptance",
+        f"/api/findings/{fid}/risk-acceptance",
         json={"reason": "wontfix", "until": "2027-01-01T00:00:00Z"},
         headers=auth_header(admin_user),
     )
     assert response.status_code == 400
 
 
-def test_risk_acceptance_records_who_why_and_until(app, client, admin_user, auth_header, sample_vulnerabilities):
-    vuln_id = sample_vulnerabilities[0].id
+def test_risk_acceptance_records_who_why_and_until(app, client, admin_user, auth_header, sample_findings):
+    fid = sample_findings[0]
     response = client.post(
-        f"/api/vulnerabilities/{vuln_id}/risk-acceptance",
+        f"/api/findings/{fid}/risk-acceptance",
         json={
             "reason": "Mitigated by the WAF rule shipped in change CHG-4471.",
             # Relative, not a fixed date: a hard-coded "2026-12-01" turned into a
@@ -297,39 +297,39 @@ def test_risk_acceptance_records_who_why_and_until(app, client, admin_user, auth
     assert response.status_code == 200, response.get_json()
 
     with app.app_context():
-        from backend.models import Vulnerability
-        stored = db.session.get(Vulnerability, vuln_id)
+        from backend.models import Finding
+        stored = db.session.get(Finding, fid)
         assert stored.risk_accepted is True
         assert stored.risk_accepted_by == admin_user.id
         assert stored.risk_accepted_until is not None
         assert "CHG-4471" in stored.risk_acceptance_reason
 
 
-def test_risk_acceptance_can_be_revoked(client, admin_user, auth_header, sample_vulnerabilities):
-    vuln_id = sample_vulnerabilities[0].id
+def test_risk_acceptance_can_be_revoked(client, admin_user, auth_header, sample_findings):
+    fid = sample_findings[0]
     client.post(
-        f"/api/vulnerabilities/{vuln_id}/risk-acceptance",
-        json={"reason": "Accepted pending vendor patch in Q4.", "until": "2026-12-01T00:00:00Z"},
+        f"/api/findings/{fid}/risk-acceptance",
+        json={"reason": "Accepted pending vendor patch in Q4.", "until": (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")},
         headers=auth_header(admin_user),
     )
     response = client.delete(
-        f"/api/vulnerabilities/{vuln_id}/risk-acceptance", headers=auth_header(admin_user)
+        f"/api/findings/{fid}/risk-acceptance", headers=auth_header(admin_user)
     )
     assert response.status_code == 200
     assert response.get_json()["risk_accepted"] is False
 
 
 # ---------------------------------------------------------------------------
-# FN-17 — evidence attachments
+# FN-17 — evidence attachments (on findings since v4)
 # ---------------------------------------------------------------------------
 
-def test_attachment_rejects_a_disallowed_type(client, admin_user, auth_header, sample_vulnerabilities):
+def test_attachment_rejects_a_disallowed_type(client, admin_user, auth_header, sample_findings):
     """HTML and SVG must not be storable: they execute in our origin."""
     import io
 
-    vuln_id = sample_vulnerabilities[0].id
+    fid = sample_findings[0]
     response = client.post(
-        f"/api/vulnerabilities/{vuln_id}/attachments",
+        f"/api/findings/{fid}/attachments",
         data={"file": (io.BytesIO(b"<script>alert(1)</script>"), "evil.html")},
         headers=auth_header(admin_user),
         content_type="multipart/form-data",
@@ -338,15 +338,15 @@ def test_attachment_rejects_a_disallowed_type(client, admin_user, auth_header, s
     assert "not an accepted attachment type" in response.get_json()["error"]
 
 
-def test_attachment_round_trip(client, admin_user, auth_header, sample_vulnerabilities):
+def test_attachment_round_trip(client, admin_user, auth_header, sample_findings):
     import hashlib
     import io
 
-    vuln_id = sample_vulnerabilities[0].id
+    fid = sample_findings[0]
     payload = b"nmap scan output\nport 443 open\n"
 
     upload = client.post(
-        f"/api/vulnerabilities/{vuln_id}/attachments",
+        f"/api/findings/{fid}/attachments",
         data={"file": (io.BytesIO(payload), "scan.log"), "description": "Initial scan"},
         headers=auth_header(admin_user),
         content_type="multipart/form-data",
@@ -357,7 +357,7 @@ def test_attachment_round_trip(client, admin_user, auth_header, sample_vulnerabi
     assert body["size_bytes"] == len(payload)
 
     listing = client.get(
-        f"/api/vulnerabilities/{vuln_id}/attachments", headers=auth_header(admin_user)
+        f"/api/findings/{fid}/attachments", headers=auth_header(admin_user)
     ).get_json()
     assert len(listing["items"]) == 1
 

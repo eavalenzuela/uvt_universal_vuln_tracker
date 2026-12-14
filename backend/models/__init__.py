@@ -37,7 +37,6 @@ from .vulnerabilities import (
     VulnerabilityTerminalImpact,
     VulnerabilitySource,
     SlaPolicy,
-    VulnerabilityAttachment,
 )
 
 from .systems import (
@@ -56,7 +55,6 @@ from .notifications import (
     Notification,
     NotificationRule,
     NotificationDeliveryLog,
-    NotificationDeliveryCheckpoint,
     FindingNotificationCheckpoint,
 )
 
@@ -130,11 +128,9 @@ __all__ = [
     "VulnerabilityTerminalImpact",
     "VulnerabilitySource",
     "SlaPolicy",
-    "VulnerabilityAttachment",
     "Notification",
     "NotificationRule",
     "NotificationDeliveryLog",
-    "NotificationDeliveryCheckpoint",
     "PluginConfig",
     "PluginRun",
     "PluginRunArtifact",
