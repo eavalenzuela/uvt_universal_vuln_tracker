@@ -95,9 +95,11 @@ def test_product_vulnerabilities_per_version(app, client, auth_header, teams):  
     assert _by_cve(client.get("/api/vulnerabilities?page_size=50", headers=hb))["CVE-2099-0003"]["affected_versions_count"] == 0
 
 
-def test_cvss_vector_and_cwe_are_editable(app, client, auth_header, teams):  # noqa: F811
-    h = auth_header(teams["analyst_a"])
-    vid = client.post("/api/vulnerabilities", json={"title": "Edit me", "cve_id": "CVE-2099-0777"}, headers=h).get_json()["id"]
+def test_cvss_vector_and_cwe_are_editable(app, client, auth_header, teams, admin_user):  # noqa: F811
+    # A shared CVE: an Admin edits it (v4.7.1); the Analyst who added it cannot.
+    vid = client.post("/api/vulnerabilities", json={"title": "Edit me", "cve_id": "CVE-2099-0777"},
+                      headers=auth_header(teams["analyst_a"])).get_json()["id"]
+    h = auth_header(admin_user)
     ok = client.put(f"/api/vulnerabilities/{vid}", json={"cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "cwe_id": "cwe-79"}, headers=h)
     assert ok.status_code == 200, ok.get_json()
     body = client.get(f"/api/vulnerabilities/{vid}", headers=h).get_json()

@@ -240,3 +240,76 @@ def product_version_visible(product_version_id: int | None, user: User | None = 
     # Same rule as the product pages (team_scope without the shared pool):
     # a product with no team is visible to admins only.
     return is_admin(user) or (product.team_id is not None and product.team_id in team_ids_for_user(user))
+
+
+# ---------------------------------------------------------------------------
+# v4.7.1 scope review: shared CVE rows, notes, watchers, people
+# ---------------------------------------------------------------------------
+
+def can_edit_vulnerability(user: User | None, vuln) -> bool:
+    """Who may change a vulnerability's facts or delete it.
+
+    A CVE (``team_id`` NULL) is shared by every team, so only Admins edit or
+    delete it; an Analyst who disagrees for one system overrides the
+    severity on that finding. A team's own advisory is editable by Analysts
+    of that team (the caller already passed the visibility check).
+    Refreshing facts from the feeds (enrich) stays open to Analysts.
+    """
+    if is_admin(user):
+        return True
+    if user is None or getattr(user, "role", None) != "Analyst":
+        return False
+    return vuln.team_id is not None and vuln.team_id in team_ids_for_user(user)
+
+
+def can_see_vulnerability(user: User | None, vuln) -> bool:
+    """Admins, anyone for a shared CVE, members for a team advisory."""
+    if user is None:
+        return False
+    return is_admin(user) or vuln.team_id is None or vuln.team_id in team_ids_for_user(user)
+
+
+def teammate_ids(user: User | None) -> set[int]:
+    """Ids of the users who share at least one team with ``user`` (themself
+    included)."""
+    if user is None:
+        return set()
+    ids = team_ids_for_user(user)
+    found = {user.id}
+    if ids:
+        found |= {uid for (uid,) in db.session.query(UserTeam.user_id).filter(UserTeam.team_id.in_(ids)).distinct()}
+    return found
+
+
+def person_visible(viewer: User | None, person_id: int | None, *, teammates: set[int] | None = None) -> bool:
+    """Whether ``viewer`` may see who ``person_id`` is. Admins see everyone;
+    others see themselves, their teammates and Admins. Someone in only
+    other teams appears as "a user in another team"."""
+    if person_id is None or viewer is None:
+        return person_id is None
+    if is_admin(viewer) or person_id == viewer.id:
+        return True
+    if teammates is None:
+        teammates = teammate_ids(viewer)
+    if person_id in teammates:
+        return True
+    person = db.session.get(User, person_id)
+    return is_admin(person)
+
+
+def note_visible(user: User | None, note) -> bool:
+    """A note on a vulnerability: its team's members and Admins."""
+    if is_admin(user):
+        return True
+    return note.team_id is not None and note.team_id in team_ids_for_user(user)
+
+
+def scope_notes(query, user: User | None):
+    """Restrict a VulnerabilityComment query to the notes ``user`` may read."""
+    from backend.models import VulnerabilityComment
+    if is_admin(user):
+        return query
+    ids = team_ids_for_user(user)
+    if not ids:
+        return query.filter(False)
+    return query.filter(VulnerabilityComment.team_id.in_(ids))

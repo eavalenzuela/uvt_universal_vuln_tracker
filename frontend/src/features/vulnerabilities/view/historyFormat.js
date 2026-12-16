@@ -54,7 +54,7 @@ const ACTION_LABELS = {
 };
 
 // Bookkeeping that changes on every save and says nothing to a reader.
-const IGNORED_FIELDS = new Set(["field_diff", "updated_at", "created_at", "id", "previous_signoff_cleared"]);
+const IGNORED_FIELDS = new Set(["field_diff", "updated_at", "created_at", "id", "previous_signoff_cleared", "vulnerability_id", "mapping_id"]);
 // Fields holding a user id, shown as the user's name.
 const USER_FIELDS = new Set(["assigned_to", "accepted_by", "risk_accepted_by", "severity_override_by", "signed_off_by", "author_id"]);
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

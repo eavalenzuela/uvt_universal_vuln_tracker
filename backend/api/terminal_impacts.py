@@ -4,7 +4,11 @@ from sqlalchemy import asc
 from ..database import db
 from ..models import TerminalImpact, Vulnerability, VulnerabilityTerminalImpact
 from ..auth import login_required, role_required
-from ..services.team_scope import get_vulnerability_or_404
+from ..services.team_scope import can_edit_vulnerability, get_vulnerability_or_404
+
+# v4.7.1: terminal impacts describe the CVE itself, so on a shared CVE only an
+# Admin changes them (a team's own advisory: its Analysts too).
+_SHARED_CVE_ADMIN_ONLY = "Only an Admin can change the impacts of a shared CVE."
 from ..services.audit import record_audit
 from .validation import ValidationError, error_response, required_string
 
@@ -323,7 +327,9 @@ def attach_vulnerability_terminal_impacts(vuln_id: int):
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    get_vulnerability_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
+    if not can_edit_vulnerability(request.user, vuln):
+        return error_response(_SHARED_CVE_ADMIN_ONLY, status_code=403)
     data = request.get_json(silent=True) or {}
     impact_ids = data.get("terminal_impact_ids") or []
     added = 0
@@ -400,7 +406,9 @@ def update_vulnerability_terminal_impact(vuln_id: int, mapping_id: int):
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    get_vulnerability_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
+    if not can_edit_vulnerability(request.user, vuln):
+        return error_response(_SHARED_CVE_ADMIN_ONLY, status_code=403)
     mapping = VulnerabilityTerminalImpact.query.filter_by(id=mapping_id, vulnerability_id=vuln_id).first_or_404()
     data = request.get_json(silent=True) or {}
 
@@ -449,7 +457,9 @@ def delete_vulnerability_terminal_impact(vuln_id: int, mapping_id: int):
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    get_vulnerability_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
+    if not can_edit_vulnerability(request.user, vuln):
+        return error_response(_SHARED_CVE_ADMIN_ONLY, status_code=403)
     mapping = VulnerabilityTerminalImpact.query.filter_by(id=mapping_id, vulnerability_id=vuln_id).first_or_404()
     db.session.delete(mapping)
     db.session.commit()

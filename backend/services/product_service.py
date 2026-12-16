@@ -253,6 +253,7 @@ def delete_product(product_id: int):
 
 def list_versions(product_id: int):
     """Return versions for a product ordered by version string."""
+    get_product(product_id)  # 404 unless the caller can see the product (v4.7.1)
     return (
         ProductVersion.query
         .filter_by(product_id=product_id)
@@ -263,6 +264,7 @@ def list_versions(product_id: int):
 
 def create_version(product_id: int, version: str, release_date: str | None, is_active: bool = True):
     """Create a product version. Raises ValidationError on duplicate/integrity issues."""
+    get_product(product_id)  # 404 unless visible
     version = (version or "").strip()
     if not version:
         raise ValidationError(error="version is required", field="version")
@@ -294,6 +296,7 @@ def update_version(product_id: int, version_id: int, data: dict):
 
     Raises ValidationError on invalid input or integrity constraint violations.
     """
+    get_product(product_id)  # 404 unless visible
     v = ProductVersion.query.filter_by(product_id=product_id, id=version_id).first_or_404()
     old_values = model_snapshot(v)
 
@@ -324,6 +327,7 @@ def update_version(product_id: int, version_id: int, data: dict):
 
 def delete_version(product_id: int, version_id: int):
     """Delete a product version and return a snapshot of the old record."""
+    get_product(product_id)  # 404 unless visible
     v = ProductVersion.query.filter_by(product_id=product_id, id=version_id).first_or_404()
     snapshot = model_snapshot(v)
     record_audit("DELETE", "product_versions", v.id, old_values=snapshot)

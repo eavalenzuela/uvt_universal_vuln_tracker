@@ -175,6 +175,10 @@ def delete_team(team_id: int):
             details=owned, status_code=409,
         )
 
+    # Its notes on shared CVEs go with it (v4.7.1): only its members could
+    # read them. Explicit, since SQLite may not enforce the FK cascade.
+    from ..models import VulnerabilityComment
+    VulnerabilityComment.query.filter_by(team_id=team_id).delete(synchronize_session=False)
     db.session.delete(team)
     db.session.commit()
     _audit("team.delete", "teams", team_id)

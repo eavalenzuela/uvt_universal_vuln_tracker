@@ -43,7 +43,14 @@ def parse_mentions(text: str | None) -> set[str]:
     return {match.group(1) for match in MENTION_PATTERN.finditer(text)}
 
 
-def trigger_mention_notifications(*, vulnerability_id: int, actor_id: int | None, comment_id: int, comment_text: str) -> list[Notification]:
+def trigger_mention_notifications(
+    *, vulnerability_id: int, actor_id: int | None, comment_id: int, comment_text: str, team_id: int | None,
+) -> list[Notification]:
+    """Notify the users @-mentioned in a note who can read it: members of the
+    note's team, and Admins (v4.7.1). Anyone else is skipped, so a mention
+    neither reaches them nor tells them the note exists."""
+    from .team_scope import is_admin, team_ids_for_user
+
     mentioned_usernames = parse_mentions(comment_text)
     if not mentioned_usernames:
         return []
@@ -52,6 +59,8 @@ def trigger_mention_notifications(*, vulnerability_id: int, actor_id: int | None
     notifications: list[Notification] = []
     for user in users:
         if actor_id is not None and user.id == actor_id:
+            continue
+        if not is_admin(user) and (team_id is None or team_id not in team_ids_for_user(user)):
             continue
         row = Notification(
             user_id=user.id,
@@ -230,9 +239,14 @@ def notify_watchers_for_event(event: NotificationEvent, vulnerability: Vulnerabi
         .all()
     )
 
+    from .team_scope import can_see_vulnerability
+
     notifications: list[Notification] = []
     for _watcher, user, prefs in rows:
         if event.actor_id is not None and user.id == event.actor_id:
+            continue
+        # A team advisory's watcher who has since left the team (v4.7.1).
+        if not can_see_vulnerability(user, vulnerability):
             continue
         if prefs is not None and not prefs.notify_on_watched_vuln_update:
             continue

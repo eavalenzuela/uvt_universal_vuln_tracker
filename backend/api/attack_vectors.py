@@ -92,7 +92,7 @@ def create_attack_vector():
     try:
         name = required_string(data, "name")
     except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
+        return error_response(exc.error, field=exc.field, details=exc.details, status_code=exc.status_code)
 
     vector = svc_create(name=name, description=data.get("description"))
     return jsonify(_attack_vector_json(vector)), 201
@@ -181,7 +181,7 @@ def update_attack_vector(vector_id: int):
     try:
         vector = svc_update(vector_id, data)
     except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
+        return error_response(exc.error, field=exc.field, details=exc.details, status_code=exc.status_code)
     return jsonify(_attack_vector_json(vector))
 
 
@@ -309,7 +309,7 @@ def attach_vulnerability_attack_vectors(vuln_id: int):
     try:
         added = svc_attach(vuln_id, mappings)
     except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
+        return error_response(exc.error, field=exc.field, details=exc.details, status_code=exc.status_code)
     return jsonify({"ok": True, "added": added})
 
 
@@ -363,7 +363,7 @@ def update_vulnerability_attack_vector(vuln_id: int, mapping_id: int):
     try:
         mapping = svc_update_mapping(vuln_id, mapping_id, data)
     except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
+        return error_response(exc.error, field=exc.field, details=exc.details, status_code=exc.status_code)
     return jsonify(serialize_mapping(mapping))
 
 

@@ -6,7 +6,6 @@ from sqlalchemy.exc import IntegrityError
 
 from ..database import db
 from ..models import (
-    AuditLog,
     Vulnerability,
     VulnerabilityVersion,
     VulnerabilityAttackVector,
@@ -28,7 +27,14 @@ from ..services.cve_enrichment import (
 from ..rate_limiter import rate_limit
 from .validation import ValidationError, error_response, parse_query_bool
 from ..services.vulnerability_query import build_vulnerability_query
-from ..services.team_scope import get_vulnerability_or_404 as _get_vuln_or_404, product_version_visible, team_scope
+from ..services.team_scope import (
+    can_edit_vulnerability,
+    get_vulnerability_or_404 as _get_vuln_or_404,
+    person_visible,
+    product_version_visible,
+    team_scope,
+)
+from ..services.vuln_activity import OTHER_TEAM_LABEL, vulnerability_activity, vulnerability_history
 from ..services.severity_consistency import check_severity_consistency
 from ..services.vuln_catalog import finding_stats_for as _finding_stats_for
 from ..services.vulnerability_service import (
@@ -44,6 +50,12 @@ from ..serializers.vulnerability_serializers import (
 bp = Blueprint("vulns_api", __name__, url_prefix="/api")
 
 MAX_PAGE_SIZE = 100
+
+# v4.7.1: a CVE row is shared by every team.
+SHARED_CVE_ADMIN_ONLY = (
+    "Only an Admin can change or delete a shared CVE. To change the severity "
+    "for one of your systems, override it on that finding."
+)
 
 
 def _is_empty_value(value):
@@ -665,8 +677,10 @@ def get_vulnerability(vuln_id: int):
         "availability_impact": v.availability_impact,
         "published_date": v.published_date.isoformat() if v.published_date else None,
         "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
-        "created_by": v.created_by,
-        "creator_username": v.creator.username if v.creator else None,
+        "created_by": v.created_by if person_visible(request.user, v.created_by) else None,
+        "creator_username": (v.creator.username if person_visible(request.user, v.created_by) else OTHER_TEAM_LABEL)
+        if v.creator else None,
+        "can_edit": can_edit_vulnerability(request.user, v),
         "created_at": v.created_at.isoformat(),
         "updated_at": v.updated_at.isoformat(),
         "team_id": getattr(v, "team_id", None),
@@ -740,35 +754,9 @@ def get_vulnerability_activity(vuln_id: int):
           description: Vulnerability not found
     """
     _get_vuln_or_404(vuln_id)
-
-    logs = (
-        AuditLog.query
-        .filter(
-            AuditLog.table_name.in_(["vulnerabilities", "vulnerability_versions"]),
-            AuditLog.record_id == vuln_id,
-        )
-        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-        .limit(250)
-        .all()
-    )
-
-    return jsonify([
-        {
-            "id": log.id,
-            "action": log.action,
-            "table_name": log.table_name,
-            "record_id": log.record_id,
-            "old_values": log.old_values,
-            "new_values": log.new_values,
-            "created_at": log.created_at.isoformat() if log.created_at else None,
-            "user": {
-                "id": log.user.id,
-                "username": log.user.username,
-                "email": log.user.email,
-            } if log.user else None,
-        }
-        for log in logs
-    ])
+    # Links to other teams' app versions and people outside the caller's
+    # teams are not shown (v4.7.1).
+    return jsonify(vulnerability_activity(vuln_id, request.user))
 
 
 @bp.get("/vulnerabilities/<int:vuln_id>/history")
@@ -801,18 +789,8 @@ def get_vulnerability_history(vuln_id: int):
           description: Vulnerability not found
     """
     _get_vuln_or_404(vuln_id)
-    logs = (
-        AuditLog.query
-        .filter(
-            AuditLog.table_name == "vulnerabilities",
-            AuditLog.record_id == vuln_id,
-        )
-        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-        .limit(250)
-        .all()
-    )
+    return jsonify(vulnerability_history(vuln_id, request.user))
 
-    return jsonify([_serialize_vulnerability_history_item(log) for log in logs])
 
 @bp.put("/vulnerabilities/<int:vuln_id>")
 @role_required("Admin", "Analyst")
@@ -887,11 +865,13 @@ def update_vulnerability(vuln_id: int):
         401:
           description: Unauthorized
         403:
-          description: Forbidden — requires Admin or Analyst role
+          description: Forbidden — requires Admin or Analyst role; a shared CVE (no team) only an Admin may change
         404:
           description: Vulnerability not found
     """
     v = _get_vuln_or_404(vuln_id)
+    if not can_edit_vulnerability(request.user, v):
+        return error_response(SHARED_CVE_ADMIN_ONLY, status_code=403)
     data = request.get_json(silent=True) or {}
 
     def snapshot():
@@ -955,11 +935,13 @@ def delete_vulnerability(vuln_id: int):
         401:
           description: Unauthorized
         403:
-          description: Forbidden — requires Admin or Analyst role
+          description: Forbidden — requires Admin or Analyst role; a shared CVE (no team) only an Admin may delete
         404:
           description: Vulnerability not found
     """
     v = _get_vuln_or_404(vuln_id)
+    if not can_edit_vulnerability(request.user, v):
+        return error_response(SHARED_CVE_ADMIN_ONLY, status_code=403)
     old = model_snapshot(v)
 
     record_audit("DELETE", "vulnerabilities", v.id, old_values=old, new_values=None)

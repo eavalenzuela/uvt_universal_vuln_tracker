@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, abort, jsonify, request
 from sqlalchemy import asc
 
 from ..database import db
@@ -7,7 +7,7 @@ from ..models import (
     VulnerabilityComment,
 )
 from ..auth import login_required, role_required
-from ..services.team_scope import get_vulnerability_or_404
+from ..services.team_scope import get_vulnerability_or_404, note_visible, scope_notes, team_for_new_record
 from ..services.audit import record_audit
 from ..services.notification_rules import trigger_mention_notifications
 from .validation import ValidationError, error_response, required_string
@@ -54,9 +54,9 @@ def list_vulnerability_comments(vuln_id: int):
           description: Vulnerability not found
     """
     get_vulnerability_or_404(vuln_id)
+    # v4.7.1: notes belong to a team; a shared CVE shows each team its own.
     comments = (
-        VulnerabilityComment.query
-        .filter_by(vulnerability_id=vuln_id)
+        scope_notes(VulnerabilityComment.query.filter_by(vulnerability_id=vuln_id), request.user)
         .order_by(asc(VulnerabilityComment.created_at), asc(VulnerabilityComment.id))
         .all()
     )
@@ -90,6 +90,12 @@ def create_vulnerability_comment(vuln_id: int):
                 body:
                   type: string
                   description: Comment text (supports @mentions)
+                team_id:
+                  type: integer
+                  description: >-
+                    The team the note belongs to (only its members and Admins see it).
+                    Defaults to the caller's active team; a team advisory's notes always
+                    belong to its team.
       responses:
         201:
           description: Comment created
@@ -110,16 +116,18 @@ def create_vulnerability_comment(vuln_id: int):
         404:
           description: Vulnerability not found
     """
-    get_vulnerability_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
     data = request.get_json(silent=True) or {}
     try:
         body = required_string(data, "body")
+        team_id = vuln.team_id if vuln.team_id is not None else team_for_new_record(data.get("team_id"), request.user)
     except ValidationError as exc:
-        return error_response(exc.error, field=exc.field, details=exc.details)
+        return error_response(exc.error, field=exc.field, details=exc.details, status_code=exc.status_code)
 
     comment = VulnerabilityComment(
         vulnerability_id=vuln_id,
         author_id=request.user.id,
+        team_id=team_id,
         body=body,
         updated_by=request.user.id,
     )
@@ -131,6 +139,7 @@ def create_vulnerability_comment(vuln_id: int):
         actor_id=request.user.id,
         comment_id=comment.id,
         comment_text=body,
+        team_id=comment.team_id,
     )
 
     record_audit("CREATE", "vulnerability_comments", comment.id, old_values=None, new_values={"body": comment.body})
@@ -191,6 +200,8 @@ def update_vulnerability_comment(vuln_id: int, comment_id: int):
     """
     get_vulnerability_or_404(vuln_id)
     comment = VulnerabilityComment.query.filter_by(id=comment_id, vulnerability_id=vuln_id).first_or_404()
+    if not note_visible(request.user, comment):
+        abort(404)
     if not _can_moderate_comment(request.user, comment):
         return error_response("Not permitted to edit this comment", status_code=403)
 
@@ -209,6 +220,7 @@ def update_vulnerability_comment(vuln_id: int, comment_id: int):
         actor_id=request.user.id,
         comment_id=comment.id,
         comment_text=body,
+        team_id=comment.team_id,
     )
 
     record_audit("UPDATE", "vulnerability_comments", comment.id, old_values=old_values, new_values={"body": comment.body})
@@ -252,6 +264,8 @@ def delete_vulnerability_comment(vuln_id: int, comment_id: int):
     """
     get_vulnerability_or_404(vuln_id)
     comment = VulnerabilityComment.query.filter_by(id=comment_id, vulnerability_id=vuln_id).first_or_404()
+    if not note_visible(request.user, comment):
+        abort(404)
     if not _can_moderate_comment(request.user, comment):
         return error_response("Not permitted to delete this comment", status_code=403)
 

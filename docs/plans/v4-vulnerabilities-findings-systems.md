@@ -126,19 +126,38 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    creator's team. `OIDC_TEAM_MAPPING` (group → team slug) syncs membership
    of the mapped teams at every SSO sign-in and leaves other memberships
    alone. A user in no team sees the CVE catalog only and is told so.
-   Next, v4.7.1 (scope review): shared CVE rows editable by Admins only,
-   notes/watchers/mentions/history scoped per team, per-endpoint isolation
-   matrix test.
-   Known from step 4: notes (comments) and watchers on a shared CVE row are
-   visible across teams (the UI says so). (Links from a CVE to
-   app versions, per-version attack vectors and the list's `product_id`
-   filter are already scoped to the caller's products, v4.5.0.)
+   ✅ v4.7.1 (scope review): a shared CVE row (no team) is edited and
+   deleted by Admins only, as are its catalog-level attack vectors (no app
+   version) and impacts; Analysts override severity on their findings,
+   still refresh facts from the feeds, and manage their own app-version links
+   and a team advisory's facts. Notes carry a team (migration 0011: the
+   advisory's team, else the author's default) and each team sees only its
+   own (Admins all), in the list, search and mentions; a mention reaches only
+   people who can read the note. The watcher list shows teammates and Admins;
+   nobody is made to watch an advisory they cannot see, and a watcher who
+   left the team is not notified. Activity and history hide other teams' app
+   links (an Admin's attach across teams is cut to the caller's versions) and
+   name people outside the caller's teams "someone in another team".
+   Version-link audits are recorded against the vulnerability with its id in
+   the values (older edits/removals of links are left out). Deleting a team
+   deletes its notes. The isolation matrix (`test_scope_review.py`) calls
+   every route taking a team-owned id as another team's Analyst and Viewer
+   and expects 404; it found product-version list/create/edit/delete
+   unscoped and the attack-vector mapping service looking vulnerabilities up
+   unscoped, both fixed.
 7. **Deployments → findings** (approved 2026-12-13). When a system runs a product version
    that is affected by a vulnerability, create the finding on the system
    automatically (source "deployment of App 1.2"), and resolve it when the
    system moves to a fixed version.
 
 ## Decided along the way
+
+- 2026-12-16 (v4.7.1): a CVE row is shared, so only Admins change its facts
+  or delete it (also its catalog-level attack vectors and impacts). An
+  Analyst who disagrees for one system overrides the severity on that
+  finding; refreshing facts from NVD/EPSS/KEV stays open to Analysts, and a
+  team's own advisory stays editable by its Analysts. Notes on a vulnerability
+  belong to a team; Admins see everyone, everyone sees Admins.
 
 - 2026-12-13 (v4.6.1): `vulnerabilities.team_id` stays, though the plan
   listed it with the workflow columns to drop: NULL for a CVE (shared catalog), a team id for a

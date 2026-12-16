@@ -5,11 +5,23 @@ from __future__ import annotations
 from sqlalchemy import asc
 
 from ..database import db
-from ..models import AttackVector, Vulnerability, VulnerabilityAttackVector, ProductVersion
+from ..models import AttackVector, VulnerabilityAttackVector, ProductVersion
 from ..api.validation import ValidationError, parse_int
 from ..services.audit import record_audit
-from ..services.team_scope import product_version_visible
-from flask import abort
+from ..services.team_scope import can_edit_vulnerability, get_vulnerability_or_404, product_version_visible
+from flask import abort, request
+
+# v4.7.1: an attack vector not tied to an app version describes the CVE
+# itself; on a shared CVE only an Admin may add, change or remove one.
+_CATALOG_LEVEL_ADMIN_ONLY = (
+    "Only an Admin can change the attack vectors of a shared CVE itself. "
+    "Tie it to one of your app versions instead."
+)
+
+
+def _check_catalog_level(vuln, product_version_id) -> None:
+    if product_version_id is None and not can_edit_vulnerability(getattr(request, "user", None), vuln):
+        raise ValidationError(error=_CATALOG_LEVEL_ADMIN_ONLY, field="product_version_id", status_code=403)
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +85,7 @@ def delete_attack_vector(vector_id: int) -> dict:
 
 def list_vulnerability_attack_vectors(vuln_id: int) -> list[VulnerabilityAttackVector]:
     """Return all attack-vector mappings for a given vulnerability."""
-    Vulnerability.query.get_or_404(vuln_id)
+    get_vulnerability_or_404(vuln_id)
     return [m for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=vuln_id).all()
             if product_version_visible(m.product_version_id)]
 
@@ -84,7 +96,7 @@ def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> i
     Returns the number of newly added mappings.
     Raises ``ValidationError`` for invalid attack-vector or product-version ids.
     """
-    Vulnerability.query.get_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
     added = 0
 
     for item in mappings:
@@ -116,6 +128,7 @@ def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> i
                     error=f"Invalid product version {pv_id}",
                     field="product_version_id",
                 )
+        _check_catalog_level(vuln, pv_id)
 
         existing = VulnerabilityAttackVector.query.filter_by(
             vulnerability_id=vuln_id,
@@ -143,12 +156,13 @@ def update_vulnerability_attack_vector(
 
     Raises ``ValidationError`` for invalid ids.
     """
-    Vulnerability.query.get_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
     mapping = VulnerabilityAttackVector.query.filter_by(
         id=mapping_id, vulnerability_id=vuln_id,
     ).first_or_404()
     if not product_version_visible(mapping.product_version_id):
         abort(404)
+    _check_catalog_level(vuln, mapping.product_version_id)
 
     if "attack_vector_id" in data:
         vector_id = data.get("attack_vector_id")
@@ -168,6 +182,7 @@ def update_vulnerability_attack_vector(
     if "product_version_id" in data:
         pv_id = data.get("product_version_id")
         if pv_id is None:
+            _check_catalog_level(vuln, None)
             mapping.product_version_id = None
         else:
             parsed_pv_id = parse_int(
@@ -187,12 +202,13 @@ def update_vulnerability_attack_vector(
 
 def delete_vulnerability_attack_vector(vuln_id: int, mapping_id: int) -> None:
     """Delete a vulnerability ↔ attack-vector mapping."""
-    Vulnerability.query.get_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
     mapping = VulnerabilityAttackVector.query.filter_by(
         id=mapping_id, vulnerability_id=vuln_id,
     ).first_or_404()
     if not product_version_visible(mapping.product_version_id):
         abort(404)
+    _check_catalog_level(vuln, mapping.product_version_id)
     db.session.delete(mapping)
     db.session.commit()
 

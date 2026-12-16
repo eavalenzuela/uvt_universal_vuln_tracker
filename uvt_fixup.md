@@ -580,3 +580,29 @@ _(updated as items land)_
   `test_team_membership.py` and a 0010 data test. Backend 608 passed on
   SQLite and on PostgreSQL; frontend 66; 0010 applied on the dev stack and a
   browser walkthrough (admin, a member, a user in no team) was clean.
+- **2026-12-16 — v4.7.1** (v4 step 6, part 2: scope review). A shared CVE
+  row (no team) is changed and deleted by Admins only, as are its
+  catalog-level attack vectors (no app version) and impacts; Analysts
+  override severity on their findings, still refresh facts from the feeds,
+  manage their own app-version links and edit their team's advisories (the
+  detail response carries `can_edit`; the page hides Edit and says why).
+  Notes carry a team (migration 0011 backfills: the advisory's team, else the
+  author's default team, else NULL = Admins only): each team sees its own in
+  the list and in search, Admins see all, a note goes to the caller's active
+  team (or a team advisory's own), and deleting a team deletes its notes.
+  Mentions reach only people who can read the note. Watcher lists show
+  teammates and Admins; an Admin cannot make someone watch an advisory they
+  cannot see; a watcher who left the team is not notified. Activity and
+  history hide other teams' app links (an Admin's attach across teams is cut
+  to the caller's versions) and show people outside the caller's teams as
+  "someone in another team"; version-link audits are now recorded against
+  the vulnerability with its id (older link edits/removals are left out).
+  New `test_scope_review.py`: an isolation matrix that calls every route
+  taking a team-owned id as another team's Analyst and Viewer and expects
+  404 (or a role refusal). It found two leaks, both fixed: product-version
+  list/create/edit/delete did not check the product's team, and the
+  attack-vector mapping service looked vulnerabilities up unscoped. Also: a
+  new note no longer shows "(edited)". Backend 626 passed on PostgreSQL
+  (SQLite 625 plus the 0011 test run on its own); frontend 66; 0011 applied
+  on the dev stack and a browser walkthrough with two Analysts in different
+  teams on one shared CVE was clean.

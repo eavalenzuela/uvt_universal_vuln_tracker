@@ -8,7 +8,7 @@ from sqlalchemy import asc
 from ..database import db
 from ..models import VulnerabilityWatcher, User
 from ..auth import login_required, role_required
-from ..services.team_scope import get_vulnerability_or_404
+from ..services.team_scope import can_see_vulnerability, get_vulnerability_or_404, person_visible, teammate_ids
 from .validation import ValidationError, error_response, parse_int
 from ..serializers.vulnerability_serializers import serialize_watcher
 
@@ -55,7 +55,10 @@ def list_vulnerability_watchers(vuln_id: int):
         .order_by(asc(VulnerabilityWatcher.created_at), asc(VulnerabilityWatcher.id))
         .all()
     )
-    return jsonify([_serialize_watcher(watcher) for watcher in watchers])
+    # v4.7.1: a shared CVE is watched by people in many teams; each caller
+    # sees only their teammates (and Admins). Admins see everyone.
+    mates = teammate_ids(request.user)
+    return jsonify([_serialize_watcher(w) for w in watchers if person_visible(request.user, w.user_id, teammates=mates)])
 
 
 @bp.post("/vulnerabilities/<int:vuln_id>/watch")
@@ -109,7 +112,7 @@ def watch_vulnerability(vuln_id: int):
         404:
           description: Vulnerability or user not found
     """
-    get_vulnerability_or_404(vuln_id)
+    vuln = get_vulnerability_or_404(vuln_id)
     data = request.get_json(silent=True) or {}
     requested_user_id = data.get("user_id", request.user.id)
     try:
@@ -123,6 +126,8 @@ def watch_vulnerability(vuln_id: int):
     user = db.session.get(User, user_id)
     if not user:
         return error_response("User not found", field="user_id", status_code=404)
+    if not can_see_vulnerability(user, vuln):
+        return error_response("That user cannot see this vulnerability", field="user_id", status_code=400)
 
     existing = VulnerabilityWatcher.query.filter_by(vulnerability_id=vuln_id, user_id=user_id).first()
     if existing:

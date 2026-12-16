@@ -17,7 +17,7 @@ from ..models import (
     Vulnerability,
     VulnerabilityComment,
 )
-from ..services.team_scope import team_ids_for_user, team_scope
+from ..services.team_scope import scope_notes, team_ids_for_user, team_scope
 from .validation import error_response, escape_like
 
 bp = Blueprint("search_api", __name__, url_prefix="/api")
@@ -169,23 +169,14 @@ def global_search():
         .all()
     )
 
-    # Comments: visibility inherited from the parent vulnerability.
-    comment_query = (
+    # Notes on vulnerabilities: each belongs to a team (v4.7.1), and a team
+    # advisory's notes belong to its team, so the note's team decides.
+    comment_query = scope_notes(
         db.session.query(VulnerabilityComment, User.username)
         .join(User, VulnerabilityComment.author_id == User.id)
-        .filter(VulnerabilityComment.body.ilike(like, escape="\\"))
+        .filter(VulnerabilityComment.body.ilike(like, escape="\\")),
+        user,
     )
-    if user and user.role != "Admin":
-        ids = team_ids_for_user(user)
-        comment_query = comment_query.join(
-            Vulnerability, VulnerabilityComment.vulnerability_id == Vulnerability.id,
-        )
-        if ids:
-            comment_query = comment_query.filter(
-                or_(Vulnerability.team_id.in_(ids), Vulnerability.team_id.is_(None))
-            )
-        else:
-            comment_query = comment_query.filter(Vulnerability.team_id.is_(None))
 
     comment_rows = (
         comment_query.order_by(VulnerabilityComment.created_at.desc())

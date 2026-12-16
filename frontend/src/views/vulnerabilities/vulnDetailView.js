@@ -64,6 +64,13 @@ function referenceLinks(refs) {
     : el("span", { class: "text-truncate", text: url })));
 }
 
+// created_at and updated_at are stamped separately on insert, so a new note's
+// differ by microseconds; only a later save counts as an edit.
+function wasEdited(note) {
+  if (!note.updated_at || !note.created_at) return false;
+  return new Date(note.updated_at) - new Date(note.created_at) > 2000;
+}
+
 export async function VulnDetailView(params = {}) {
   const vulnId = Number(params?.id);
   if (!Number.isInteger(vulnId) || vulnId <= 0) {
@@ -97,7 +104,10 @@ export async function VulnDetailView(params = {}) {
         el("button", { class: "btn", type: "button", onClick: () => navigate("/vulnerabilities") }, "Back to the catalog")));
       return;
     }
-    const canEdit = writable;
+    // Facts of a shared CVE: Admins only; a team advisory: its Analysts too
+    // (v4.7.1). Refreshing from the feeds, app-version links and notes stay
+    // open to every Analyst.
+    const canEdit = Boolean(vuln.can_edit);
     const stats = vuln.findings || { open_findings: 0, total_findings: 0, affected_systems: 0 };
     const affectedVersions = (vuln.affected_versions || []).filter((m) => m.affected);
 
@@ -173,14 +183,16 @@ export async function VulnDetailView(params = {}) {
 
     // --- notes (catalog-level comments) ---
     const commentInput = el("textarea", { class: "input", rows: 3, "aria-label": "New note",
-      placeholder: "Something everyone should know about this vulnerability. Mention users with @username." });
+      placeholder: "Something your team should know about this vulnerability. Mention teammates with @username." });
+    const myTeams = state?.session?.teams || [];
     const notes = el("div", { class: "flex-col-8" },
       ...(comments || []).map((c) => {
         const mine = currentUser && (currentUser.role === "Admin" || currentUser.id === c.author_id);
         return el("div", { class: "detail-border p-10" },
           el("div", { class: "row gap-8 items-center" },
             el("span", { class: "font-semibold", text: c.author?.username || `User ${c.author_id}` }),
-            el("span", { class: "muted", text: `${formatDateTime(c.created_at)}${c.updated_at && c.updated_at !== c.created_at ? " (edited)" : ""}` }),
+            c.team_name && (currentUser?.role === "Admin" || myTeams.length > 1) ? el("span", { class: "badge", text: c.team_name }) : null,
+            el("span", { class: "muted", text: `${formatDateTime(c.created_at)}${wasEdited(c) ? " (edited)" : ""}` }),
             mine ? el("button", { class: "btn btn-sm", type: "button", onClick: async () => {
               const body = await promptModal({ title: "Edit note", defaultValue: c.body || "", inputLabel: "Note" });
               if (body === null) return;
@@ -213,8 +225,10 @@ export async function VulnDetailView(params = {}) {
           vuln.cve_id && vuln.title ? el("p", { class: "muted mt-0", text: vuln.title }) : null),
         el("div", { class: "row gap-8" },
           watchBtn,
-          canEdit && vuln.cve_id ? el("button", { class: "btn", type: "button", onClick: refresh, title: "Fetch the latest from NVD, EPSS and KEV" }, "Refresh facts") : null,
-          canEdit ? el("button", { class: "btn", type: "button", onClick: editFacts }, "Edit") : null)),
+          writable && vuln.cve_id ? el("button", { class: "btn", type: "button", onClick: refresh, title: "Fetch the latest from NVD, EPSS and KEV" }, "Refresh facts") : null,
+          canEdit ? el("button", { class: "btn", type: "button", onClick: editFacts }, "Edit")
+            : writable && !vuln.team_id ? el("span", { class: "muted text-sm", title: "A CVE is shared by every team. To change its severity for one of your systems, override it on that finding.",
+              text: "Shared CVE: only an Admin edits it" }) : null)),
       el("div", { class: "card row gap-12 items-center flex-wrap" },
         severityBadge(vuln.severity),
         vuln.cvss_score != null ? el("span", { text: `CVSS ${Number(vuln.cvss_score).toFixed(1)}` }) : null,
@@ -250,13 +264,15 @@ export async function VulnDetailView(params = {}) {
       el("section", { class: "card mt-12", id: "app-versions" },
         el("h2", { class: "mt-0 text-lg", text: "Your app versions" }),
         el("p", { class: "muted mt-0", text: "Versions of software you build that contain this vulnerability, with an optional owner and fix-by date." }),
-        renderVersionsSection(vuln, vulnId, render, canEdit)),
+        renderVersionsSection(vuln, vulnId, render, writable)),
       el("details", { class: "card mt-12" },
         el("summary", { class: "font-semibold", text: "Threat model per app version (attack vectors, impacts)" }),
-        renderAttackVectorsSection(vuln, vulnId, render, canEdit),
+        renderAttackVectorsSection(vuln, vulnId, render, writable, canEdit),
         renderTerminalImpactsSection(vuln, vulnId, render, canEdit)),
       card(`Notes${comments?.length ? ` (${comments.length})` : ""}`,
-        el("p", { class: "muted mt-0", text: "Visible to everyone who can see this vulnerability. For one system, comment on its finding." }),
+        el("p", { class: "muted mt-0", text: vuln.team_id
+          ? "Visible to your team. For one system, comment on its finding."
+          : "Each team sees only its own notes on a shared CVE (Admins see all). A new note goes to your current team. For one system, comment on its finding." }),
         notes),
       card("History", activity?.length
         ? el("ol", { class: "timeline" }, ...activity.slice(0, 50).map((item) => {

@@ -58,6 +58,7 @@ def test_triggers_publish_live_events(app, admin_user, user_factory):
                 actor_id=admin_user.id,
                 comment_id=42,
                 comment_text="hello @mentioned_user",
+                team_id=ensure_default_team().id,  # the mentioned user's team
             )
             notify_vulnerability_event(NotificationEvent(
                 event_type="updated", vulnerability_id=vuln.id, actor_id=admin_user.id,

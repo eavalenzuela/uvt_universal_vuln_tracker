@@ -235,6 +235,8 @@ A second access layer on top of roles. Every query that returns team-scoped data
 
 Membership (v4.7.0): nobody joins a team automatically. Admins add people (Admin → Teams, or `team_ids` on user create/invite), or `OIDC_TEAM_MAPPING` (IdP group → team slug) syncs membership of the mapped teams at each SSO sign-in, leaving other memberships alone. `seed-admin` puts the bootstrap Admin in the Default team. A user's first team is their default (`PUT /api/me/teams/default` changes it); a user in no team sees the CVE catalog only.
 
+Shared CVEs (v4.7.1): only Admins change or delete a CVE row (`team_id` NULL) and its catalog-level attack vectors and impacts (`team_scope.can_edit_vulnerability`; the detail response carries `can_edit`). Notes on a vulnerability belong to a team (`vulnerability_comments.team_id`): each team sees its own, Admins all; mentions reach only people who can read the note. Watcher lists, activity and history show only the caller's teammates and Admins by name, and only the caller's app-version links (`services/vuln_activity.py`). `backend/tests/test_scope_review.py` holds the per-endpoint cross-team matrix: every route taking a team-owned id must answer another team with 404.
+
 New records go through `team_for_new_record(requested)`: the requested team or the caller's active team; non-admins must be members; an Admin in no team falls back to the Default team. Products, systems and findings always have a team. A CVE row never has one (shared catalog data); a non-CVE advisory belongs to the creator's team. A team that still owns products, systems, findings or advisories cannot be deleted (409 with counts).
 
 ---

@@ -279,6 +279,9 @@ def _register_schemas(spec):
             "id": {"type": "integer"},
             "vulnerability_id": {"type": "integer"},
             "author_id": {"type": "integer"},
+            "team_id": {"type": "integer", "nullable": True,
+                        "description": "The team the note belongs to; only its members and Admins see it (v4.7.1)."},
+            "team_name": {"type": "string", "nullable": True},
             "author": {
                 "type": "object",
                 "nullable": True,

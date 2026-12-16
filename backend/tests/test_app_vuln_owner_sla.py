@@ -80,7 +80,8 @@ def test_set_and_clear_owner_and_sla(app, client, auth_header, link):
     assert cleared["owner"] is None and cleared["sla_due_at"] is None and cleared["sla_state"] is None
 
     with app.app_context():
-        audit = AuditLog.query.filter_by(table_name="vulnerability_versions", record_id=link["mapping"]).order_by(AuditLog.id).first()
+        audit = next(a for a in AuditLog.query.filter_by(table_name="vulnerability_versions", action="UPDATE").order_by(AuditLog.id)
+                     if (a.new_values or {}).get("mapping_id") == link["mapping"])
         assert audit.new_values["owner_id"] == link["analyst"].id
 
 

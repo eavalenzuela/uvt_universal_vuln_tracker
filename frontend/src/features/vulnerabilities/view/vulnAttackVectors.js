@@ -8,9 +8,13 @@ import {
 } from "../../../api/vulnerabilities.js";
 import { ensureAttackVectors, ensureProductVersions } from "./vulnShared.js";
 
-function renderAttackVectorRow(mapping, vulnId, reloadDetails, canEdit) {
+// canEditCatalog: whether the caller may add, change or remove an attack
+// vector of the vulnerability as a whole (no app version). On a shared CVE
+// only an Admin may (v4.7.1); others tie vectors to their own app versions.
+function renderAttackVectorRow(mapping, vulnId, reloadDetails, canEdit, canEditCatalog) {
+  canEdit = canEdit && (canEditCatalog || Boolean(mapping.product_version_id));
   const productSelect = el("select", { class: "input" },
-    el("option", { value: "", text: "No specific version" }),
+    el("option", { value: "", text: "No specific version", disabled: canEditCatalog ? null : "true" }),
   );
   const saveBtn = el("button", { class: "btn primary", type: "button" }, "Save");
   const deleteBtn = el("button", { class: "btn text-danger", type: "button" }, "Remove");
@@ -90,14 +94,14 @@ function renderAttackVectorRow(mapping, vulnId, reloadDetails, canEdit) {
   );
 }
 
-export function renderAttackVectorsSection(detailData, vulnId, reloadDetails, canEdit) {
+export function renderAttackVectorsSection(detailData, vulnId, reloadDetails, canEdit, canEditCatalog = canEdit) {
   const container = el("div", {});
   const list = el("div", { class: "flex-col-8" });
 
   if (!detailData.attack_vectors?.length) {
     list.appendChild(el("div", { class: "muted", text: "No attack vectors linked." }));
   } else {
-    detailData.attack_vectors.forEach((m) => list.appendChild(renderAttackVectorRow(m, vulnId, reloadDetails, canEdit)));
+    detailData.attack_vectors.forEach((m) => list.appendChild(renderAttackVectorRow(m, vulnId, reloadDetails, canEdit, canEditCatalog)));
   }
 
   container.appendChild(el("h4", { text: "Attack vectors" }));
@@ -106,7 +110,7 @@ export function renderAttackVectorsSection(detailData, vulnId, reloadDetails, ca
   if (canEdit) {
     const vectorSelect = el("select", { class: "input" });
     const versionSelect = el("select", { class: "input" },
-      el("option", { value: "", text: "No specific version" }),
+      el("option", { value: "", text: canEditCatalog ? "No specific version" : "Choose one of your app versions" }),
     );
     const addBtn = el("button", { class: "btn primary", type: "button" }, "Attach attack vector");
 
@@ -138,6 +142,10 @@ export function renderAttackVectorsSection(detailData, vulnId, reloadDetails, ca
         toast({ title: "Select attack vector", message: "Choose an attack vector to attach." });
         return;
       }
+      if (!canEditCatalog && !versionSelect.value) {
+        toast({ title: "Select an app version", message: "Only an Admin can attach an attack vector to a shared CVE as a whole." });
+        return;
+      }
       addBtn.disabled = true;
       addBtn.textContent = "Attaching...";
       try {
@@ -165,7 +173,7 @@ export function renderAttackVectorsSection(detailData, vulnId, reloadDetails, ca
         { class: "flex-col-8" },
         el("div", { class: "muted", text: "Link an attack vector" }),
         vectorSelect,
-        el("div", { class: "muted", text: "Map to a product version (optional)" }),
+        el("div", { class: "muted", text: canEditCatalog ? "Map to a product version (optional)" : "Map to one of your app versions" }),
         versionSelect,
         el("div", { class: "row flex-end" }, addBtn),
       )

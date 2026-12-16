@@ -108,6 +108,10 @@ class VulnerabilityComment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     vulnerability_id = db.Column(db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="CASCADE"), nullable=False, index=True)
     author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # v4.7.1: a note belongs to a team and only its members (and Admins) see
+    # it, even on a shared CVE. NULL: a note from before v4.7.1 whose author
+    # had no team; Admins only.
+    team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), index=True)
     body = db.Column(db.Text, nullable=False)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
@@ -117,6 +121,7 @@ class VulnerabilityComment(db.Model):
     vulnerability = db.relationship("Vulnerability", back_populates="comments")
     author = db.relationship("User", foreign_keys=[author_id])
     updater = db.relationship("User", foreign_keys=[updated_by])
+    team = db.relationship("Team")
 
 class VulnerabilityWatcher(db.Model):
     __tablename__ = "vulnerability_watchers"

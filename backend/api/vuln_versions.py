@@ -90,6 +90,7 @@ def attach_versions(vuln_id: int):
     pv_ids = data.get("product_version_ids") or []
     user = request.user
     added = 0
+    added_ids = []
 
     for pv_id in pv_ids:
         try:
@@ -109,10 +110,14 @@ def attach_versions(vuln_id: int):
             continue
         db.session.add(VulnerabilityVersion(vulnerability_id=v.id, product_version_id=pv_id, affected=True))
         added += 1
+        added_ids.append(pv_id)
 
-    record_audit("ATTACH", "vulnerability_versions", v.id, old_values=None, new_values={
-        "added": added, "product_version_ids": pv_ids
-    })
+    # Only the versions actually linked: the request may name other teams'
+    # versions, which are skipped and must not show in anyone's activity.
+    if added_ids:
+        record_audit("ATTACH", "vulnerability_versions", v.id, old_values=None, new_values={
+            "vulnerability_id": v.id, "added": added, "product_version_ids": added_ids,
+        })
 
     db.session.commit()
     return jsonify({"ok": True, "added": added})
@@ -204,6 +209,9 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
     data = request.get_json(silent=True) or {}
 
     old_values = {
+        "vulnerability_id": mapping.vulnerability_id,
+        "mapping_id": mapping.id,
+        "product_version_id": mapping.product_version_id,
         "affected": mapping.affected,
         "fixed_in_version": mapping.fixed_in_version,
         "mitigation_status": mapping.mitigation_status,
@@ -231,7 +239,12 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
             setattr(mapping, field, data.get(field))
 
     db.session.flush()
-    record_audit("UPDATE", "vulnerability_versions", mapping.id, old_values=old_values, new_values={
+    # Recorded against the vulnerability (like ATTACH) so its activity finds
+    # it; which link and version are in the values (v4.7.1).
+    record_audit("UPDATE", "vulnerability_versions", mapping.vulnerability_id, old_values=old_values, new_values={
+        "vulnerability_id": mapping.vulnerability_id,
+        "mapping_id": mapping.id,
+        "product_version_id": mapping.product_version_id,
         "affected": mapping.affected,
         "fixed_in_version": mapping.fixed_in_version,
         "mitigation_status": mapping.mitigation_status,
@@ -293,7 +306,9 @@ def delete_vulnerability_version(vuln_id: int, mapping_id: int):
     if not product_version_visible(mapping.product_version_id):
         abort(404)
 
-    record_audit("DELETE", "vulnerability_versions", mapping.id, old_values={
+    record_audit("DELETE", "vulnerability_versions", mapping.vulnerability_id, old_values={
+        "vulnerability_id": mapping.vulnerability_id,
+        "mapping_id": mapping.id,
         "product_version_id": mapping.product_version_id,
         "affected": mapping.affected,
         "fixed_in_version": mapping.fixed_in_version,

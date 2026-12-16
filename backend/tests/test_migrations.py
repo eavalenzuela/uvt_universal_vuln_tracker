@@ -168,3 +168,44 @@ def test_0010_gives_teamless_products_a_team_and_shares_cves(migrated_app):
             assert conn.execute(text("SELECT team_id FROM vulnerabilities WHERE title = 'Our check'")).scalar() == alpha
         cols = {c["name"]: c for c in inspect(db.engine).get_columns("products")}
         assert cols["team_id"]["nullable"] is False
+
+
+def test_0011_gives_existing_notes_a_team(migrated_app):
+    """0011: a note on a team advisory goes to that team; a note on a CVE to
+    its author's default team; an author in no team leaves it NULL."""
+    from sqlalchemy import text
+
+    with migrated_app.app_context():
+        downgrade(revision="0010")
+        with db.engine.begin() as conn:
+            for slug in ("alpha", "bravo"):
+                conn.execute(text(
+                    "INSERT INTO teams (name, slug, is_default, created_at, updated_at) "
+                    f"VALUES ('{slug}', '{slug}', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+            alpha = conn.execute(text("SELECT id FROM teams WHERE slug = 'alpha'")).scalar()
+            bravo = conn.execute(text("SELECT id FROM teams WHERE slug = 'bravo'")).scalar()
+            from backend.models import User, UserTeam, Vulnerability
+            conn.execute(User.__table__.insert(), [
+                {"username": "member", "email": "m@example.com", "password_hash": "x", "role": "Analyst"},
+                {"username": "loner", "email": "l@example.com", "password_hash": "x", "role": "Analyst"},
+            ])
+            member = conn.execute(text("SELECT id FROM users WHERE username = 'member'")).scalar()
+            loner = conn.execute(text("SELECT id FROM users WHERE username = 'loner'")).scalar()
+            conn.execute(UserTeam.__table__.insert(), [
+                {"user_id": member, "team_id": alpha, "is_default": False},
+                {"user_id": member, "team_id": bravo, "is_default": True},
+            ])
+            conn.execute(Vulnerability.__table__.insert(), [
+                {"title": "Lib bug", "cve_id": "CVE-2026-0011", "team_id": None},
+                {"title": "Our check", "cve_id": None, "team_id": alpha},
+            ])
+            cve = conn.execute(text("SELECT id FROM vulnerabilities WHERE cve_id = 'CVE-2026-0011'")).scalar()
+            advisory = conn.execute(text("SELECT id FROM vulnerabilities WHERE title = 'Our check'")).scalar()
+            for author, vuln, body in ((member, cve, "on cve"), (member, advisory, "on advisory"), (loner, cve, "loner")):
+                conn.execute(text(
+                    "INSERT INTO vulnerability_comments (vulnerability_id, author_id, body, created_at, updated_at) "
+                    "VALUES (:v, :a, :b, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"), {"v": vuln, "a": author, "b": body})
+        upgrade(revision="0011")
+        with db.engine.connect() as conn:
+            teams = dict(conn.execute(text("SELECT body, team_id FROM vulnerability_comments")).all())
+        assert teams == {"on cve": bravo, "on advisory": alpha, "loner": None}
