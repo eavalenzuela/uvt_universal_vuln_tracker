@@ -15,6 +15,7 @@ from .cli import (
     run_plugins_cli,
     seed_admin,
     seed_demo_cli,
+    setup_code_cli,
     sync_deployment_findings_cli,
 )
 from .config import apply_config, load_config
@@ -70,6 +71,7 @@ def create_app():
     app.cli.add_command(purge_old_data_cli)
     app.cli.add_command(sync_deployment_findings_cli)
     app.cli.add_command(seed_demo_cli)
+    app.cli.add_command(setup_code_cli)
 
     # Structured logging with request ID correlation
     configure_logging(app)
@@ -92,6 +94,12 @@ def create_app():
 
         with app.app_context():
             ensure_default_team()
+
+            # A fresh install: say in the log how to create the first Admin.
+            from .services.first_run_setup import log_setup_code_once, setup_needed
+
+            if setup_needed():
+                log_setup_code_once(app.config["SECRET_KEY"])
 
     # Celery background task queue
     init_celery(app)

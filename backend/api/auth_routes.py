@@ -27,6 +27,7 @@ from ..services.email_verification import (
     send_verification_email,
     validate_verification_token,
 )
+from ..services.first_run_setup import SetupError, create_first_admin, log_setup_code_once, setup_needed
 from ..services.mfa import (
     MfaError,
     begin_enrollment,
@@ -453,6 +454,142 @@ def providers():
             }
         }
     )
+
+
+@bp.get("/setup")
+def setup_status():
+    """Whether the install still needs its first Admin.
+    ---
+    get:
+      summary: First-run setup status
+      description: >
+        `needed` is true while no active Admin exists. The setup code is then
+        written to the backend log (and shown by `flask setup-code`), never
+        returned here.
+      responses:
+        200:
+          description: Setup status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  needed:
+                    type: boolean
+    """
+    needed = setup_needed()
+    if needed:
+        log_setup_code_once(current_app.config["SECRET_KEY"])
+    return jsonify({"needed": needed})
+
+
+@bp.post("/setup")
+@rate_limit("RATE_LIMIT_SENSITIVE_LIMIT", "RATE_LIMIT_SENSITIVE_WINDOW_SECONDS", identifier="first_admin_setup")
+def setup_first_admin():
+    """Create the first Admin and sign them in.
+    ---
+    post:
+      summary: Create the first Admin (first-run setup)
+      description: >
+        Works only while no active Admin exists, and only with the setup code
+        from the backend log or `flask setup-code`. The new Admin joins the
+        Default team and is signed in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password, setup_code]
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+                password:
+                  type: string
+                setup_code:
+                  type: string
+      responses:
+        201:
+          description: Admin created and signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        400:
+          description: Invalid input or weak password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Wrong setup code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        409:
+          description: Setup is already complete, or the username or email is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    """
+    data = request.get_json(silent=True) or {}
+    try:
+        username = required_string(data, "username")
+        email = required_string(data, "email")
+        password = required_string(data, "password")
+        code = required_string(data, "setup_code")
+    except ValidationError as exc:
+        return error_response(exc.error, field=exc.field, details=exc.details)
+
+    try:
+        user = create_first_admin(
+            username=username,
+            email=email,
+            password=password,
+            code=code,
+            secret_key=current_app.config["SECRET_KEY"],
+        )
+    except SetupError as exc:
+        db.session.rollback()
+        if exc.status_code == 403:
+            db.session.add(
+                log_audit_event(
+                    actor_id=None,
+                    action="SETUP_CODE_REJECTED",
+                    resource="users",
+                    record_id=None,
+                    new_values={"username": username[:150], "ip": get_client_ip()},
+                )
+            )
+            db.session.commit()
+        return error_response(str(exc), field=exc.field, status_code=exc.status_code)
+    except PasswordTooWeakError as exc:
+        db.session.rollback()
+        return error_response(str(exc), field="password", status_code=400)
+
+    db.session.add(
+        log_audit_event(
+            actor_id=user.id,
+            action="FIRST_ADMIN_CREATED",
+            resource="users",
+            record_id=user.id,
+            new_values={"username": user.username, "email": user.email, "role": "Admin", "ip": get_client_ip()},
+        )
+    )
+    token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)
+    refresh_token, _ = create_refresh_token(user)
+    db.session.commit()
+    payload = _auth_response(user, token, refresh_token)
+    csrf_token = _issue_csrf_token(payload)
+    response = jsonify(payload)
+    response.status_code = 201
+    response = _set_auth_cookie(response, token)
+    _set_refresh_cookie(response, refresh_token)
+    return _set_csrf_cookie(response, csrf_token)
 
 
 @bp.get("/oidc/login")

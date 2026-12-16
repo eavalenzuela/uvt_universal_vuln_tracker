@@ -1,7 +1,7 @@
 // Pure helpers for the hash router: no DOM, so they are unit-testable.
 
 const RETURN_KEY = "uvt:return-to";
-const AUTH_PAGES = new Set(["/login", "/forgot-password"]);
+const AUTH_PAGES = new Set(["/login", "/forgot-password", "/setup"]);
 const AUTH_PREFIXES = ["/reset-password/", "/verify-email/"];
 
 /** "/products/component-diff?from=1" -> "/products/component-diff". */

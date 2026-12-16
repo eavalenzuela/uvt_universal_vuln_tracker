@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the real images, boot the full compose stack, and prove it works end
-# to end: API healthy, frontend served, login works, and the background
+# to end: API healthy, frontend served, first-run setup and login work, and the background
 # pipeline (beat -> broker -> worker) actually executes tasks.
 #
 # Unit tests run against source, so they could not catch the failures this
@@ -57,6 +57,19 @@ wait_for() {  # wait_for <description> <timeout-seconds> <command...>
 wait_for "API health" 180 curl -fsS "$BASE/api/health"
 wait_for "frontend" 60 curl -fsS "$BASE/"
 
+# First-run setup (v4.18.0): a fresh stack asks for its first Admin, with the
+# code `flask setup-code` prints, and closes once one exists.
+setup_needed() { curl -fsS "$BASE/api/auth/setup" | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin)["needed"] else 1)'; }
+setup_needed || { echo "a fresh stack should need first-run setup" >&2; exit 1; }
+SETUP_CODE=$("${COMPOSE[@]}" exec -T backend flask setup-code 2>/dev/null | sed -n 's/^Setup code: //p')
+[ -n "$SETUP_CODE" ] || { echo "flask setup-code printed no code" >&2; exit 1; }
+curl -fsS -H 'Content-Type: application/json' \
+  -d "{\"username\":\"admin\",\"email\":\"admin@example.com\",\"password\":\"$ADMIN_PASS\",\"setup_code\":\"$SETUP_CODE\"}" \
+  "$BASE/api/auth/setup" >/dev/null
+if setup_needed; then echo "setup should close once an Admin exists" >&2; exit 1; fi
+echo "ok: first-run setup"
+
+# seed-admin still works on top (idempotent: updates the same account).
 "${COMPOSE[@]}" exec -T backend flask seed-admin --username admin --email admin@example.com --password "$ADMIN_PASS"
 curl -fsS -c "$WORKDIR/cj" -H 'Content-Type: application/json' \
   -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASS\"}" "$BASE/api/auth/login" >/dev/null

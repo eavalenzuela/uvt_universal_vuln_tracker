@@ -66,6 +66,21 @@ def seed_admin(username, email, password):
     click.echo(f"Admin user {action}: {username}")
 
 
+@click.command("setup-code")
+@with_appcontext
+def setup_code_cli():
+    """Show the code for the browser's first-run setup (create the first Admin)."""
+    from flask import current_app
+
+    from .services.first_run_setup import setup_code, setup_needed
+
+    if not setup_needed():
+        click.echo("Setup is complete: an active Admin exists. Sign in, or use `flask seed-admin`.")
+        return
+    click.echo(f"Setup code: {setup_code(current_app.config['SECRET_KEY'])}")
+    click.echo("Open UVT in a browser and enter it to create the first Admin.")
+
+
 @click.command("run-plugins")
 @click.option("--plugin-id", help="Run a specific plugin by id.")
 @click.option(

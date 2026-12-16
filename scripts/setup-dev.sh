@@ -159,7 +159,9 @@ printf 'Next steps:\n'
 printf '  1) Start the API:\n'
 printf '     %s -m flask --app %s run\n' "$python_cmd" "$FLASK_APP"
 printf '\n'
-printf '  2) Create the first admin (public registration is off by default):\n'
+printf '  2) Create the first admin: open the frontend and enter the setup code from\n'
+printf '     %s -m flask --app %s setup-code\n' "$python_cmd" "$FLASK_APP"
+printf '     or from the command line:\n'
 printf '     %s -m flask --app %s seed-admin --username admin --email admin@example.com --password <12+ chars>\n' "$python_cmd" "$FLASK_APP"
 printf '\n'
 write_warn "Note: Env vars set by this script only apply to the current shell session."

@@ -29,7 +29,8 @@ pip install -r requirements.txt
 export FLASK_APP=backend.uvt_app
 export FLASK_ENV=development   # production (the default) refuses the dev secrets
 flask db upgrade
-flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A-STRONG-PASSPHRASE'
+flask setup-code           # then create the first admin in the browser
+                           # (or: flask seed-admin --username admin --email admin@example.com --password '...')
 flask seed-demo --yes      # optional demo data; flask seed-demo --remove takes it away
 flask run --debug          # http://127.0.0.1:5000
 ```
@@ -46,7 +47,8 @@ cp .env.example .env
 #   python -c 'import secrets; print(secrets.token_urlsafe(48))'
 # Plain-HTTP local use only: also set AUTH_COOKIE_SECURE=false
 docker compose up --build    # http://localhost:5173
-docker compose exec backend flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A-STRONG-PASSPHRASE'
+# Open the frontend: it asks for the setup code and creates the first admin.
+docker compose exec backend flask setup-code
 ```
 
 Services: backend (Gunicorn), frontend (Nginx), PostgreSQL, Redis, Celery worker + beat.

@@ -149,7 +149,9 @@ Write-Host "Next steps:" -ForegroundColor Green
 Write-Host "  1) Start the API:" -ForegroundColor Green
 Write-Host "     $python -m flask --app $FlaskApp run" -ForegroundColor Green
 Write-Host ""
-Write-Host "  2) Create the first admin (public registration is off by default):" -ForegroundColor Green
+Write-Host "  2) Create the first admin: open the frontend and enter the setup code from" -ForegroundColor Green
+Write-Host "     $python -m flask --app $FlaskApp setup-code" -ForegroundColor Green
+Write-Host "     or from the command line:" -ForegroundColor Green
 Write-Host "     $python -m flask --app $FlaskApp seed-admin --username admin --email admin@example.com --password <12+ chars>" -ForegroundColor Green
 Write-Host ""
 Write-Warn "Note: Env vars set by this script only apply to the current PowerShell session."

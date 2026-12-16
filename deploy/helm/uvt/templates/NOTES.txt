@@ -19,7 +19,11 @@ No ingress is enabled. To try it locally:
   # then http://localhost:8080 (set config.AUTH_COOKIE_SECURE=false for plain HTTP)
 {{- end }}
 
-Create the first admin:
+Create the first admin: open UVT and enter the setup code this prints.
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "uvt.fullname" . }}-backend -c api -- flask setup-code
+
+Or from the command line:
 
   kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "uvt.fullname" . }}-backend -c api -- \
     flask seed-admin --username admin --email admin@example.com --password '<a strong passphrase>'

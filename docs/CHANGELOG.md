@@ -1,5 +1,31 @@
 # Changelog
 
+## v4.18.0 — First-run setup
+
+A fresh install no longer needs a command line to get in. While no active
+Admin exists, the login page opens **Set up UVT**, which creates the first
+Admin, puts them in the Default team and signs them in.
+
+- **Only for whoever runs the server.** The form asks for a setup code that the
+  backend writes to its log at startup, and that `flask setup-code` prints, so
+  someone who reaches a fresh server first cannot claim it. The code comes from
+  `SECRET_KEY`, so every worker and pod agrees on it without shared state.
+  Wrong codes are rate-limited and audited (`SETUP_CODE_REJECTED`); the new
+  Admin is audited as `FIRST_ADMIN_CREATED`.
+- **Closes for good.** Once an active Admin exists the page sends people to
+  login and `POST /api/auth/setup` answers 409, even with the right code (the
+  last active Admin cannot be demoted or deactivated). Inactive accounts such
+  as the `flask seed-demo` people do not count.
+- **Same rules as every account:** the password policy applies, and a username
+  or email that is already taken is refused.
+- `flask seed-admin` is unchanged, for scripts, CI and Helm. The quick starts,
+  Helm notes and setup scripts now point at the browser first. See
+  "First admin" in `docs/DEPLOYMENT.md`.
+
+| Before | After |
+|--------|-------|
+| ![before](images/v4.18.0-before/login.png) | ![after](images/v4.18.0-after/setup.png) |
+
 ## v4.17.0 — Demo data
 
 `flask seed-demo` loads a demo to try UVT with: two teams of their own, "Demo:

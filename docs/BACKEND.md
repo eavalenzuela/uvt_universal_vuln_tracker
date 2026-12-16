@@ -10,7 +10,7 @@ High-level documentation for the UVT Python/Flask backend.
 
 1. Loads typed config via `load_config()` / `apply_config()`
 2. Initializes CORS (credentials, custom headers)
-3. Registers CLI commands (`seed-admin`, `run-plugins`, `run-notification-scan`)
+3. Registers CLI commands (`seed-admin`, `setup-code`, `run-plugins`, `run-notification-scan`, ...)
 4. Initializes SQLAlchemy via `init_database(app)`
 5. Loads plugin registry via `init_plugin_registry(app)`
 6. Registers all API blueprints via `register_api(app)`
@@ -233,7 +233,7 @@ A second access layer on top of roles. Every query that returns team-scoped data
 - For non-Admins, restricts to rows where `model.team_id` is in the user's `UserTeam` set, optionally including `team_id IS NULL` (e.g. CVE intel that's globally visible).
 - Reads the active team from the `X-UVT-Team-Id` request header (set by the frontend's top-nav team selector), falling back to the user's default team.
 
-Membership (v4.7.0): nobody joins a team automatically. Admins add people (Admin → Teams, or `team_ids` on user create/invite), or `OIDC_TEAM_MAPPING` (IdP group → team slug) syncs membership of the mapped teams at each SSO sign-in, leaving other memberships alone. `seed-admin` puts the bootstrap Admin in the Default team. A user's first team is their default (`PUT /api/me/teams/default` changes it); a user in no team sees the CVE catalog only.
+Membership (v4.7.0): nobody joins a team automatically. Admins add people (Admin → Teams, or `team_ids` on user create/invite), or `OIDC_TEAM_MAPPING` (IdP group → team slug) syncs membership of the mapped teams at each SSO sign-in, leaving other memberships alone. `seed-admin` and the first-run setup put the bootstrap Admin in the Default team. A user's first team is their default (`PUT /api/me/teams/default` changes it); a user in no team sees the CVE catalog only.
 
 Shared CVEs (v4.7.1): only Admins change or delete a CVE row (`team_id` NULL) and its catalog-level attack vectors and impacts (`team_scope.can_edit_vulnerability`; the detail response carries `can_edit`). Notes on a vulnerability belong to a team (`vulnerability_comments.team_id`): each team sees its own, Admins all; mentions reach only people who can read the note. Watcher lists, activity and history show only the caller's teammates and Admins by name, and only the caller's app-version links (`services/vuln_activity.py`). `backend/tests/test_scope_review.py` holds the per-endpoint cross-team matrix: every route taking a team-owned id must answer another team with 404.
 
@@ -302,6 +302,7 @@ SSE (Server-Sent Events) real-time push:
 ### CLI (`cli.py`)
 
 - `flask seed-admin` — create/update admin user
+- `flask setup-code` — the code the browser's first-run setup asks for (`services/first_run_setup.py`). While no active Admin exists, `GET /api/auth/setup` says `{needed: true}` and `POST /api/auth/setup` (username, email, password, `setup_code`) creates the first Admin in the Default team and signs them in; it returns 409 once an active Admin exists and 403 for a wrong code. The code is an HMAC of `SECRET_KEY`, so it is the same in every worker and pod without shared state, and the backend logs it at startup while setup is needed.
 - `flask run-plugins` — execute plugins (with filtering options)
 - `flask run-notification-scan` — evaluate and deliver scheduled notifications
 - `flask purge-old-data` — apply retention policies (audit logs, plugin runs, report artifacts)

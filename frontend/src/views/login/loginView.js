@@ -1,6 +1,6 @@
 import { el } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
-import { authProviders, login, me, mfaVerify } from "../../api/auth.js";
+import { authProviders, login, me, mfaVerify, setupStatus } from "../../api/auth.js";
 import { getState, setSession } from "../../state/store.js";
 import { currentQuery, navigate } from "../../router/router.js";
 import { takeReturnPath, rememberReturnPath } from "../../router/location.js";
@@ -24,6 +24,16 @@ export async function LoginView() {
     return null;
   } catch {
     // not authenticated yet
+  }
+
+  // A fresh install has nobody to sign in as: create the first Admin instead.
+  try {
+    if ((await setupStatus())?.needed) {
+      navigate("/setup");
+      return null;
+    }
+  } catch {
+    // an older backend without first-run setup: show the login form
   }
 
   const usernameInput = el("input", { class: "input", id: "login-username", type: "text", autocomplete: "username", placeholder: "Username", required: true });

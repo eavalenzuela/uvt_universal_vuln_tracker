@@ -18,9 +18,10 @@ cp .env.example .env
 # 3. Build and start
 docker compose up -d --build
 
-# 4. Seed the first admin user
-docker compose exec backend flask seed-admin \
-  --username admin --email admin@example.com --password '<strong-password>'
+# 4. Create the first admin: open the frontend and enter the setup code from
+#    the backend log (or from this command). Scripted installs can use
+#    `flask seed-admin` instead; see "First admin" below.
+docker compose exec backend flask setup-code
 
 # 5. Optional: demo data to look around with (remove it with --remove)
 docker compose exec backend flask seed-demo --yes
@@ -242,7 +243,9 @@ export RATE_LIMIT_BACKEND=redis
 export REDIS_URL=redis://localhost:6379/0
 export FLASK_APP=backend.uvt_app:create_app
 
-# Create tables and seed admin
+# Create tables, then the first admin (or open the frontend and use the
+# setup code from `flask setup-code`)
+flask db upgrade
 flask seed-admin --username admin --email admin@example.com --password '<strong-password>'
 
 # Run with Gunicorn
@@ -306,8 +309,9 @@ persistence:
 
 ```bash
 helm upgrade --install uvt deploy/helm/uvt -n uvt --create-namespace -f my-values.yaml
-kubectl -n uvt exec -it deploy/uvt-backend -c api -- \
-  flask seed-admin --username admin --email admin@example.com --password '<a strong passphrase>'
+# Then open UVT and create the first admin with the setup code this prints
+# (or use flask seed-admin; see "First admin" below):
+kubectl -n uvt exec deploy/uvt-backend -c api -- flask setup-code
 # Optional, for a trial: demo teams and data (remove them with --remove)
 kubectl -n uvt exec deploy/uvt-backend -c api -- flask seed-demo --yes
 ```
@@ -408,18 +412,38 @@ adds a column to an existing one — so any release that added a column left
 upgraded deployments 500-ing on the first page a user opened, with a health
 check that still said `ok`.
 
-For a fresh deployment:
+### First admin
 
-```bash
-# Docker Compose
-docker compose exec backend flask seed-admin \
-  --username admin --email admin@example.com --password '<strong-password>'
+A fresh deployment has no account to sign in with. Either:
 
-# Standalone
-flask seed-admin --username admin --email admin@example.com --password '<strong-password>'
-```
+- **In the browser.** While no active Admin exists, the login page opens
+  "Set up UVT" instead, which creates the first Admin and signs them in. It
+  asks for a setup code that the backend writes to its log at startup
+  (`No Admin account exists yet. ... setup code XXXX-XXXX-XXXX-XXXX`), and
+  that `flask setup-code` prints:
 
-The `seed-admin` command is idempotent — safe to run multiple times.
+  ```bash
+  docker compose exec backend flask setup-code                       # Compose
+  kubectl -n uvt exec deploy/uvt-backend -c api -- flask setup-code  # Helm
+  flask setup-code                                                   # standalone
+  ```
+
+  The code comes from `SECRET_KEY`, so every worker and pod agrees on it; a
+  new `SECRET_KEY` gives a new code. It only works while no active Admin
+  exists, and the form and endpoint close for good once one does (the last
+  active Admin cannot be demoted or deactivated). Inactive accounts, such as
+  the `flask seed-demo` people, do not count. Wrong codes are rate-limited
+  and audited as `SETUP_CODE_REJECTED`; the new Admin as `FIRST_ADMIN_CREATED`.
+- **From the command line**, for scripted installs and CI:
+
+  ```bash
+  docker compose exec backend flask seed-admin \
+    --username admin --email admin@example.com --password '<strong-password>'
+  ```
+
+  `seed-admin` is idempotent — safe to run multiple times.
+
+Either way the first Admin joins the Default team.
 
 ### Backup
 

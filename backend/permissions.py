@@ -199,6 +199,7 @@ UNAUTHENTICATED_PATHS = (
     "/api/auth/logout",  # must succeed even with an expired session
     "/api/auth/csrf",
     "/api/auth/providers",
+    "/api/auth/setup",  # first Admin; needs the setup code, closes once one exists
     "/api/auth/oidc/",
     "/api/auth/forgot-password",
     "/api/auth/reset-password",

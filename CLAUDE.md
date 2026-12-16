@@ -19,7 +19,9 @@ pip install -r requirements.txt
 export FLASK_APP=backend.uvt_app
 flask run --debug
 
-# Seed admin user
+# First admin: open the frontend and enter the setup code (first-run setup),
+# or seed one from the command line
+flask setup-code
 flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A-STRONG-PASSPHRASE'
 
 # Run plugins / notification scan

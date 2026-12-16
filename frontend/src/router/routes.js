@@ -3,6 +3,7 @@ import { LoginView } from "../views/login/loginView.js";
 import { ForgotPasswordView } from "../views/login/forgotPasswordView.js";
 import { ResetPasswordView } from "../views/login/resetPasswordView.js";
 import { VerifyEmailView } from "../views/login/verifyEmailView.js";
+import { SetupView } from "../views/login/setupView.js";
 import { DashboardView } from "../views/dashboard/dashboardView.js";
 import { CatalogView } from "../views/vulnerabilities/catalogView.js";
 import { VulnDetailView } from "../views/vulnerabilities/vulnDetailView.js";
@@ -32,6 +33,7 @@ import { SystemDetailView } from "../views/systems/systemDetailView.js";
 export const ROUTES = [
   { path: "/login", view: LoginView, public: true },
   { path: "/forgot-password", view: ForgotPasswordView, public: true },
+  { path: "/setup", view: SetupView, public: true },
   { path: "/reset-password/:token", view: ResetPasswordView, public: true },
   { path: "/verify-email/:token", view: VerifyEmailView, public: true },
 

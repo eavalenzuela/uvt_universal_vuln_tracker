@@ -33,6 +33,19 @@ export async function authProviders() {
   return apiFetch("/api/auth/providers", { method: "GET" });
 }
 
+/** First-run setup: `{ needed }` is true while no active Admin exists. */
+export async function setupStatus() {
+  return apiFetch("/api/auth/setup", { method: "GET" });
+}
+
+/** Create the first Admin with the setup code from the backend log. */
+export async function setupFirstAdmin({ username, email, password, setupCode }) {
+  return apiFetch("/api/auth/setup", {
+    method: "POST",
+    body: { username, email, password, setup_code: setupCode },
+  });
+}
+
 export async function forgotPassword(email) {
   return apiFetch("/api/auth/forgot-password", {
     method: "POST",

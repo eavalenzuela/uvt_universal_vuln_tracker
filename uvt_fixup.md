@@ -211,6 +211,9 @@ with findings (v4 plan step 1).
 - [x] Demo-data seeder (`flask seed-demo`). _(v4.17.0: two demo teams,
   real CVEs, deployment history run through the real sync; `--reset`,
   `--remove`)_
+- [x] First-run setup: create the first Admin in the browser. _(v4.18.0:
+  setup code from the backend log or `flask setup-code`; closes once an
+  active Admin exists)_
 
 ---
 
@@ -729,3 +732,13 @@ _(updated as items land)_
   both fixed (a WeasyPrint layout test fails on the old template). Removed
   again afterwards. Backend 681 passed on SQLite (+1 skip), 683 on PostgreSQL;
   frontend 76; Docker smoke test passed.
+- **2026-12-16 — v4.18.0** (first-run setup). `services/first_run_setup.py`,
+  `GET/POST /api/auth/setup`, `flask setup-code`, `#/setup`. Setup is needed
+  while no active Admin exists; the code is an HMAC of `SECRET_KEY` (same in
+  every worker and pod), logged at startup and when the login page asks, and
+  compared in constant time; Postgres takes an advisory lock so two
+  submissions cannot both create an Admin. Checked on an empty throwaway
+  stack: fresh install opens setup, a wrong code is refused, the right one
+  signs in and returns to the page first asked for, setup then sends a
+  stranger to login. The local `build.sh` (gitignored, never committed) no
+  longer holds credentials.
