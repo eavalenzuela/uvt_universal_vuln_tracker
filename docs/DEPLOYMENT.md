@@ -259,174 +259,90 @@ cd frontend && python -m http.server 5173
 
 ### Option 3: Kubernetes
 
-A minimal Kubernetes deployment uses four resources: a Deployment for the backend, a Deployment for the frontend, and external PostgreSQL + Redis (managed services recommended).
+A Helm chart lives in `deploy/helm/uvt` (v4.15.0). It runs the backend
+(Gunicorn), the frontend (nginx), the Celery worker and one Celery beat;
+PostgreSQL and Redis are yours to provide (managed services recommended).
 
-<details>
-<summary>Example Kubernetes manifests</summary>
+**1. Build and push the images** (pinned tags; the chart refuses `latest`):
 
-**Secret:**
-
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: uvt-secrets
-type: Opaque
-stringData:
-  SECRET_KEY: "<generate-me>"
-  JWT_SECRET: "<generate-me>"
-  DATABASE_URL: "postgresql+psycopg://user:pass@postgres-host:5432/uvt"
-  REDIS_URL: "redis://redis-host:6379/0"
+```bash
+docker build --target backend  -t registry.example.com/uvt-backend:4.15.0 .
+docker build --target frontend -t registry.example.com/uvt-frontend:4.15.0 .
+docker push registry.example.com/uvt-backend:4.15.0
+docker push registry.example.com/uvt-frontend:4.15.0
 ```
 
-**Backend Deployment + Service:**
+**2. Write a values file** (or keep the secrets in a Secret you manage and set
+`existingSecret`):
 
 ```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: uvt-backend
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: uvt-backend
-  template:
-    metadata:
-      labels:
-        app: uvt-backend
-    spec:
-      containers:
-        - name: backend
-          image: your-registry/uvt-backend:latest
-          ports:
-            - containerPort: 5000
-          envFrom:
-            - secretRef:
-                name: uvt-secrets
-          env:
-            - name: FLASK_ENV
-              value: production
-            - name: RATE_LIMIT_BACKEND
-              value: redis
-            - name: CORS_ALLOWED_ORIGINS
-              value: "https://your-domain.com"
-            - name: FRONTEND_URL
-              value: "https://your-domain.com"
-          livenessProbe:
-            httpGet:
-              path: /api/health
-              port: 5000
-            initialDelaySeconds: 10
-            periodSeconds: 30
-          readinessProbe:
-            httpGet:
-              path: /api/health
-              port: 5000
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          resources:
-            requests:
-              cpu: 250m
-              memory: 256Mi
-            limits:
-              cpu: "1"
-              memory: 512Mi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: uvt-backend
-spec:
-  selector:
-    app: uvt-backend
-  ports:
-    - port: 5000
-      targetPort: 5000
-```
-
-**Frontend Deployment + Service:**
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: uvt-frontend
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: uvt-frontend
-  template:
-    metadata:
-      labels:
-        app: uvt-frontend
-    spec:
-      containers:
-        - name: frontend
-          image: your-registry/uvt-frontend:latest
-          ports:
-            - containerPort: 5173
-          livenessProbe:
-            httpGet:
-              path: /
-              port: 5173
-            periodSeconds: 30
-          resources:
-            requests:
-              cpu: 50m
-              memory: 32Mi
-            limits:
-              cpu: 200m
-              memory: 64Mi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: uvt-frontend
-spec:
-  selector:
-    app: uvt-frontend
-  ports:
-    - port: 5173
-      targetPort: 5173
-```
-
-**Ingress:**
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: uvt-ingress
+image:
+  backend:  {repository: registry.example.com/uvt-backend,  tag: "4.15.0"}
+  frontend: {repository: registry.example.com/uvt-frontend, tag: "4.15.0"}
+secrets:
+  SECRET_KEY: "<48 random bytes>"     # python -c "import secrets; print(secrets.token_urlsafe(48))"
+  JWT_SECRET: "<48 random bytes>"
+  DATABASE_URL: postgresql+psycopg://uvt:<password>@db.example.internal:5432/uvt
+  REDIS_URL: redis://redis.example.internal:6379/0
+  CELERY_BROKER_URL: redis://redis.example.internal:6379/1
+  CELERY_RESULT_BACKEND: redis://redis.example.internal:6379/2
+config:
+  FRONTEND_URL: https://uvt.example.com
+ingress:
+  enabled: true
+  className: nginx
   annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-spec:
-  tls:
-    - hosts:
-        - your-domain.com
-      secretName: uvt-tls
-  rules:
-    - host: your-domain.com
-      http:
-        paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: uvt-backend
-                port:
-                  number: 5000
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: uvt-frontend
-                port:
-                  number: 5173
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m   # scanner files and SBOMs
+  hosts: [{host: uvt.example.com}]
+  tls: [{secretName: uvt-tls, hosts: [uvt.example.com]}]
+persistence:
+  storageClass: efs-sc        # any ReadWriteMany class
 ```
 
-</details>
+**3. Install, then create the first admin:**
+
+```bash
+helm upgrade --install uvt deploy/helm/uvt -n uvt --create-namespace -f my-values.yaml
+kubectl -n uvt exec -it deploy/uvt-backend -c api -- \
+  flask seed-admin --username admin --email admin@example.com --password '<a strong passphrase>'
+```
+
+How the pieces fit:
+
+- **Migrations** run as an init container (`flask db upgrade`) in every
+  backend, worker and beat pod. A PostgreSQL advisory lock in
+  `migrations/env.py` makes them take turns: the first migrates, the rest
+  wait and find the schema at head. The app's own startup migration of an
+  empty database is off (`DB_AUTO_UPGRADE_FRESH=false`), so nothing else
+  migrates. On an upgrade, new pods migrate before they start; old pods keep
+  serving until the new ones are ready.
+- **Beat** is one replica with the `Recreate` strategy: two would schedule
+  every periodic job twice.
+- **Shared files** (report exports, logos, attachments) are on one volume
+  mounted by the backend and worker pods; the worker builds exports the
+  backend serves, so the volume needs `ReadWriteMany` (or every pod on one
+  node). The claim is kept when the release is uninstalled.
+- **Probes:** the backend is ready only when `/api/health` passes (database,
+  Redis, schema); liveness checks only that Gunicorn listens, so a database
+  outage makes pods unready instead of restarting them. The worker is probed
+  with `celery inspect ping`, beat with a broker connection.
+- **Rolling updates:** backend and frontend containers sleep
+  `shutdownDelaySeconds` (default 5) in a `preStop` hook before they get
+  SIGTERM, so they are out of the Service's endpoints before they stop
+  accepting connections; the backend's grace period covers that plus
+  Gunicorn's 30-second drain. Without it, a rolling restart under load drops
+  requests (connection refused, 502). Raise it if your ingress controller is
+  slow to notice endpoint changes.
+- **Proxies:** the ingress controller and the frontend's nginx are two hops,
+  so `RATE_LIMIT_TRUSTED_PROXIES` defaults to `2` in the chart.
+- The frontend's nginx reaches the backend Service by its full DNS name
+  (`<release>-backend.<namespace>.svc.cluster.local`; set `clusterDomain` if
+  yours differs), using the cluster resolver from the pod's
+  `/etc/resolv.conf`. The same image under Compose uses Docker's DNS and the
+  `backend` name, as before.
+- Pods run as the image's non-root `app` user (uid 1000) with all
+  capabilities dropped; `fsGroup: 1000` lets it write the volume. Config and
+  Secret changes roll the pods (checksum annotations).
 
 ---
 
@@ -559,8 +475,10 @@ service migrates: `celery-worker` and `celery-beat` share its image but set
 `RUN_MIGRATIONS=false` and start once the backend is healthy (which requires
 the schema to be at head); before v4.1.1 all three migrated at once and could
 collide on a new revision. Set `RUN_MIGRATIONS=false` on the backend too to
-manage migrations out of band. In other orchestrators (Kubernetes, Nomad),
-run migrations from exactly one place, such as a job or init container.
+manage migrations out of band. On PostgreSQL, concurrent `flask db upgrade`
+runs take turns on an advisory lock (v4.15.0), which is what lets the Helm
+chart migrate from every pod's init container; on SQLite, still run them from
+exactly one place.
 
 **Adding a schema change:**
 

@@ -25,6 +25,7 @@ failure legible to an operator instead of surfacing as a random 500.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
 
 from flask import jsonify, request
@@ -33,6 +34,13 @@ from sqlalchemy import inspect
 logger = logging.getLogger(__name__)
 
 MIGRATIONS_HEALTH_PATHS = frozenset({"/api/health", "/metrics"})
+
+# States that ``flask db upgrade`` itself repairs. The processes that run it —
+# docker/entrypoint.sh and the Helm chart's migrate init container — set
+# UVT_MIGRATION_RUN=1: they build the app (and so run this check) just before
+# migrating, and a schema that is fresh or behind is exactly what they are
+# there to fix, not a failure worth an ERROR line in every pod's logs.
+MIGRATABLE_STATES = frozenset({"fresh", "behind"})
 
 
 @dataclass
@@ -190,9 +198,14 @@ def install_schema_guard(app, status: SchemaStatus) -> None:
         logger.info("Schema check passed (%s)", status.detail or "head")
         return
 
-    logger.error("SCHEMA CHECK FAILED [%s]: %s", status.state, status.detail)
-    for item in status.pending:
-        logger.error("  pending: %s", item)
+    if status.state in MIGRATABLE_STATES and os.environ.get("UVT_MIGRATION_RUN") == "1":
+        logger.info("Schema is %s; this migration run brings it to head: %s", status.state, status.detail)
+        for item in status.pending:
+            logger.info("  pending: %s", item)
+    else:
+        logger.error("SCHEMA CHECK FAILED [%s]: %s", status.state, status.detail)
+        for item in status.pending:
+            logger.error("  pending: %s", item)
 
     @app.before_request
     def _block_on_bad_schema():

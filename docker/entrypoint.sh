@@ -9,7 +9,9 @@ set -e
 
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     echo "[uvt] applying database migrations..."
-    if ! flask db upgrade; then
+    # UVT_MIGRATION_RUN: a schema that is empty or behind is expected here,
+    # so the startup schema check logs it as info, not as a failure.
+    if ! UVT_MIGRATION_RUN=1 flask db upgrade; then
         echo "[uvt] migration failed — starting anyway so the schema guard can" >&2
         echo "[uvt] report the reason on /api/health. The API will return 503." >&2
     fi

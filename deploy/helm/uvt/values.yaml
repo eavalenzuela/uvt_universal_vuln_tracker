@@ -1,0 +1,143 @@
+# Universal Vulnerability Tracker. See docs/DEPLOYMENT.md, "Kubernetes".
+#
+# The chart runs UVT itself. PostgreSQL and Redis are yours to provide
+# (managed services recommended); point the secrets below at them.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Build both images from this repository's Dockerfile (targets `backend` and
+# `frontend`) and push them to your registry. Tags are pinned: an empty tag
+# means the chart's appVersion, `latest` is refused, and a digest
+# (sha256:...) wins over the tag.
+image:
+  backend:
+    repository: ""
+    tag: ""
+    digest: ""
+  frontend:
+    repository: ""
+    tag: ""
+    digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Secrets. Either name a Secret you manage, holding at least the keys under
+# `secrets` (plus anything else sensitive, e.g. OIDC_CLIENT_SECRET,
+# SMTP_PASSWORD, METRICS_TOKEN), or fill in `secrets` and the chart creates
+# the Secret. SECRET_KEY and JWT_SECRET: 32+ random bytes each, e.g.
+# `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+existingSecret: ""
+secrets:
+  SECRET_KEY: ""
+  JWT_SECRET: ""
+  DATABASE_URL: ""            # postgresql+psycopg://user:password@host:5432/uvt
+  REDIS_URL: ""               # redis://host:6379/0 (rate limits, cache, live events)
+  CELERY_BROKER_URL: ""       # redis://host:6379/1
+  CELERY_RESULT_BACKEND: ""   # redis://host:6379/2
+
+# Non-secret settings for every UVT pod (a ConfigMap). Any variable from
+# docs/DEPLOYMENT.md's table can go here. The chart itself sets
+# CELERY_ENABLED=true, RATE_LIMIT_BACKEND=redis, LIVE_EVENTS_BACKEND=redis,
+# RUN_MIGRATIONS=false and DB_AUTO_UPGRADE_FRESH=false (migrations run in each
+# pod's init container instead; see `migrations`).
+config:
+  FRONTEND_URL: ""                    # https://uvt.example.com (links in e-mails and tickets)
+  RATE_LIMIT_TRUSTED_PROXIES: "2"     # the ingress controller, then the frontend's nginx
+  AUTH_COOKIE_SECURE: "true"
+
+# `flask db upgrade` runs as an init container in the backend, worker and
+# beat pods. A PostgreSQL advisory lock makes them take turns: the first
+# migrates, the rest find the schema at head. Turn off only if you migrate
+# some other way before every upgrade.
+migrations:
+  enabled: true
+  resources: {}
+
+backend:
+  replicas: 2
+  # Gunicorn's settings live in the image (4 gthread workers x 25 threads).
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1536Mi}
+  podDisruptionBudget: {enabled: true, minAvailable: 1}
+
+worker:
+  replicas: 1
+  concurrency: 4
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 2Gi}
+
+# Celery beat schedules the periodic jobs. Exactly one may run: the chart
+# pins one replica and recreates rather than rolls it.
+beat:
+  enabled: true
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 512Mi}
+
+frontend:
+  replicas: 2
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  podDisruptionBudget: {enabled: true, minAvailable: 1}
+
+# Report files, logos and finding attachments. The worker writes exports the
+# backend serves, so every backend and worker pod mounts the same volume:
+# that needs ReadWriteMany storage (NFS, EFS, Azure Files, CephFS...). On a
+# single node, ReadWriteOnce works too.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes: [ReadWriteMany]
+  size: 10Gi
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Scanner files and SBOMs run to tens of megabytes; ingress-nginx's default
+  # body limit is 1m. For ingress-nginx:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: 64m
+  hosts:
+    - host: uvt.example.com
+  tls: []
+  #  - secretName: uvt-tls
+  #    hosts: [uvt.example.com]
+
+# nginx in the frontend pod reaches the backend Service by its full DNS name
+# (its resolver does not use search domains).
+clusterDomain: cluster.local
+
+# When a backend or frontend pod is stopped, Kubernetes sends SIGTERM while
+# Services and ingress controllers are still routing new connections to it;
+# those would be reset. The container first sleeps this long so the pod is
+# out of every endpoint list before the server starts shutting down.
+shutdownDelaySeconds: 5
+
+podSecurityContext:
+  fsGroup: 1000          # the image's `app` user, so it can write the volume
+# For the backend, worker, beat and migration containers.
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+  seccompProfile: {type: RuntimeDefault}
+# nginx's master process starts as root and drops to the nginx user.
+frontendSecurityContext:
+  allowPrivilegeEscalation: false
+  seccompProfile: {type: RuntimeDefault}
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

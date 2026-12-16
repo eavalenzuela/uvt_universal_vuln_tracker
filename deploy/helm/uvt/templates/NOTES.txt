@@ -1,0 +1,31 @@
+UVT {{ .Chart.AppVersion }} is starting in namespace {{ .Release.Namespace }}.
+
+Each backend, worker and beat pod first runs `flask db upgrade` (one at a
+time, under a PostgreSQL lock). Watch them come up:
+
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+
+{{- if .Values.ingress.enabled }}
+
+Then open:
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}/
+{{- end }}
+{{- else }}
+
+No ingress is enabled. To try it locally:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "uvt.fullname" . }} 8080:{{ .Values.service.port }}
+  # then http://localhost:8080 (set config.AUTH_COOKIE_SECURE=false for plain HTTP)
+{{- end }}
+
+Create the first admin:
+
+  kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "uvt.fullname" . }}-backend -c api -- \
+    flask seed-admin --username admin --email admin@example.com --password '<a strong passphrase>'
+{{- if not .Values.persistence.enabled }}
+
+WARNING: persistence is off. Report files, logos and attachments live in each
+pod's emptyDir: exports built by the worker cannot be downloaded from the
+backend, and everything is lost when a pod restarts.
+{{- end }}

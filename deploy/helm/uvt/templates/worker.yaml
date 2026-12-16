@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "uvt.fullname" . }}-worker
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "uvt.selectorLabels" (dict "root" . "component" "worker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "uvt.selectorLabels" (dict "root" . "component" "worker") | nindent 8 }}
+      annotations:
+        {{- include "uvt.configChecksums" . | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # Let a running report or import finish before the pod goes.
+      terminationGracePeriodSeconds: 120
+      {{- with include "uvt.migrateInit" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      containers:
+        - name: worker
+          image: {{ include "uvt.image" (dict "root" . "name" "backend") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["celery", "-A", "backend.celery_worker:celery", "worker", "--loglevel=info",
+                 "--concurrency={{ .Values.worker.concurrency }}"]
+          envFrom:
+            {{- include "uvt.envFrom" . | nindent 12 }}
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "celery -A backend.celery_worker:celery inspect ping -d celery@$HOSTNAME"]
+            initialDelaySeconds: 60
+            periodSeconds: 60
+            timeoutSeconds: 30
+            failureThreshold: 3
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "uvt.dataMounts" . | nindent 12 }}
+      volumes:
+        {{- include "uvt.dataVolume" . | nindent 8 }}
+      {{- with include "uvt.podExtras" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}

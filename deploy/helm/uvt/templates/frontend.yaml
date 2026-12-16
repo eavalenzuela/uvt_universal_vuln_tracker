@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "uvt.fullname" . }}-frontend
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "uvt.selectorLabels" (dict "root" . "component" "frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "uvt.selectorLabels" (dict "root" . "component" "frontend") | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      containers:
+        - name: web
+          image: {{ include "uvt.image" (dict "root" . "name" "frontend") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            # nginx's resolver does not use search domains: the full name.
+            - name: UVT_BACKEND_URL
+              value: {{ printf "http://%s-backend.%s.svc.%s:5000" (include "uvt.fullname" .) .Release.Namespace .Values.clusterDomain | quote }}
+          ports:
+            - name: http
+              containerPort: 5173
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "{{ .Values.shutdownDelaySeconds }}"]
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 20
+          securityContext:
+            {{- toYaml .Values.frontendSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+      {{- with include "uvt.podExtras" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "uvt.fullname" . }}
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "uvt.selectorLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+{{- if and .Values.frontend.podDisruptionBudget.enabled (gt (int .Values.frontend.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "uvt.fullname" . }}-frontend
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.frontend.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "uvt.selectorLabels" (dict "root" . "component" "frontend") | nindent 6 }}
+{{- end }}

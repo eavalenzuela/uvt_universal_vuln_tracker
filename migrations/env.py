@@ -17,11 +17,18 @@ from logging.config import fileConfig
 
 from alembic import context
 from flask import current_app
+from sqlalchemy import text
 
 config = context.config
 
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Migrations always run inside the app (`flask db …`, or the schema guard's
+# upgrade of a fresh database), and the app has already set up logging by then.
+# alembic.ini's logging section would replace that root handler (JSON, at
+# LOG_LEVEL) with a plain WARN one, and fileConfig's default
+# disable_existing_loggers=True would silence every backend.* logger for the
+# rest of the process. Use it only when nothing has configured logging.
+if config.config_file_name is not None and not logging.getLogger().handlers:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 logger = logging.getLogger("alembic.env")
 
 
@@ -60,22 +67,39 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+# One migrator at a time on PostgreSQL (v4.15.0). Every Kubernetes pod runs
+# `flask db upgrade` in an init container, so several can start together:
+# the first takes this session-level advisory lock and migrates, the others
+# wait for it and then find nothing to do. The lock goes with the connection
+# if a migrator dies. Arbitrary but fixed: "uvt1".
+MIGRATION_LOCK_ID = 0x75767431
+
+
 def run_migrations_online() -> None:
     connectable = get_engine()
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            compare_type=True,
-            compare_server_default=True,
-            render_item=_render_item,
-            # SQLite cannot ALTER most things in place; batch mode rewrites the
-            # table instead, so the same revision runs on SQLite and PostgreSQL.
-            render_as_batch=True,
-        )
-        with context.begin_transaction():
-            context.run_migrations()
+        locked = connection.dialect.name == "postgresql"
+        if locked:
+            connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_ID})
+            connection.commit()  # the lock outlives the transaction; Alembic opens its own
+        try:
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                compare_type=True,
+                compare_server_default=True,
+                render_item=_render_item,
+                # SQLite cannot ALTER most things in place; batch mode rewrites the
+                # table instead, so the same revision runs on SQLite and PostgreSQL.
+                render_as_batch=True,
+            )
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            if locked:
+                connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": MIGRATION_LOCK_ID})
+                connection.commit()
 
 
 if context.is_offline_mode():

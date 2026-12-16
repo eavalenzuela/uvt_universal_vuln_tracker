@@ -195,7 +195,11 @@ with findings (v4 plan step 1).
 - [x] Scale: streaming/async exports, SQL aggregates for dashboard, batch commits in
   scanner import, composite indexes (`team_id, status, severity`). _(v4.14.0;
   indexes measured and not added: severity is not a column, see BACKEND.md)_
-- [ ] Real Kubernetes/Helm manifests (worker, beat singleton, migration Job, pinned tags).
+- [x] Real Kubernetes/Helm manifests (worker, beat singleton, migration Job, pinned tags).
+  _(v4.15.0: `deploy/helm/uvt`; migrations are per-pod init containers under
+  a PostgreSQL advisory lock instead of a Job: the app checks its schema once
+  at start, so pods must not start before migrating, and a hook Job could not
+  read the chart's own Secret on first install)_
 - [ ] Lint/format (ruff, eslint), container scan (trivy), SHA-pinned actions.
 - [~] Docs: _(README quick start + setup-dev scripts fixed in batch 4)_ fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
   env-var table (Celery, CACHE, RETENTION, METRICS_TOKEN, SMTP…), fix
@@ -683,3 +687,17 @@ _(updated as items land)_
   per-finding values and the import's records. Backend 665 passed on
   SQLite and PostgreSQL; frontend 76. Queued CSV/JSON exports checked
   against the real Celery worker (API and the findings page button).
+- **2026-12-16 — v4.15.0** (Phase D Kubernetes). Helm chart; advisory lock in
+  `migrations/env.py` (`test_concurrent_upgrades_take_turns` starts three
+  `flask db upgrade` processes on an empty Postgres database: fails without
+  the lock, passes with it); nginx config is now a template (resolver from
+  resolv.conf, backend URL from env), Compose output unchanged and
+  `ci-docker-smoke.sh` passes. Installed on a local kind cluster, which found
+  three things fixed here: rolling restarts dropped requests (preStop delay
+  added; 219 of 6,447 failed without it, 0 of 18,071 with it), a fresh install
+  crashed a pod once on a race creating the Default team (now race-safe), and
+  in-process migrations silenced every `backend.*` logger (alembic fileConfig;
+  `env.py` now leaves app logging alone). The schema check no longer logs
+  "SCHEMA CHECK FAILED" from migration runs for a fresh/behind schema. Three
+  fresh installs with 3–4 replicas: one migrator each, no restarts. Backend 672
+  passed on SQLite (+1 Postgres-only skip), 673 on PostgreSQL; frontend 76.

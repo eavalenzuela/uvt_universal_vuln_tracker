@@ -74,6 +74,11 @@ FROM nginx:1.31-alpine AS frontend
 COPY frontend/index.html frontend/favicon.ico /usr/share/nginx/html/
 COPY frontend/assets/ /usr/share/nginx/html/assets/
 COPY frontend/src/ /usr/share/nginx/html/src/
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# A template the image's entrypoint renders at start (see the file's resolver
+# comment). The filter keeps envsubst away from nginx's own $variables.
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
+ENV UVT_BACKEND_URL=http://backend:5000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER="^(UVT_BACKEND_URL|NGINX_LOCAL_RESOLVERS)$"
 
 EXPOSE 5173

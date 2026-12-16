@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "uvt.fullname" . }}-backend
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "uvt.selectorLabels" (dict "root" . "component" "backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "uvt.selectorLabels" (dict "root" . "component" "backend") | nindent 8 }}
+      annotations:
+        {{- include "uvt.configChecksums" . | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # The preStop delay, then Gunicorn's 30 s graceful timeout for requests
+      # in flight, with room to spare.
+      terminationGracePeriodSeconds: {{ add .Values.shutdownDelaySeconds 40 }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with include "uvt.migrateInit" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ include "uvt.image" (dict "root" . "name" "backend") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 5000
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "{{ .Values.shutdownDelaySeconds }}"]
+          envFrom:
+            {{- include "uvt.envFrom" . | nindent 12 }}
+          # Ready only when the database, Redis and the schema check pass
+          # (/api/health answers 503 otherwise). Liveness asks only whether
+          # Gunicorn is listening, so a database outage does not restart pods.
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 5
+            failureThreshold: 36
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "uvt.dataMounts" . | nindent 12 }}
+      volumes:
+        {{- include "uvt.dataVolume" . | nindent 8 }}
+      {{- with include "uvt.podExtras" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "uvt.fullname" . }}-backend
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "uvt.selectorLabels" (dict "root" . "component" "backend") | nindent 4 }}
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+{{- if and .Values.backend.podDisruptionBudget.enabled (gt (int .Values.backend.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "uvt.fullname" . }}-backend
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.backend.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "uvt.selectorLabels" (dict "root" . "component" "backend") | nindent 6 }}
+{{- end }}

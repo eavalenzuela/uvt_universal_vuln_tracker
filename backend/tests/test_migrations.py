@@ -209,3 +209,98 @@ def test_0011_gives_existing_notes_a_team(migrated_app):
         with db.engine.connect() as conn:
             teams = dict(conn.execute(text("SELECT body, team_id FROM vulnerability_comments")).all())
         assert teams == {"on cve": bravo, "on advisory": alpha, "loner": None}
+
+
+@pytest.mark.skipif(not (os.getenv("UVT_TEST_DATABASE_URL") or "").startswith("postgresql"),
+                    reason="the migration lock is PostgreSQL's")
+def test_concurrent_upgrades_take_turns(monkeypatch):
+    """v4.15.0: every Kubernetes pod migrates in an init container, so several
+    `flask db upgrade` processes can start on an empty database at once. The
+    advisory lock in migrations/env.py makes them take turns."""
+    import subprocess
+    import sys
+    import uuid
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    base = make_url(os.environ["UVT_TEST_DATABASE_URL"])
+    name = f"uvt_lock_{uuid.uuid4().hex[:8]}"
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    url = base.set(database=name).render_as_string(hide_password=False)
+    env = {**os.environ, "DATABASE_URL": url, "FLASK_APP": "backend.uvt_app", "FLASK_ENV": "testing",
+           "DB_AUTO_UPGRADE_FRESH": "false"}  # only the explicit upgrades migrate
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        procs = [subprocess.Popen([sys.executable, "-m", "flask", "db", "upgrade"], cwd=root, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                 for _ in range(3)]
+        outputs = [p.communicate(timeout=180)[0] for p in procs]
+        assert [p.returncode for p in procs] == [0, 0, 0], outputs
+        # Exactly one of them ran the revisions; the others found head.
+        assert sum("Running upgrade" in out for out in outputs) == 1, outputs
+        monkeypatch.setenv("DATABASE_URL", url)
+        monkeypatch.setenv("FLASK_ENV", "testing")
+        app = create_app()
+        try:
+            with app.app_context():
+                assert _diff_against_models(app) == []
+        finally:
+            with app.app_context():
+                db.session.remove()
+                db.engine.dispose()
+    finally:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.mark.parametrize(
+    ("state", "migration_run", "level"),
+    [
+        ("fresh", True, "INFO"),
+        ("behind", True, "INFO"),
+        ("behind", False, "ERROR"),
+        # Upgrading cannot fix these, so they stay errors even mid-migration.
+        ("drifted", True, "ERROR"),
+        ("unversioned", True, "ERROR"),
+    ],
+)
+def test_schema_guard_quiet_only_for_what_a_migration_run_fixes(
+    monkeypatch, caplog, state, migration_run, level
+):
+    from flask import Flask
+
+    from backend.schema_guard import SchemaStatus, install_schema_guard
+
+    if migration_run:
+        monkeypatch.setenv("UVT_MIGRATION_RUN", "1")
+    else:
+        monkeypatch.delenv("UVT_MIGRATION_RUN", raising=False)
+    status = SchemaStatus(ok=False, state=state, detail="x", pending=["0014"])
+    app = Flask(__name__)
+    with caplog.at_level("INFO", logger="backend.schema_guard"):
+        install_schema_guard(app, status)
+    levels = {r.levelname for r in caplog.records if r.name == "backend.schema_guard"}
+    assert levels == {level}
+    # Logging aside, a bad schema still blocks the API either way.
+    assert app.test_client().get("/api/anything").status_code == 503
+
+
+def test_migrating_leaves_app_logging_alone(migrated_app):
+    """Running migrations in-process must not silence the app's loggers.
+
+    alembic.ini's logging section, applied with fileConfig's defaults, used to
+    disable every backend.* logger that existed when a fresh database was
+    migrated — after a first boot the app logged nothing for its lifetime.
+    """
+    import logging
+
+    names = [
+        name for name, obj in logging.Logger.manager.loggerDict.items()
+        if name.startswith("backend") and isinstance(obj, logging.Logger)
+    ]
+    assert names
+    assert [n for n in names if logging.getLogger(n).disabled] == []

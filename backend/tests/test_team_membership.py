@@ -246,3 +246,24 @@ def test_systems_stay_out_of_teamless_scope(app, client, auth_header, user_facto
         db.session.commit()
     loner = user_factory(team=None)
     assert client.get("/api/systems", headers=auth_header(loner)).get_json()["items"] == []
+
+
+def test_default_team_survives_a_boot_race(app, monkeypatch):
+    """Processes booting together on a fresh database all see no Default team
+    and all insert it; the losers must use the winner's row, not crash."""
+    from backend.services import team_scope
+
+    with app.app_context():
+        winner = ensure_default_team()  # another process got there first
+        real_lookup = team_scope._default_team
+        calls = []
+
+        def lookup_missing_the_winner_once():
+            calls.append(1)
+            return None if len(calls) == 1 else real_lookup()
+
+        monkeypatch.setattr(team_scope, "_default_team", lookup_missing_the_winner_once)
+        team = ensure_default_team()
+        assert team.id == winner.id
+        assert len(calls) == 2
+        assert Team.query.filter_by(slug=team_scope.DEFAULT_TEAM_SLUG).count() == 1

@@ -1,5 +1,45 @@
 # Changelog
 
+## v4.15.0 — Kubernetes
+
+- **Helm chart** in `deploy/helm/uvt`: the backend, the frontend, the Celery
+  worker and a single Celery beat, with your own PostgreSQL and Redis. It
+  refuses unpinned images (`latest`), runs pods as the non-root app user,
+  can use a Secret you manage, keeps report files on a shared volume, and
+  has an optional Ingress. See DEPLOYMENT.md, "Option 3: Kubernetes".
+- **Migrations that take turns:** on PostgreSQL, `flask db upgrade` now holds
+  an advisory lock, so several pods (or containers) starting at once migrate
+  one after another instead of colliding. The chart relies on it to migrate
+  from each pod's init container.
+- **Frontend image:** nginx's backend address and DNS resolver are filled in
+  when the container starts, so the same image works under Compose (as
+  before) and Kubernetes.
+- **Rolling updates drop no requests:** the backend and frontend pods wait a
+  few seconds (`shutdownDelaySeconds`, default 5) before shutting down, so
+  they leave the Service before they stop accepting connections. Under
+  continuous load through a rolling restart, the chart without the delay
+  dropped 219 of 6,447 requests (connection refused and 502); with it, none of
+  18,071.
+- **Fixed: a fresh install could crash a few pods once.** Every process
+  creates the Default team on boot if it is missing; on an empty database many
+  processes did that at the same moment, and the losers failed to start (they
+  came back on restart). They now use the winner's team.
+- **Fixed: app logs went silent after migrating in-process.** Alembic's
+  logging setup disabled every `backend.*` logger and replaced the JSON log
+  handler — after a first boot that migrated a fresh database (for example
+  `flask run` on a new one), the app logged nothing for the rest of the
+  process. Alembic now leaves the app's logging alone.
+- **Quieter migration logs:** the startup schema check no longer logs
+  `SCHEMA CHECK FAILED` from the processes about to run `flask db upgrade` (the
+  container entrypoint and the chart's migrate containers) when the schema is
+  merely empty or behind — that is what they are there to fix. A drifted or
+  un-versioned schema is still an error everywhere.
+
+Checked on a local kind cluster: three fresh installs with 3–4 backend
+replicas (one pod migrated each time, the rest waited; no restarts), a
+`helm upgrade` and rolling restarts under load, async exports through the
+worker, the worker heartbeat, and a browser login through the frontend.
+
 ## v4.14.0 — Scale
 
 Large estates stay quick. Measured with 60,000 findings on 2,000 systems:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from flask import request
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 
 from backend.database import db
 from backend.models import Team, User, UserTeam
@@ -24,17 +25,32 @@ DEFAULT_TEAM_NAME = "Default"
 def ensure_default_team() -> Team:
     """Return the Default team, creating it if absent. Idempotent; runs on
     every boot. (Until v4.7.0 it also enrolled every team-less user in it.)"""
-    team = Team.query.filter_by(slug=DEFAULT_TEAM_SLUG).first()
-    if team is None:
-        team = Team(
-            slug=DEFAULT_TEAM_SLUG,
-            name=DEFAULT_TEAM_NAME,
-            description="The first team. Admins add people to teams; nobody joins one automatically.",
-            is_default=True,
-        )
-        db.session.add(team)
+    team = _default_team()
+    if team is not None:
+        return team
+    team = Team(
+        slug=DEFAULT_TEAM_SLUG,
+        name=DEFAULT_TEAM_NAME,
+        description="The first team. Admins add people to teams; nobody joins one automatically.",
+        is_default=True,
+    )
+    db.session.add(team)
+    try:
         db.session.commit()
+    except IntegrityError:
+        # Every process runs this as it boots, and on a fresh database they all
+        # find no team at the same moment (several pods, each with Gunicorn
+        # workers, plus Celery). One insert wins; the rest use its row rather
+        # than failing to boot.
+        db.session.rollback()
+        team = _default_team()
+        if team is None:
+            raise
     return team
+
+
+def _default_team() -> Team | None:
+    return Team.query.filter_by(slug=DEFAULT_TEAM_SLUG).first()
 
 
 def add_membership(user_id: int, team_id: int) -> tuple[UserTeam, bool]:

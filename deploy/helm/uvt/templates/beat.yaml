@@ -1,0 +1,61 @@
+{{- if .Values.beat.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "uvt.fullname" . }}-beat
+  labels:
+    {{- include "uvt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: beat
+spec:
+  # A second beat would schedule every periodic job twice: one replica, and
+  # the old pod is gone before the new one starts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "uvt.selectorLabels" (dict "root" . "component" "beat") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "uvt.selectorLabels" (dict "root" . "component" "beat") | nindent 8 }}
+      annotations:
+        {{- include "uvt.configChecksums" . | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with include "uvt.migrateInit" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      containers:
+        - name: beat
+          image: {{ include "uvt.image" (dict "root" . "name" "backend") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["celery", "-A", "backend.celery_worker:celery", "beat", "--loglevel=info",
+                 "--schedule", "/tmp/celerybeat-schedule"]
+          envFrom:
+            {{- include "uvt.envFrom" . | nindent 12 }}
+          livenessProbe:
+            exec:
+              command: ["python", "-c", "from backend.celery_app import celery; celery.broker_connection().ensure_connection(max_retries=1)"]
+            initialDelaySeconds: 30
+            periodSeconds: 60
+            timeoutSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.beat.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with include "uvt.podExtras" . | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}
