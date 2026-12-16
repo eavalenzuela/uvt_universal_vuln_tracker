@@ -26,6 +26,7 @@ from ..database import db
 from ..models import Finding, FindingTicket, Vulnerability
 from ..models.findings import OPEN_FINDING_STATUSES
 from .jira_sync import JiraApiError, JiraClient
+from .linear_client import PRIORITY_BY_SEVERITY, LinearApiError, LinearClient
 from .url_guard import UnsafeOutboundUrlError, validate_outbound_url
 
 SEVERITY_ORDER = {"None": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
@@ -152,8 +153,65 @@ class JiraTracker(Tracker):
         self.client.move_to(issue_key=ref.issue_id, name=self.reopen_transition, categories=("new", "indeterminate"))
 
 
-TRACKERS: dict[str, type[Tracker]] = {"jira": JiraTracker}
-TRACKER_ERRORS: tuple[type[Exception], ...] = (TicketError, JiraApiError)
+class LinearTracker(Tracker):
+    """Linear (v4.13.0). Issues carry the finding's severity as their
+    priority; closing moves to ``done_state`` or the team's first
+    "completed" state, reopening to ``reopen_state`` or its first
+    "unstarted" (else "backlog") state. Never "canceled" or "duplicate"."""
+
+    name = "linear"
+
+    def __init__(self, config: dict[str, Any]):
+        try:
+            self.client = LinearClient(api_key=config.get("api_key") or "")
+            self.team_id = self.client.team_id(str(config.get("team") or ""))
+        except LinearApiError as exc:
+            raise TicketError(str(exc)) from exc
+        self.done_state = (config.get("done_state") or "").strip() or None
+        self.reopen_state = (config.get("reopen_state") or "").strip() or None
+        self.target = self.team_id[:255]
+        self._states: list[dict[str, Any]] | None = None
+
+    def _state(self, name: str | None, types: tuple[str, ...]) -> str:
+        if self._states is None:
+            self._states = self.client.states(self.team_id)
+        if name:
+            match = next((s for s in self._states if str(s.get("name", "")).lower() == name.lower()), None)
+            if match is None:
+                names = ", ".join(str(s.get("name")) for s in self._states) or "none"
+                raise TicketError(f"No Linear state named {name!r} (states: {names}).")
+            return match["id"]
+        for state_type in types:
+            match = next((s for s in self._states if s.get("type") == state_type), None)
+            if match:
+                return match["id"]
+        raise TicketError(f"The Linear team has no {'/'.join(types)} state; set done_state / reopen_state.")
+
+    def create(self, finding, title, body):
+        issue = self.client.create_issue(team_id=self.team_id, title=title, description=body,
+                                         priority=PRIORITY_BY_SEVERITY.get(finding.effective_severity))
+        return IssueRef(issue_id=issue["id"], issue_key=issue.get("identifier"), url=issue.get("url"))
+
+    def comment(self, ref, text):
+        self.client.comment(ref.issue_id, text)
+
+    def set_title(self, ref, title):
+        # The title carries the severity, so the priority follows it.
+        severity = title[1:title.index("]")] if title.startswith("[") and "]" in title else None
+        fields: dict[str, Any] = {"title": title}
+        if severity in PRIORITY_BY_SEVERITY:
+            fields["priority"] = PRIORITY_BY_SEVERITY[severity]
+        self.client.update_issue(ref.issue_id, **fields)
+
+    def close(self, ref):
+        self.client.update_issue(ref.issue_id, stateId=self._state(self.done_state, ("completed",)))
+
+    def reopen(self, ref):
+        self.client.update_issue(ref.issue_id, stateId=self._state(self.reopen_state, ("unstarted", "backlog")))
+
+
+TRACKERS: dict[str, type[Tracker]] = {"jira": JiraTracker, "linear": LinearTracker}
+TRACKER_ERRORS: tuple[type[Exception], ...] = (TicketError, JiraApiError, LinearApiError)
 
 
 def tracker_for(adapter: str, config: dict[str, Any]) -> Tracker:

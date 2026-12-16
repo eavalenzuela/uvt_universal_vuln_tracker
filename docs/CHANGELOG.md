@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.13.0 — Linear
+
+Findings can now have Linear issues, the same way they have Jira issues.
+
+- **Linear Sync plugin** (Admin → Plugins): a Linear API key and a team (its
+  key, like ENG, or its id). On its schedule it opens an issue for each open
+  finding at or above a minimum severity (High by default), optionally for one
+  team, at most 50 new ones a run, with the finding's severity as the issue's
+  priority (Critical = Urgent, High, Medium, Low). Resolved or closed findings
+  move their issue to the team's first Completed state (or the `done_state`
+  you name); reopened ones go back to Todo (`reopen_state`).
+- **Linear notification rules:** a rule can deliver to `linear`; each event it
+  matches comments on the finding's one issue (creating it first if needed).
+  Rules use the plugin's settings unless their own config overrides them.
+- Rules, the plugin and Jira all share one record of which issue belongs to
+  which finding, so a finding never gets two issues in the same Linear team.
+- The finding page lists Linear issues alongside Jira ones.
+- The Jira and Linear plugins start enabled; until you configure one, its
+  hourly run now skips instead of failing.
+
 ## v4.12.0 — One Jira issue per finding
 
 Jira used to get a brand-new issue for every event a rule matched: each status

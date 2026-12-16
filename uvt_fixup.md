@@ -663,3 +663,12 @@ _(updated as items land)_
   comments and transitions. Finding detail lists its issues. Built so Linear
   plugs in as a second `Tracker` (next). Backend 652 passed on SQLite and
   PostgreSQL; frontend 76.
+- **2026-12-16 — v4.13.0** (requested: a Linear plug-in). `linear_client.py`
+  (GraphQL; API details checked against Linear's developer docs: personal key
+  without Bearer, `teams(filter:)` to resolve a key since `team(id:)` takes
+  ids only, state `type` values incl. `duplicate`, which is never a target;
+  429 + Retry-After), `LinearTracker` in `ticketing.py`, Linear Sync plugin,
+  `linear` rule adapter. Same `finding_tickets` store as Jira.
+  Built-in tracker plugins with no connection settings skip quietly (they
+  start enabled and used to fail hourly). Backend 660 passed on SQLite and
+  PostgreSQL; frontend 76.

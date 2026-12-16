@@ -11,13 +11,14 @@ import { el } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 
 const SEVERITIES = ["None", "Low", "Medium", "High", "Critical"];
-const ADAPTERS = ["slack", "jira", "webhook", "email"];
+const ADAPTERS = ["slack", "jira", "linear", "webhook", "email"];
 
 // What "Delivery config (JSON)" takes for each adapter; empty keys fall back
 // to the matching plugin's settings (Admin → Plugins).
 export const ADAPTER_CONFIG_HELP = {
   slack: "webhook_url, channel. Empty: the Slack plugin's settings.",
   jira: "One issue per finding, commented on by later events and closed when the finding is resolved. Keys: base_url, project_key, api_token, user_email, issue_type, labels, close_transition, reopen_transition. Empty: the Jira Sync plugin's settings.",
+  linear: "One issue per finding (severity as priority), commented on by later events and completed when the finding is resolved. Keys: api_key, team (key like ENG, or id), done_state, reopen_state. Empty: the Linear Sync plugin's settings.",
   webhook: "webhook_url (receives JSON).",
   email: "recipients: comma-separated email addresses.",
 };

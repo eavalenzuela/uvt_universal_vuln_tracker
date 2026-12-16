@@ -28,7 +28,7 @@ def _get_rule_or_404(rule_id: int) -> NotificationRule:
 
 bp = Blueprint("notification_rules_api", __name__, url_prefix="/api")
 
-VALID_ADAPTERS = {"slack", "jira", "webhook", "email"}
+VALID_ADAPTERS = {"slack", "jira", "linear", "webhook", "email"}
 VALID_SEVERITIES = {"None", "Low", "Medium", "High", "Critical"}
 
 
@@ -114,7 +114,7 @@ def create_rule():
                   default: true
                 delivery_adapter:
                   type: string
-                  enum: [slack, jira, webhook, email]
+                  enum: [slack, jira, linear, webhook, email]
                   default: slack
                 delivery_config:
                   type: object
@@ -231,7 +231,7 @@ def update_rule(rule_id: int):
                   type: boolean
                 delivery_adapter:
                   type: string
-                  enum: [slack, jira, webhook, email]
+                  enum: [slack, jira, linear, webhook, email]
                 delivery_config:
                   type: object
                 severity_threshold:

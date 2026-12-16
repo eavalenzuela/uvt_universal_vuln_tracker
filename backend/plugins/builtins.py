@@ -94,9 +94,16 @@ TRACKER_SYNC_FIELDS = [
 ]
 
 
+# The settings that say a tracker plugin is set up at all.
+TRACKER_CONNECTION_FIELDS = {"jira": ("base_url", "project_key", "api_token"), "linear": ("api_key", "team")}
+
+
 def _run_tracker_sync(tracker_name: str, config: dict[str, Any]) -> dict[str, Any]:
     from backend.services.ticketing import TicketError, reconcile_tickets, tracker_for
 
+    if not any(config.get(name) for name in TRACKER_CONNECTION_FIELDS.get(tracker_name, ())):
+        # Built-in plugins start enabled; one nobody has set up is not a failure.
+        return {"status": "success", "stats": {"skipped": "not configured"}}
     tracker = tracker_for(tracker_name, config)
     try:
         team_id = int(config["team_id"]) if config.get("team_id") not in (None, "") else None
@@ -148,9 +155,39 @@ class JiraSyncPlugin(BasePlugin):
         return _run_tracker_sync("jira", self.config)
 
 
+class LinearSyncPlugin(BasePlugin):
+    """Keeps a Linear issue per finding (v4.13.0), like Jira Sync: one issue
+    for each open finding at or above a severity, with the severity as its
+    priority, moved to a completed state when the finding is resolved or
+    closed and back if it reopens. Linear notification rules use the same
+    settings and the same issues."""
+
+    plugin_id = "linear"
+    display_name = "Linear Sync"
+    version = "1.0.0"
+    capabilities = ("ticketing",)
+    config_schema = {
+        "fields": [
+            {"name": "api_key", "label": "API key", "type": "string", "required": True, "secret": True,
+             "help": "A Linear personal API key (Settings → Security & access), or an OAuth token."},
+            {"name": "team", "label": "Team", "type": "string", "required": True,
+             "help": "The team's key (the ENG in ENG-123) or its id."},
+            {"name": "done_state", "label": "Done state", "type": "string",
+             "help": "Workflow state for resolved findings. Empty: the team's first Completed state."},
+            {"name": "reopen_state", "label": "Reopen state", "type": "string",
+             "help": "Workflow state when a finding reopens. Empty: the first Unstarted (else Backlog) state."},
+            *TRACKER_SYNC_FIELDS,
+        ],
+    }
+
+    def run(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return _run_tracker_sync("linear", self.config)
+
+
 BUILTIN_PLUGINS: tuple[type[BasePlugin], ...] = (
     SlackAlertsPlugin,
     JiraSyncPlugin,
+    LinearSyncPlugin,
     NvdVulnerabilityFeedPlugin,
     ExploitDbVulnerabilityFeedPlugin,
     KevVulnerabilityFeedPlugin,
