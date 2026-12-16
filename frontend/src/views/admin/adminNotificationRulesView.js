@@ -13,6 +13,15 @@ import { toast } from "../../ui/components/toast.js";
 const SEVERITIES = ["None", "Low", "Medium", "High", "Critical"];
 const ADAPTERS = ["slack", "jira", "webhook", "email"];
 
+// What "Delivery config (JSON)" takes for each adapter; empty keys fall back
+// to the matching plugin's settings (Admin → Plugins).
+export const ADAPTER_CONFIG_HELP = {
+  slack: "webhook_url, channel. Empty: the Slack plugin's settings.",
+  jira: "One issue per finding, commented on by later events and closed when the finding is resolved. Keys: base_url, project_key, api_token, user_email, issue_type, labels, close_transition, reopen_transition. Empty: the Jira Sync plugin's settings.",
+  webhook: "webhook_url (receives JSON).",
+  email: "recipients: comma-separated email addresses.",
+};
+
 function parseJson(input) {
   if (!input.trim()) return {};
   try {
@@ -39,6 +48,11 @@ function ruleCard(rule, products, { onSave, onDelete, onTestSend }) {
     class: "input",
     rows: "4",
   }, JSON.stringify(rule.delivery_config || {}, null, 2));
+
+  const configHelp = el("p", { class: "muted text-sm m-0" });
+  const describeAdapter = () => { configHelp.textContent = ADAPTER_CONFIG_HELP[adapterSelect.value] || ""; };
+  adapterSelect.addEventListener("change", describeAdapter);
+  describeAdapter();
 
   const scopeSelect = el("select", { class: "input", multiple: "multiple", size: "4" },
     ...products.map((p) => el("option", { value: p.id, selected: (rule.product_scope || []).includes(p.id) }, p.name)),
@@ -87,6 +101,7 @@ function ruleCard(rule, products, { onSave, onDelete, onTestSend }) {
     el("label", {}, "Channels (comma-separated)", channelsInput),
     el("label", {}, "Recipients (comma-separated)", recipientsInput),
     el("label", {}, "Delivery config (JSON)", configInput),
+    configHelp,
     el("label", {}, "Product scope", scopeSelect),
     el("div", { class: "row gap-8" }, saveBtn, testBtn, deleteBtn),
   );

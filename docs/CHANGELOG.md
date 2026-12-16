@@ -1,5 +1,30 @@
 # Changelog
 
+## v4.12.0 — One Jira issue per finding
+
+Jira used to get a brand-new issue for every event a rule matched: each status
+change, each assignment, each reminder. Now a finding has one issue, and it
+follows the finding.
+
+- **First event** while the finding is open creates the issue (title like
+  "[High] CVE-2026-1234 on web-01", with the package, fix version, SLA date,
+  description and a link back to UVT).
+- **Later events** add a comment to it; a severity change renames it.
+- **Resolved or Closed** comments and moves the issue to Done (or the
+  transition you name in `close_transition`); **reopened** moves it back
+  (`reopen_transition`, else the first To Do status).
+- A finding that is already resolved never gets a new issue. The finding page
+  lists its issues with links, and shows a warning when the last sync failed.
+- **The Jira Sync plugin** now does this on a schedule: every open finding at
+  or above a minimum severity (High by default), optionally for one team, at
+  most 50 new issues a run, and closes or reopens the ones it already made.
+  Jira notification rules reuse the plugin's connection settings.
+- **Jira Cloud and Data Center:** with a user email (Cloud) issues use the v3
+  API and its rich-text format, which Cloud requires (plain-text
+  descriptions were being rejected); without one, the v2 API for Data Center
+  personal access tokens. `api_version` overrides.
+- Database migration 0013 (`finding_tickets`).
+
 ## v4.11.0 — Dashboard data first; real form labels
 
 - **Dashboard:** the widgets now come first. Layout presets, the hide/move

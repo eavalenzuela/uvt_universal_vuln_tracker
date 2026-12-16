@@ -125,3 +125,12 @@ test("deployment sync summary names only what changed", () => {
   assert.equal(deploymentSyncSummary({ findings_created: 0 }), "");
   assert.equal(deploymentSyncSummary(null), "");
 });
+
+test("tracker issues: label and safe links (v4.12.0)", () => {
+  const { ticketLabel, ticketHref } = shared;
+  assert.equal(ticketLabel({ tracker: "jira", issue_key: "SEC-12", state: "open" }), "SEC-12 (Jira, open)");
+  assert.equal(ticketLabel({ tracker: "linear", issue_key: "ENG-3", state: "closed" }), "ENG-3 (Linear, closed)");
+  assert.equal(ticketHref({ url: "https://x.atlassian.net/browse/SEC-12" }), "https://x.atlassian.net/browse/SEC-12");
+  assert.equal(ticketHref({ url: "javascript:alert(1)" }), null);
+  assert.equal(ticketHref({}), null);
+});

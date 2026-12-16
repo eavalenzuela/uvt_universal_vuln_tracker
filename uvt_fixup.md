@@ -169,7 +169,10 @@ with findings (v4 plan step 1).
 - [x] Vuln list filters: product, risk-accepted, SLA state, EPSS, date ranges; escape
   LIKE wildcards in search. _(also an "Unresolved" status choice; all filters
   apply to exports and are linkable)_
-- [ ] Jira: store issue key, update/close instead of creating a new issue per event.
+- [x] Jira: store issue key, update/close instead of creating a new issue per event.
+  _(v4.12.0: `finding_tickets`; also found: descriptions were plain strings,
+  which Jira Cloud's v3 API rejects, and the Jira plugin only ever created or
+  updated one hard-coded issue)_
 
 ---
 
@@ -651,3 +654,12 @@ _(updated as items land)_
   input/select/textarea across 24 pages and the main edit dialogs) went from
   7 places to none. Frontend-only; frontend 75 passed, plus the backend tests
   that read frontend files.
+- **2026-12-16 — v4.12.0** (Phase C: Jira). `finding_tickets` (migration
+  0013) keeps one issue per finding, tracker and target; `services/ticketing.py`
+  `sync_finding_ticket` creates / comments / renames / closes / reopens, used
+  by the `jira` rule adapter (each matched event) and the rewritten Jira Sync
+  plugin (`reconcile_tickets`, scheduled; min severity, team, per-run cap,
+  commit per issue). `JiraClient` gained v2/v3 (ADF documents for Cloud),
+  comments and transitions. Finding detail lists its issues. Built so Linear
+  plugs in as a second `Tracker` (next). Backend 652 passed on SQLite and
+  PostgreSQL; frontend 76.

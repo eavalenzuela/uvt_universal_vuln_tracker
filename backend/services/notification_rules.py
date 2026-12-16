@@ -26,7 +26,6 @@ from ..models import (
     Vulnerability,
     VulnerabilityWatcher,
 )
-from .jira_sync import JiraApiError, JiraClient
 from .slack_alerts import SlackWebhookClient, SlackWebhookError
 from .email_delivery import EmailDeliveryError, send_email
 from .url_guard import UnsafeOutboundUrlError, safe_urlopen, validate_outbound_url
@@ -136,27 +135,6 @@ def _slack_send(config: dict[str, Any], text: str) -> dict[str, Any]:
         icon_emoji=config.get("icon_emoji"),
     )
     return {"status": response.status, "body": response.body}
-
-
-def _jira_send(config: dict[str, Any], vulnerability: Vulnerability, text: str) -> dict[str, Any]:
-    base_url = config.get("base_url")
-    api_token = config.get("api_token")
-    project_key = config.get("project_key")
-    if not base_url or not api_token or not project_key:
-        raise JiraApiError("Missing Jira configuration (base_url, api_token, project_key)")
-    try:
-        validate_outbound_url(base_url, purpose="Jira base")
-    except UnsafeOutboundUrlError as exc:
-        raise JiraApiError(str(exc)) from exc
-
-    client = JiraClient(base_url=base_url, api_token=api_token, user_email=config.get("user_email"))
-    issue_key = client.create_issue(fields={
-        "project": {"key": project_key},
-        "summary": f"[{vulnerability.severity}] {vulnerability.title}",
-        "description": text,
-        "issuetype": {"name": config.get("issue_type", "Task")},
-    })
-    return {"issue_key": issue_key}
 
 
 def _webhook_send(config: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:

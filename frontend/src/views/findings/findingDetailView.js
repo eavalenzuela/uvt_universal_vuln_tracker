@@ -35,6 +35,8 @@ import {
   systemTypeLabel,
   findingSourceLabel,
   isDeploymentSource,
+  ticketHref,
+  ticketLabel,
 } from "../../features/findings/findingShared.js";
 
 const DEFAULT_ACCEPTANCE_DAYS = 90;
@@ -217,6 +219,12 @@ export async function FindingDetailView(params = {}) {
       ["Last seen", `${formatDateTime(f.last_seen_at)} (${relativeTime(f.last_seen_at)})`],
       ["Resolved", f.resolved_at ? formatDateTime(f.resolved_at) : null],
       ["Recorded by", f.created_by?.username],
+      ["Issues", (f.tickets || []).length ? el("span", {}, ...f.tickets.flatMap((t, i) => {
+        const href = ticketHref(t);
+        const label = ticketLabel(t) + (t.last_error ? " ⚠" : "");
+        const attrs = { text: label, title: t.last_error ? `Last sync failed: ${t.last_error}` : "", "data-testid": "finding-ticket" };
+        return [i ? ", " : null, href ? el("a", { ...attrs, href, target: "_blank", rel: "noopener noreferrer" }) : el("span", attrs)];
+      })) : null],
     ]),
     f.severity_override ? el("p", { class: "muted mt-8", text: `Severity overridden to ${f.severity_override} by ${f.severity_override_by?.username || "unknown"}: ${f.severity_override_reason || ""}` }) : null);
 

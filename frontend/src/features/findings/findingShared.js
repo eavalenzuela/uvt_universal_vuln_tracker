@@ -39,6 +39,15 @@ export function findingSourceLabel(source) {
   return source || "-";
 }
 
+// v4.12.0: issues a finding has in external trackers.
+const TRACKER_NAMES = { jira: "Jira", linear: "Linear" };
+export function ticketLabel(t) {
+  const tracker = TRACKER_NAMES[t?.tracker] || t?.tracker || "Issue";
+  return `${t?.issue_key || "?"} (${tracker}, ${t?.state === "closed" ? "closed" : "open"})`;
+}
+/** Only http(s) links to a tracker are rendered as links. */
+export const ticketHref = (t) => (typeof t?.url === "string" && /^https?:\/\//.test(t.url) ? t.url : null);
+
 /** "1 new finding, 2 resolved" from a deployment-sync response, or "". */
 export function deploymentSyncSummary(res) {
   const parts = [];

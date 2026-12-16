@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.services.jira_sync import JiraApiError, JiraClient
 from backend.services.slack_alerts import SlackWebhookClient, SlackWebhookError
 
 from .aws_security import AwsSecurityFindingsPlugin
@@ -84,110 +83,69 @@ class SlackAlertsPlugin(BasePlugin):
         return {"status": "success", "stats": {"sent": 1, "failed": 0}}
 
 
+# Shared by the issue-tracker plugins (Jira, and Linear from v4.13.0).
+TRACKER_SYNC_FIELDS = [
+    {"name": "min_severity", "label": "Minimum severity", "type": "string", "default": "High",
+     "help": "Low, Medium, High or Critical. Open findings at or above it get an issue."},
+    {"name": "team_id", "label": "Only this team's findings (ID)", "type": "integer",
+     "help": "Optional. Empty: findings of every team."},
+    {"name": "max_issues_per_run", "label": "Most new issues per run", "type": "integer", "default": 50,
+     "help": "Issues already made are always closed and reopened as their findings change."},
+]
+
+
+def _run_tracker_sync(tracker_name: str, config: dict[str, Any]) -> dict[str, Any]:
+    from backend.services.ticketing import TicketError, reconcile_tickets, tracker_for
+
+    tracker = tracker_for(tracker_name, config)
+    try:
+        team_id = int(config["team_id"]) if config.get("team_id") not in (None, "") else None
+        limit = max(int(config.get("max_issues_per_run") or 50), 0)
+    except (TypeError, ValueError) as exc:
+        raise TicketError(f"Invalid team_id or max_issues_per_run: {exc}") from exc
+    stats = reconcile_tickets(tracker, min_severity=str(config.get("min_severity") or "High"),
+                              team_id=team_id, limit=limit)
+    done = stats["created"] + stats["closed"] + stats["reopened"] + stats["renamed"]
+    if stats["failed"] and not done:
+        # Nothing got through (credentials, project, network): fail the run.
+        raise TicketError("; ".join(stats["errors"]) or "every issue update failed")
+    return {"status": "success", "stats": stats}
+
+
 class JiraSyncPlugin(BasePlugin):
+    """Keeps a Jira issue per finding (v4.12.0): opens one for each open
+    finding at or above a severity, closes it when the finding is resolved
+    or closed, reopens it if the finding comes back. Jira notification rules
+    use the same connection settings and the same issues."""
+
     plugin_id = "jira"
     display_name = "Jira Sync"
-    version = "2.1.0"
+    version = "3.0.0"
     capabilities = ("ticketing", "assignments")
     config_schema = {
         "fields": [
-            {
-                "name": "base_url",
-                "label": "Base URL",
-                "type": "string",
-                "required": True,
-            },
-            {
-                "name": "project_key",
-                "label": "Project key",
-                "type": "string",
-                "required": True,
-            },
-            {
-                "name": "issue_type",
-                "label": "Issue type",
-                "type": "string",
-                "default": "Bug",
-            },
-            {
-                "name": "api_token",
-                "label": "API token",
-                "type": "string",
-                "required": True,
-                "secret": True,
-            },
-            {
-                "name": "default_assignee",
-                "label": "Default assignee",
-                "type": "string",
-            },
-            {
-                "name": "label_prefix",
-                "label": "Label prefix",
-                "type": "string",
-                "default": "uvt-",
-            },
-            {
-                "name": "user_email",
-                "label": "User email",
-                "type": "string",
-            },
-            {
-                "name": "summary",
-                "label": "Summary",
-                "type": "string",
-                "default": "UVT vulnerability sync",
-            },
-            {
-                "name": "description",
-                "label": "Description",
-                "type": "string",
-                "default": "Issue synced from UVT.",
-            },
-            {
-                "name": "issue_key",
-                "label": "Issue key",
-                "type": "string",
-            },
+            {"name": "base_url", "label": "Base URL", "type": "string", "required": True,
+             "help": "e.g. https://yourcompany.atlassian.net"},
+            {"name": "project_key", "label": "Project key", "type": "string", "required": True},
+            {"name": "issue_type", "label": "Issue type", "type": "string", "default": "Task"},
+            {"name": "api_token", "label": "API token", "type": "string", "required": True, "secret": True},
+            {"name": "user_email", "label": "User email", "type": "string",
+             "help": "Jira Cloud: the account the API token belongs to. Empty: the token is a Data Center "
+                     "personal access token."},
+            {"name": "api_version", "label": "API version", "type": "string",
+             "help": "Empty: 3 with a user email (Cloud), 2 without (Data Center)."},
+            {"name": "labels", "label": "Labels", "type": "string", "default": "uvt",
+             "help": "Space- or comma-separated labels on every issue."},
+            {"name": "close_transition", "label": "Close transition", "type": "string",
+             "help": "Workflow transition used when a finding is resolved. Empty: the first one into a Done status."},
+            {"name": "reopen_transition", "label": "Reopen transition", "type": "string",
+             "help": "Used when a finding reopens. Empty: the first one into a To Do (or In Progress) status."},
+            *TRACKER_SYNC_FIELDS,
         ],
     }
 
     def run(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        base_url = self.config.get("base_url")
-        project_key = self.config.get("project_key")
-        api_token = self.config.get("api_token")
-        user_email = self.config.get("user_email")
-        if not base_url or not project_key or not api_token:
-            raise JiraApiError("Missing Jira configuration for base_url, project_key, or api_token.")
-
-        client = JiraClient(
-            base_url=base_url,
-            api_token=api_token,
-            user_email=user_email,
-        )
-
-        summary = self.config.get("summary", "UVT vulnerability sync")
-        description = self.config.get("description", "Issue synced from UVT.")
-        issue_type = self.config.get("issue_type", "Bug")
-
-        fields = {
-            "project": {"key": project_key},
-            "summary": summary,
-            "description": description,
-            "issuetype": {"name": issue_type},
-        }
-
-        issue_key = self.config.get("issue_key")
-        stats = {"created": 0, "updated": 0}
-        if issue_key:
-            client.update_issue(issue_key=issue_key, fields=fields)
-            stats["updated"] = 1
-        else:
-            issue_key = client.create_issue(fields=fields)
-            stats["created"] = 1
-
-        stats["issue_key"] = issue_key
-        return {"status": "success", "stats": stats}
+        return _run_tracker_sync("jira", self.config)
 
 
 BUILTIN_PLUGINS: tuple[type[BasePlugin], ...] = (

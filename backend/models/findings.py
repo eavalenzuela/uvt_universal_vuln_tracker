@@ -82,6 +82,7 @@ class Finding(db.Model):
     comments = db.relationship("FindingComment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
     attachments = db.relationship("FindingAttachment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
     observations = db.relationship("FindingObservation", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
+    tickets = db.relationship("FindingTicket", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
 
     @property
     def effective_severity(self) -> str:
@@ -141,3 +142,35 @@ class FindingObservation(db.Model):
     observed_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
 
     finding = db.relationship("Finding", back_populates="observations")
+
+
+TICKET_TRACKERS = ("jira", "linear")
+
+
+class FindingTicket(db.Model):
+    """The issue a finding has in an external tracker (v4.12.0).
+
+    One per finding, tracker and target (a Jira site + project, a Linear
+    team), so later events update, comment on, close or reopen that issue
+    instead of opening another.
+    """
+
+    __tablename__ = "finding_tickets"
+    __table_args__ = (
+        db.UniqueConstraint("finding_id", "tracker", "target", name="uq_finding_tickets_finding_tracker_target"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True)
+    tracker = db.Column(db.String(16), nullable=False, index=True)
+    target = db.Column(db.String(255), nullable=False)
+    issue_id = db.Column(db.String(100), nullable=False)   # Jira key / Linear issue id
+    issue_key = db.Column(db.String(100))                  # what people call it: SEC-12, ENG-123
+    url = db.Column(db.String(1000))
+    title = db.Column(db.String(500))
+    state = db.Column(db.String(16), default="open", server_default="open", nullable=False)  # open | closed
+    last_error = db.Column(db.Text)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    finding = db.relationship("Finding", back_populates="tickets")

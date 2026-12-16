@@ -28,10 +28,8 @@ from ..models import (
 )
 from ..models.findings import OPEN_FINDING_STATUSES
 from .email_delivery import EmailDeliveryError
-from .jira_sync import JiraApiError
 from .notification_rules import (
     _email_send,
-    _jira_send,
     _merged_delivery_config,
     _resolve_targets,
     _severity_value,
@@ -40,6 +38,7 @@ from .notification_rules import (
 )
 from .slack_alerts import SlackWebhookError
 from .sla import _aware, risk_acceptance_active
+from .ticketing import TRACKER_ERRORS, TRACKERS, sync_finding_ticket, tracker_for
 
 FINDING_EVENT_TYPES = ("finding_created", "status_change", "assignment_change", "risk_acceptance_expired", "scheduled_scan")
 
@@ -121,8 +120,10 @@ def deliver(rule: NotificationRule, finding: Finding, event_type: str, context: 
     try:
         if rule.delivery_adapter == "slack":
             response = _slack_send(config, text)
-        elif rule.delivery_adapter == "jira":
-            response = _jira_send(config, finding.vulnerability, text)
+        elif rule.delivery_adapter in TRACKERS:
+            # One issue per finding: created once, then commented on, closed
+            # and reopened as the finding changes (v4.12.0).
+            response = sync_finding_ticket(tracker_for(rule.delivery_adapter, config), finding, event_text=text)
         elif rule.delivery_adapter == "webhook":
             response = _webhook_send(config, {k: v for k, v in payload.items() if k not in ("subject", "body")})
         elif rule.delivery_adapter == "email":
@@ -132,7 +133,7 @@ def deliver(rule: NotificationRule, finding: Finding, event_type: str, context: 
         return True, response, None
     except EmailDeliveryError as exc:
         return False, exc.as_dict(), exc.message
-    except (SlackWebhookError, JiraApiError, ValueError, TypeError) as exc:
+    except (SlackWebhookError, *TRACKER_ERRORS, ValueError, TypeError) as exc:
         return False, None, str(exc)
 
 

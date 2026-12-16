@@ -49,6 +49,7 @@ from .findings import (
     FindingComment,
     FindingAttachment,
     FindingObservation,
+    FindingTicket,
 )
 
 from .notifications import (
@@ -100,6 +101,7 @@ __all__ = [
     "FindingComment",
     "FindingAttachment",
     "FindingObservation",
+    "FindingTicket",
     "FindingNotificationCheckpoint",
     "Team",
     "UserTeam",

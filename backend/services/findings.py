@@ -396,6 +396,12 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
                                 reverse=True)[:20]
             ],
             "observation_count": len(f.observations),
+            # Issues in external trackers (v4.12.0).
+            "tickets": [
+                {"tracker": t.tracker, "issue_key": t.issue_key, "url": t.url, "state": t.state,
+                 "last_error": t.last_error}
+                for t in sorted(f.tickets, key=lambda t: t.id)
+            ],
         })
         if v:
             data["vulnerability"].update({
