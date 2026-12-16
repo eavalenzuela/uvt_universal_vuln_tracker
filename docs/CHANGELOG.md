@@ -1,5 +1,44 @@
 # Changelog
 
+## v4.17.0 — Demo data
+
+`flask seed-demo` loads a demo to try UVT with: two teams of their own, "Demo:
+Payments" and "Demo: Platform", with six apps, 21 systems (hosts, VMs,
+containers, ECR images, ECS services, an EC2 instance and a Lambda function)
+and about 50 findings from the last six months. The dashboard, the SLA states,
+remediation times and the PDF charts all have something to show.
+
+- **Real CVEs** such as Log4Shell, Spring4Shell, the ActiveMQ RCE and
+  Heartbleed, with their published CVSS, CWE and KEV facts. A CVE already in
+  your catalog is used as it is. EPSS scores the demo adds are approximate
+  until the EPSS job refreshes them.
+- **Findings come about as they would.** Systems run app versions and some
+  were upgraded along the way, so findings were opened and resolved by the
+  real deployment sync at those dates; the nightly sync has nothing to change.
+  Scanner findings (Nessus, Trivy, Amazon Inspector) have assignees, comments,
+  two severity overrides and two risk acceptances, one signed off.
+- **Kept apart, and removable.** Everything is in the demo teams. Admins see it
+  next to real data; others only if added to a demo team. `--remove` deletes
+  the teams and everything in them, and the CVEs the demo added unless
+  something outside it uses them by then. `--reset` reloads it. The demo
+  people are inactive and cannot sign in. The command will not touch a team
+  or user that has a demo name but was not made by it.
+- AWS account ids are the documentation examples, and hostnames and emails are
+  under example.com.
+
+Two display bugs the demo data showed, fixed:
+
+- **Executive summary PDF:** the activity trend chart was wider than the page,
+  so the last days of the period were cut off. It now fits (and moves up onto
+  the first page).
+- **System page:** the KEV and SLA badges in the findings table stretched across
+  their column.
+
+| Before | After |
+|--------|-------|
+| ![before](images/v4.17.0-before/executive-pdf.png) | ![after](images/v4.17.0-after/executive-pdf.png) |
+| ![before](images/v4.17.0-before/system-detail.png) | ![after](images/v4.17.0-after/system-detail.png) |
+
 ## v4.16.0 — Lint, scans and pinned CI
 
 - **Lint and format in CI.** Python is linted and formatted with ruff (config

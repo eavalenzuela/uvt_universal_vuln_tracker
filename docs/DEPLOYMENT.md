@@ -22,7 +22,10 @@ docker compose up -d --build
 docker compose exec backend flask seed-admin \
   --username admin --email admin@example.com --password '<strong-password>'
 
-# 5. Verify
+# 5. Optional: demo data to look around with (remove it with --remove)
+docker compose exec backend flask seed-demo --yes
+
+# 6. Verify
 curl http://localhost:5000/api/health   # {"ok": true}
 open http://localhost:5173               # Frontend
 open http://localhost:5000/api/docs      # Swagger UI
@@ -305,6 +308,8 @@ persistence:
 helm upgrade --install uvt deploy/helm/uvt -n uvt --create-namespace -f my-values.yaml
 kubectl -n uvt exec -it deploy/uvt-backend -c api -- \
   flask seed-admin --username admin --email admin@example.com --password '<a strong passphrase>'
+# Optional, for a trial: demo teams and data (remove them with --remove)
+kubectl -n uvt exec deploy/uvt-backend -c api -- flask seed-demo --yes
 ```
 
 How the pieces fit:

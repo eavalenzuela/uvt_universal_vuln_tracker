@@ -27,6 +27,7 @@ flask run-plugins [--plugin-id ID] [--include-disabled] [--only-due]
 flask run-notification-scan [--dry-run]
 flask purge-old-data [--dry-run]   # data-retention purge of old audit/delivery/plugin/report rows
 flask sync-deployment-findings     # findings implied by what each system runs (also nightly)
+flask seed-demo [--reset|--remove] [--yes]   # demo teams, apps, systems and findings; removable
 ```
 
 ### Frontend

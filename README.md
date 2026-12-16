@@ -30,6 +30,7 @@ export FLASK_APP=backend.uvt_app
 export FLASK_ENV=development   # production (the default) refuses the dev secrets
 flask db upgrade
 flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A-STRONG-PASSPHRASE'
+flask seed-demo --yes      # optional demo data; flask seed-demo --remove takes it away
 flask run --debug          # http://127.0.0.1:5000
 ```
 

@@ -145,3 +145,52 @@ def sync_deployment_findings_cli():
         "Deployment findings: {findings_created} created, {findings_reopened} reopened, "
         "{findings_resolved} resolved.".format(**result.as_dict())
     )
+
+
+@click.command("seed-demo")
+@click.option("--reset", is_flag=True, help="Remove the demo data first, then load it again.")
+@click.option("--remove", is_flag=True, help="Remove the demo data and stop.")
+@click.option("--seed", default=1, show_default=True, help="Random seed: the same seed gives the same demo.")
+@click.option("--yes", is_flag=True, help="Do not ask for confirmation.")
+@with_appcontext
+def seed_demo_cli(reset, remove, seed, yes):
+    """
+    Load demo data: two teams ("Demo: Payments", "Demo: Platform") with apps,
+    systems, real CVEs and six months of findings. Everything stays in those
+    teams; --remove takes it away again. The demo people cannot sign in.
+    """
+    from .services.demo_data import DemoDataError, demo_exists, remove_demo, seed_demo
+
+    if reset and remove:
+        raise click.UsageError("Use --reset or --remove, not both.")
+    try:
+        exists = demo_exists()
+        if remove:
+            if not yes:
+                click.confirm("Remove the demo teams and everything in them?", abort=True)
+            counts = remove_demo()
+            db.session.commit()
+            click.echo("Removed: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
+            return
+        if exists and not reset:
+            raise DemoDataError("Demo data is already loaded. Use --reset to replace it or --remove to delete it.")
+        if not yes:
+            click.confirm(
+                "Add demo teams with sample apps, systems and findings to this database? "
+                "Admins will see them alongside real data until you remove them",
+                abort=True,
+            )
+        if exists:
+            remove_demo()
+        summary = seed_demo(seed=seed)
+        db.session.commit()
+    except DemoDataError as exc:
+        db.session.rollback()
+        raise click.ClickException(str(exc)) from exc
+    statuses = ", ".join(f"{n} {s}" for s, n in sorted(summary.by_status.items()))
+    click.echo(
+        f"Demo loaded: {summary.teams} teams, {summary.people} people (sign-in disabled), {summary.apps} apps, "
+        f"{summary.systems} systems, {summary.findings} findings ({statuses}); "
+        f"{summary.vulnerabilities_added} CVEs added, {summary.vulnerabilities_reused} already in the catalog."
+    )
+    click.echo("Admins see the demo teams. To look around as a team member, add yourself in Admin > Teams.")

@@ -38,7 +38,8 @@
   .charts { display: flex; gap: 16pt; margin: 8pt 0; }
   .charts .panel { flex: 1; border: 1px solid #e5e7eb; border-radius: 4pt; padding: 10pt; text-align: center; }
   .charts h3 { font-size: 10pt; margin: 0 0 6pt 0; color: #374151; text-transform: uppercase; letter-spacing: 0.04em; }
-  .charts img { max-width: 100%; height: auto; }
+  /* Every chart fits the page: the trend chart sits outside .charts. */
+  .charts img, .panel img { max-width: 100%; height: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 8.5pt; }
   th, td { border: 1px solid #e5e7eb; padding: 4pt 6pt; text-align: left; vertical-align: top; }
   th { background: #f3f4f6; font-weight: 600; }

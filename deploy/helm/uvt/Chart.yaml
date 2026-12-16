@@ -2,6 +2,6 @@ apiVersion: v2
 name: uvt
 description: Universal Vulnerability Tracker - API, web frontend, Celery worker and beat.
 type: application
-version: 0.2.0
+version: 0.2.1
 # The image tag used when values leave image.*.tag empty.
-appVersion: "4.16.0"
+appVersion: "4.17.0"

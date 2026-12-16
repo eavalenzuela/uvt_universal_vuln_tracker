@@ -208,7 +208,9 @@ with findings (v4 plan step 1).
   env-var table (Celery, CACHE, RETENTION, METRICS_TOKEN, SMTP…), fix
   `setup-dev.sh` dev.env path, README dev setup; archive stale root planning docs;
   add LICENSE / SECURITY.md; tag releases.
-- [ ] Demo-data seeder (`flask seed-demo`).
+- [x] Demo-data seeder (`flask seed-demo`). _(v4.17.0: two demo teams,
+  real CVEs, deployment history run through the real sync; `--reset`,
+  `--remove`)_
 
 ---
 
@@ -714,3 +716,16 @@ _(updated as items land)_
   checked on kind (PDF exports, matplotlib/WeasyPrint, rolling restart under
   load: 0 failures). Actions moved to checkout/setup-python/setup-node v7,
   pinned by SHA, read-only token, no persisted credentials.
+- **2026-12-16 — v4.17.0** (demo data). `flask seed-demo` (`services/demo_data.py`):
+  two marked demo teams, 6 inactive people, 6 apps, 21 systems (incl. ECR/ECS/
+  EC2/Lambda with AWS's documentation account ids), 24 real CVEs, ~53 findings.
+  App links and deployments replay on a dated timeline through the real
+  deployment sync, so the nightly sync changes nothing afterwards (tested).
+  `--remove` deletes through every foreign key by hand (SQLite does not enforce
+  them), keeps a CVE the demo added if something outside it uses it, and
+  refuses a real team or user with a demo name. Loaded on the dev stack (and in
+  a read-only container, as on Kubernetes): it showed the executive PDF's trend
+  chart running off the page and the system page's KEV/SLA badges stretching;
+  both fixed (a WeasyPrint layout test fails on the old template). Removed
+  again afterwards. Backend 681 passed on SQLite (+1 skip), 683 on PostgreSQL;
+  frontend 76; Docker smoke test passed.

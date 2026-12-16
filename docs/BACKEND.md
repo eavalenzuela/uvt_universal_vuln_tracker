@@ -306,6 +306,7 @@ SSE (Server-Sent Events) real-time push:
 - `flask run-notification-scan` — evaluate and deliver scheduled notifications
 - `flask purge-old-data` — apply retention policies (audit logs, plugin runs, report artifacts)
 - `flask sync-deployment-findings` — create, reopen or resolve the findings implied by what each system runs (run once after upgrading to v4.9.0; Celery beat also runs it nightly)
+- `flask seed-demo` — load demo data (`services/demo_data.py`): two teams of their own ("Demo: Payments", "Demo: Platform") with apps, systems, real CVEs and six months of findings. `--reset` reloads it, `--remove` deletes it (also CVEs the demo added, unless something outside the demo uses them by then), `--seed N` picks another random layout, `--yes` skips the question. Findings implied by deployments are made by the real deployment sync at their historical dates, so the nightly sync leaves them alone. The demo people are inactive with an unknown random password.
 
 ---
 

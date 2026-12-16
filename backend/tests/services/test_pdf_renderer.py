@@ -110,3 +110,47 @@ def test_render_pdf_executive_summary_handles_no_charts():
         },
     )
     assert pdf.startswith(b"%PDF-")
+
+
+def test_executive_summary_charts_fit_the_page(monkeypatch):
+    """The trend chart sits outside the two-chart row and was wider than the
+    page, so the last days of the period were cut off (found with the v4.17.0
+    demo data; the empty test data never drew the chart)."""
+    import weasyprint
+
+    from backend.services import pdf_renderer
+    from backend.services.pdf_charts import severity_donut, sla_bar, trend_line
+
+    captured = {}
+    real_html = pdf_renderer.HTML
+
+    def capture(string):
+        captured["html"] = string
+        return real_html(string=string)
+
+    monkeypatch.setattr(pdf_renderer, "HTML", capture)
+    buckets = [{"date": f"2026-12-{day:02d}", "count": day % 4} for day in range(1, 15)]
+    render_pdf(
+        "executive_summary",
+        {
+            "title": "UVT Executive Summary",
+            "report_type": "findings",
+            "kpi": {"total_open": 3, "critical_open": 1, "sla_compliance_pct": 50.0, "new_in_period": 1},
+            "period_days": 14,
+            "severity_chart": severity_donut({"High": 2, "Low": 1}),
+            "sla_chart": sla_bar({"on_track": 1, "at_risk": 1, "breached": 1}),
+            "trend_chart": trend_line(buckets),
+            "top_components": [],
+            "rows": [],
+            "branding": {"primary_color": "#2563eb", "footer_text": "", "logo_data_uri": None},
+        },
+    )
+    images = 0
+    for page in weasyprint.HTML(string=captured["html"]).render().pages:
+        box = page._page_box
+        content_right = box.margin_width() - box.margin_right
+        for child in box.descendants():
+            if getattr(child, "element_tag", None) == "img":
+                images += 1
+                assert child.position_x + child.margin_width() <= content_right + 0.5
+    assert images == 3

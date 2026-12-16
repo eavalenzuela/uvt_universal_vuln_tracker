@@ -14,6 +14,7 @@ from .cli import (
     run_notification_scan_cli,
     run_plugins_cli,
     seed_admin,
+    seed_demo_cli,
     sync_deployment_findings_cli,
 )
 from .config import apply_config, load_config
@@ -68,6 +69,7 @@ def create_app():
     app.cli.add_command(run_notification_scan_cli)
     app.cli.add_command(purge_old_data_cli)
     app.cli.add_command(sync_deployment_findings_cli)
+    app.cli.add_command(seed_demo_cli)
 
     # Structured logging with request ID correlation
     configure_logging(app)
