@@ -2,20 +2,19 @@ from flask import Blueprint, current_app, jsonify, request
 
 from ..auth import login_required, role_required
 from ..cache import cache_get, cache_invalidate, cache_set, request_scope_key
-from ..services.product_service import (
-    create_product as svc_create_product,
-    create_version as svc_create_version,
-    delete_product as svc_delete_product,
-    delete_version as svc_delete_version,
-    get_product as svc_get_product,
-    list_products as svc_list_products,
-    product_list_stats,
-    list_versions as svc_list_versions,
-    update_product as svc_update_product,
-    update_version as svc_update_version,
-)
+from ..serializers.product_serializers import product_json as _product_json
+from ..serializers.product_serializers import version_json as _version_json
+from ..services.product_service import create_product as svc_create_product
+from ..services.product_service import create_version as svc_create_version
+from ..services.product_service import delete_product as svc_delete_product
+from ..services.product_service import delete_version as svc_delete_version
+from ..services.product_service import get_product as svc_get_product
+from ..services.product_service import list_products as svc_list_products
+from ..services.product_service import list_versions as svc_list_versions
+from ..services.product_service import product_list_stats
+from ..services.product_service import update_product as svc_update_product
+from ..services.product_service import update_version as svc_update_version
 from .validation import ValidationError, error_response, paginate_query
-from ..serializers.product_serializers import product_json as _product_json, version_json as _version_json
 
 bp = Blueprint("products_api", __name__, url_prefix="/api")
 

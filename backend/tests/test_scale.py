@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import event
 
@@ -110,7 +110,7 @@ def _effective(finding):
 def test_dashboard_counts_match_the_findings(app, client, auth_header, admin_user):
     from backend.services.reporting_service import dashboard_aggregate
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with app.app_context():
         team = ensure_default_team()
         analyst = User(username="ana", email="ana@example.invalid", role="Analyst", password_hash="x")

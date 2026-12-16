@@ -94,7 +94,7 @@ export async function LoginView() {
     }
   }
 
-  let showSso = false;
+  let showSso;
   try {
     const providers = await authProviders();
     showSso = Boolean(providers?.oidc?.enabled);

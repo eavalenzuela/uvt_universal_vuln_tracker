@@ -1,8 +1,7 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from backend.database import db
-from backend.services.team_scope import ensure_default_team
 from backend.live_notifications import hub
 from backend.models import Finding, NotificationRule, System, Vulnerability, VulnerabilityWatcher
 from backend.services.notification_rules import (
@@ -11,6 +10,7 @@ from backend.services.notification_rules import (
     run_scheduled_notification_scan,
     trigger_mention_notifications,
 )
+from backend.services.team_scope import ensure_default_team
 
 
 def _next_event_of_type(queue, event_type):
@@ -100,7 +100,7 @@ def test_scheduled_scan_escalation_publishes_event(app, admin_user):
             team_id=system.team_id,
             status="Open",
             assigned_to=admin_user.id,
-            sla_due_at=datetime.now(timezone.utc) - timedelta(days=10),
+            sla_due_at=datetime.now(UTC) - timedelta(days=10),
         )
         rule = NotificationRule(
             name="Escalation rule",
@@ -116,7 +116,7 @@ def test_scheduled_scan_escalation_publishes_event(app, admin_user):
 
         queue = hub.subscribe(admin_user.id)
         try:
-            run_scheduled_notification_scan(now=datetime.now(timezone.utc), dry_run=True)
+            run_scheduled_notification_scan(now=datetime.now(UTC), dry_run=True)
             event = _next_event_of_type(queue, "scheduled_scan_escalation_logged")
             assert event["payload"]["finding_id"] == finding.id
             assert event["payload"]["vulnerability_id"] == vuln.id

@@ -5,20 +5,20 @@ import secrets
 from functools import wraps
 
 import jwt
-from flask import current_app, request, jsonify
-
-logger = logging.getLogger(__name__)
+from flask import current_app, jsonify, request
 from sqlalchemy import or_
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .database import db
 from .models import ApiToken, RefreshToken, User
 from .permissions import role_has_scope, scope_for_request, token_has_scope
 
+logger = logging.getLogger(__name__)
+
 
 def revoke_tokens(user: User):
     user.token_version = int(user.token_version or 0) + 1
-    user.last_revoked_at = datetime.datetime.now(datetime.timezone.utc)
+    user.last_revoked_at = datetime.datetime.now(datetime.UTC)
     db.session.add(user)
 
 
@@ -90,7 +90,7 @@ def generate_token(
     short-lived impersonation tokens); ``extra_claims`` are merged into the
     payload for traceability (e.g. ``impersonated_by``).
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     payload = {
         "sub": str(user_id),
         "username": username,
@@ -143,7 +143,7 @@ def authenticate_api_token(raw_token: str):
     if not token_record or token_record.revoked_at is not None:
         return None, (jsonify({"error": "Invalid token"}), 401)
 
-    if token_record.expires_at and token_record.expires_at <= datetime.datetime.now(datetime.timezone.utc):
+    if token_record.expires_at and token_record.expires_at <= datetime.datetime.now(datetime.UTC):
         return None, (jsonify({"error": "Token expired"}), 401)
 
     user = db.session.get(User, token_record.owner_id)
@@ -155,7 +155,7 @@ def authenticate_api_token(raw_token: str):
     # — never recorded it on PostgreSQL (SQLite's shared test connection hid
     # this). Throttled to one write a minute per token. Nothing else is
     # pending this early in the request, so the commit is self-contained.
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     if token_record.last_used_at is None or now - token_record.last_used_at > datetime.timedelta(seconds=60):
         token_record.last_used_at = now
         db.session.add(token_record)
@@ -168,7 +168,7 @@ def authenticate_api_token(raw_token: str):
 
 def create_refresh_token(user: User):
     raw_token = secrets.token_urlsafe(48)
-    expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=_refresh_token_lifetime_days())
+    expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=_refresh_token_lifetime_days())
     token_record = RefreshToken(
         token_hash=_refresh_token_hash(raw_token),
         user_id=user.id,
@@ -190,13 +190,13 @@ def revoke_refresh_token(raw_token: str):
     if not token_record or token_record.revoked:
         return False
     token_record.revoked = True
-    token_record.revoked_at = datetime.datetime.now(datetime.timezone.utc)
+    token_record.revoked_at = datetime.datetime.now(datetime.UTC)
     db.session.add(token_record)
     return True
 
 
 def revoke_all_refresh_tokens(user: User):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     RefreshToken.query.filter(
         RefreshToken.user_id == user.id,
         RefreshToken.revoked.is_(False),
@@ -215,7 +215,7 @@ def rotate_refresh_token(raw_token: str):
         return None, "invalid"
     if token_record.revoked:
         return None, "revoked"
-    if token_record.expires_at <= datetime.datetime.now(datetime.timezone.utc):
+    if token_record.expires_at <= datetime.datetime.now(datetime.UTC):
         return None, "expired"
 
     user = db.session.get(User, token_record.user_id)
@@ -223,7 +223,7 @@ def rotate_refresh_token(raw_token: str):
         return None, "inactive"
 
     token_record.revoked = True
-    token_record.revoked_at = datetime.datetime.now(datetime.timezone.utc)
+    token_record.revoked_at = datetime.datetime.now(datetime.UTC)
     db.session.add(token_record)
 
     raw_new_refresh, _ = create_refresh_token(user)
@@ -326,7 +326,7 @@ def authenticate_request():
     if issued_at and last_revoked_at:
         try:
             issued_dt = (
-                datetime.datetime.fromtimestamp(issued_at, tz=datetime.timezone.utc)
+                datetime.datetime.fromtimestamp(issued_at, tz=datetime.UTC)
                 if isinstance(issued_at, (int, float))
                 else issued_at
             )
@@ -488,12 +488,12 @@ def _is_locked(user: User) -> int:
     """Return remaining lock seconds, or 0 when the account is not locked."""
     if not user.locked_until:
         return 0
-    remaining = (user.locked_until - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
+    remaining = (user.locked_until - datetime.datetime.now(datetime.UTC)).total_seconds()
     return int(remaining) if remaining > 0 else 0
 
 
 def _record_failed_login(user: User) -> None:
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     # A gap longer than the lockout window means the previous failures are
     # stale; start counting again rather than accumulating forever.
     if user.last_failed_login_at:

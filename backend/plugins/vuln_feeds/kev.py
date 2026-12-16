@@ -26,7 +26,8 @@ catalog's value is the ``known_exploited`` flag and ``kev_date_added``.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from backend.services.vuln_ingest import NormalizedVuln, parse_date
 

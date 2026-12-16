@@ -1,6 +1,8 @@
 """Reports are no longer Admin-only in the UI; the API must hold the line on
 ownership, and failure reasons must be readable."""
 
+from datetime import UTC
+
 from backend.database import db
 from backend.models import ReportSchedule
 
@@ -103,11 +105,12 @@ def test_failure_reason_is_the_message_not_json(app, client, user_factory, auth_
 def test_sla_policy_change_can_recompute_open_findings(
     app, client, admin_user, user_factory, auth_header, sample_findings
 ):
-    from datetime import timedelta, timezone
+    from datetime import timedelta
+
     from backend.models import Finding
 
     def utc(d):
-        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        return d if d.tzinfo else d.replace(tzinfo=UTC)
 
     with app.app_context():
         before = {f.id: (f.sla_due_at, f.updated_at) for f in Finding.query.all()}

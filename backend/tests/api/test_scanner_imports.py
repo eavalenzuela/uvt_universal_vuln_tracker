@@ -1,9 +1,7 @@
 import io
 import json
 
-from backend.database import db
 from backend.models import Vulnerability
-
 
 NESSUS_SAMPLE = b"""<?xml version="1.0" encoding="UTF-8"?>
 <NessusClientData_v2>
@@ -70,10 +68,10 @@ def test_import_nessus_creates_vulns(app, client, admin_user, auth_header):
 
 def test_import_qualys_csv(app, client, admin_user, auth_header):
     csv_bytes = (
-        "Title,QID,CVE ID,Severity,CVSS Base,Description,First Detected,Last Detected\n"
-        'OpenSSH vuln,38909,"CVE-2024-6387",High,8.1,Sample finding,2024-07-01,2024-07-10\n'
-        ",12345,CVE-2024-0001,Medium,5.0,No title but has QID,2024-01-01,2024-01-02\n"
-    ).encode("utf-8")
+        b"Title,QID,CVE ID,Severity,CVSS Base,Description,First Detected,Last Detected\n"
+        b'OpenSSH vuln,38909,"CVE-2024-6387",High,8.1,Sample finding,2024-07-01,2024-07-10\n'
+        b",12345,CVE-2024-0001,Medium,5.0,No title but has QID,2024-01-01,2024-01-02\n"
+    )
 
     resp = client.post(
         "/api/imports/qualys",

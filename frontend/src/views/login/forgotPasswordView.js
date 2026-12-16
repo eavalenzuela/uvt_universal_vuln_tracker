@@ -1,7 +1,6 @@
 import { el } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { forgotPassword } from "../../api/auth.js";
-import { navigate } from "../../router/router.js";
 
 export async function ForgotPasswordView() {
   const emailInput = el("input", { class: "input", type: "email", autocomplete: "email", placeholder: "Email address" });

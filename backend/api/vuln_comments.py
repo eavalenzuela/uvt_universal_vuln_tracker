@@ -1,17 +1,16 @@
 from flask import Blueprint, abort, jsonify, request
 from sqlalchemy import asc
 
+from ..auth import login_required, role_required
 from ..database import db
 from ..models import (
-    Vulnerability,
     VulnerabilityComment,
 )
-from ..auth import login_required, role_required
-from ..services.team_scope import get_vulnerability_or_404, note_visible, scope_notes, team_for_new_record
+from ..serializers.vulnerability_serializers import serialize_comment
 from ..services.audit import record_audit
 from ..services.notification_rules import trigger_mention_notifications
+from ..services.team_scope import get_vulnerability_or_404, note_visible, scope_notes, team_for_new_record
 from .validation import ValidationError, error_response, required_string
-from ..serializers.vulnerability_serializers import serialize_comment
 
 bp = Blueprint("vuln_comments_api", __name__, url_prefix="/api")
 

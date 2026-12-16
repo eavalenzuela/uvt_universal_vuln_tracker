@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
-import re
 from typing import Any
 
 from sqlalchemy.inspection import inspect
@@ -123,6 +123,7 @@ def record_audit(
     context the caller was acting under.
     """
     from flask import request
+
     from ..database import db
 
     actor = getattr(request, "user", None)

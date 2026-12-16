@@ -3,7 +3,7 @@ finding; moving to a fixed version resolves it."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -253,4 +253,4 @@ def test_a_scan_linked_to_a_version_reaches_systems_running_it(app, estate):
         assert result.findings_created == 1
         vuln = Vulnerability.query.filter_by(cve_id="CVE-2099-7003").one()
         f = Finding.query.filter_by(vulnerability_id=vuln.id, system_id=estate["system"]).one()
-        assert f.source == "deployment:Portal 1.1" and f.first_seen_at <= datetime.now(timezone.utc)
+        assert f.source == "deployment:Portal 1.1" and f.first_seen_at <= datetime.now(UTC)

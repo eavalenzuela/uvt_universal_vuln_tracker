@@ -1,97 +1,84 @@
 """Compatibility export layer for SQLAlchemy models."""
 
-from .teams import (
-    Team,
-    UserTeam,
-)
-
 from .auth import (
-    User,
     ApiToken,
-    RefreshToken,
     AuditLog,
+    RefreshToken,
+    User,
 )
-
-from .products import (
-    Product,
-    ProductOwner,
-    ProductVersion,
-    Control,
-    ControlSource,
-    ProductControl,
-    SoftwareComponent,
-    ComponentDependency,
+from .branding import (
+    OrganizationBranding,
 )
-
-from .vulnerabilities import (
-    SavedVulnerabilityFilter,
-    DashboardLayoutPreset,
-    Vulnerability,
-    VulnerabilityComment,
-    VulnerabilityWatcher,
-    VulnerabilityComponent,
-    VulnerabilityVersion,
-    AttackVector,
-    TerminalImpact,
-    VulnerabilityAttackVector,
-    VulnerabilityTerminalImpact,
-    VulnerabilitySource,
-    SlaPolicy,
+from .email_verification import (
+    EmailVerificationToken,
 )
-
-from .systems import (
-    System,
-    SystemDeployment,
-)
-
 from .findings import (
     Finding,
-    FindingComment,
     FindingAttachment,
+    FindingComment,
     FindingObservation,
     FindingTicket,
 )
-
 from .notifications import (
-    Notification,
-    NotificationRule,
-    NotificationDeliveryLog,
     FindingNotificationCheckpoint,
+    Notification,
+    NotificationDeliveryLog,
+    NotificationRule,
 )
-
+from .password_reset import (
+    PasswordResetToken,
+)
 from .plugins import (
+    ExternalSourceState,
     PluginConfig,
     PluginRun,
     PluginRunArtifact,
     PluginRunArtifactLink,
-    ExternalSourceState,
 )
-
-from .password_reset import (
-    PasswordResetToken,
+from .products import (
+    ComponentDependency,
+    Control,
+    ControlSource,
+    Product,
+    ProductControl,
+    ProductOwner,
+    ProductVersion,
+    SoftwareComponent,
 )
-
-from .email_verification import (
-    EmailVerificationToken,
-)
-
 from .reports import (
+    ReportArtifact,
     ReportSchedule,
     ReportTemplate,
-    ReportArtifact,
 )
-
-from .webhooks import (
-    WebhookEndpoint,
-    WebhookDeliveryLog,
+from .systems import (
+    System,
+    SystemDeployment,
 )
-
+from .teams import (
+    Team,
+    UserTeam,
+)
 from .user_preferences import (
     UserPreferences,
 )
-
-from .branding import (
-    OrganizationBranding,
+from .vulnerabilities import (
+    AttackVector,
+    DashboardLayoutPreset,
+    SavedVulnerabilityFilter,
+    SlaPolicy,
+    TerminalImpact,
+    Vulnerability,
+    VulnerabilityAttackVector,
+    VulnerabilityComment,
+    VulnerabilityComponent,
+    VulnerabilitySource,
+    VulnerabilityTerminalImpact,
+    VulnerabilityVersion,
+    VulnerabilityWatcher,
+)
+from .webhooks import (
+    WebhookDeliveryLog,
+    WebhookEndpoint,
 )
 
 __all__ = [

@@ -1,7 +1,7 @@
 """The scheduled scan (findings since v4), rule test-sends and operator
 retries of a failed delivery."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from backend.auth import create_user
 from backend.database import db
@@ -63,7 +63,7 @@ def test_scheduled_scan_only_overdue_or_high_risk_findings_trigger(app):
     with app.app_context():
         admin = _seed_admin()
         _rule(admin.id, severity_threshold="Low")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         overdue_medium = _finding("overdue-medium", severity="Medium", sla_due_at=now - timedelta(days=1))
         high_not_overdue = _finding("high-not-overdue", severity="High", sla_due_at=now + timedelta(days=2))
         low_not_overdue = _finding("low-not-overdue", severity="Low", sla_due_at=now + timedelta(days=2))
@@ -91,9 +91,9 @@ def test_scheduled_scan_escalation_updates_targets(app):
                 "escalation": {"channels": ["exec-channel"], "recipients": ["execs@example.com"]},
             },
         )
-        _finding("late", severity="Critical", sla_due_at=datetime.now(timezone.utc) - timedelta(days=5))
+        _finding("late", severity="Critical", sla_due_at=datetime.now(UTC) - timedelta(days=5))
 
-        logs = run_scheduled_notification_scan(now=datetime.now(timezone.utc), dry_run=True)
+        logs = run_scheduled_notification_scan(now=datetime.now(UTC), dry_run=True)
         db.session.commit()
 
         assert len(logs) == 1

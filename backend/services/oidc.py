@@ -9,7 +9,6 @@ from urllib.request import Request, urlopen
 
 import jwt
 from jwt import PyJWKClient
-
 from sqlalchemy import func
 
 from ..auth import create_user, generate_token
@@ -72,7 +71,7 @@ def build_login_redirect(config, next_path="/"):
         "next": safe_next_path,
         "nonce": nonce,
         "bind": _binding_digest(binding),
-        "exp": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=10),
+        "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=10),
     }
     state = jwt.encode(state_payload, config["JWT_SECRET"], algorithm="HS256")
 

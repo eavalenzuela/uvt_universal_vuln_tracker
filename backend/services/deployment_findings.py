@@ -29,9 +29,9 @@ commits.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Iterable
+from datetime import UTC, datetime, timedelta
 
 from ..database import db
 from ..models import (
@@ -66,7 +66,7 @@ class DeploymentSyncResult:
             "findings_resolved": self.resolved,
         }
 
-    def add(self, other: "DeploymentSyncResult") -> None:
+    def add(self, other: DeploymentSyncResult) -> None:
         self.created += other.created
         self.reopened += other.reopened
         self.resolved += other.resolved
@@ -112,7 +112,7 @@ def sync_deployment_findings(
 ) -> DeploymentSyncResult:
     """Bring the deployment findings of these systems in line with what they
     run. Safe to call repeatedly: a second call changes nothing."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     result = DeploymentSyncResult()
     ids = sorted({int(i) for i in system_ids if i is not None})
     if not ids:

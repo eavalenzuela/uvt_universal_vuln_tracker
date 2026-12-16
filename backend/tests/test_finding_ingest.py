@@ -14,6 +14,7 @@ import hmac
 import io
 import json
 import time
+from datetime import UTC
 
 import pytest
 
@@ -70,10 +71,10 @@ NESSUS_RESCAN = b"""<?xml version="1.0"?>
 """
 
 QUALYS = (
-    "IP,DNS,NetBIOS,OS,QID,Title,Severity,CVE ID,Port,Protocol,Vuln Status\n"
-    '10.1.1.1,app-01.corp.example,APP01,Windows,9001,Thing broken,5,"CVE-2099-0101, CVE-2099-0102",3389,tcp,Active\n'
-    "10.1.1.1,app-01.corp.example,APP01,Windows,9002,Old bug,3,CVE-2099-0103,445,tcp,Fixed\n"
-).encode()
+    b"IP,DNS,NetBIOS,OS,QID,Title,Severity,CVE ID,Port,Protocol,Vuln Status\n"
+    b'10.1.1.1,app-01.corp.example,APP01,Windows,9001,Thing broken,5,"CVE-2099-0101, CVE-2099-0102",3389,tcp,Active\n'
+    b"10.1.1.1,app-01.corp.example,APP01,Windows,9002,Old bug,3,CVE-2099-0103,445,tcp,Fixed\n"
+)
 
 TRIVY_ECR = {
     "ArtifactName": f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/payments:1.4.2",
@@ -624,10 +625,10 @@ def test_systems_api_exposes_and_filters_cloud_fields(app, client, auth_header, 
 
 
 def _eventbridge(event, *, hours_old=0):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     event = dict(event)
-    event["time"] = (datetime.now(timezone.utc) - timedelta(hours=hours_old)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    event["time"] = (datetime.now(UTC) - timedelta(hours=hours_old)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return event
 
 

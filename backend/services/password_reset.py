@@ -3,7 +3,7 @@
 import hashlib
 import logging
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from flask import current_app
 
@@ -25,13 +25,13 @@ def create_reset_token(user: User) -> str:
     PasswordResetToken.query.filter(
         PasswordResetToken.user_id == user.id,
         PasswordResetToken.used_at.is_(None),
-    ).update({"used_at": datetime.now(timezone.utc)}, synchronize_session=False)
+    ).update({"used_at": datetime.now(UTC)}, synchronize_session=False)
 
     raw_token = secrets.token_urlsafe(48)
     record = PasswordResetToken(
         token_hash=_token_hash(raw_token),
         user_id=user.id,
-        expires_at=datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_EXPIRY_MINUTES),
+        expires_at=datetime.now(UTC) + timedelta(minutes=RESET_TOKEN_EXPIRY_MINUTES),
     )
     db.session.add(record)
     return raw_token
@@ -44,14 +44,14 @@ def validate_reset_token(raw_token: str) -> PasswordResetToken | None:
         return None
     if record.used_at is not None:
         return None
-    if record.expires_at <= datetime.now(timezone.utc):
+    if record.expires_at <= datetime.now(UTC):
         return None
     return record
 
 
 def consume_reset_token(record: PasswordResetToken) -> None:
     """Mark the token as used."""
-    record.used_at = datetime.now(timezone.utc)
+    record.used_at = datetime.now(UTC)
     db.session.add(record)
 
 
@@ -61,7 +61,7 @@ def send_reset_email(user: User, raw_token: str) -> None:
     Logs but does not raise on failure so the endpoint always returns 200
     (prevents email enumeration).
     """
-    from .email_delivery import send_email, EmailDeliveryError
+    from .email_delivery import EmailDeliveryError, send_email
 
     frontend_base = current_app.config.get("FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/")
     reset_link = f"{frontend_base}/#/reset-password/{raw_token}"

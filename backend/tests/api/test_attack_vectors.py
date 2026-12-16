@@ -1,6 +1,6 @@
 from backend.auth import generate_token, hash_password
 from backend.database import db
-from backend.models import AttackVector, User, Vulnerability, VulnerabilityAttackVector, ProductVersion, Product
+from backend.models import AttackVector, User, Vulnerability
 from backend.services.team_scope import add_membership, ensure_default_team
 
 

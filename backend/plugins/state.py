@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Any, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any
 
 from ..database import db
 from ..models import (
@@ -95,7 +96,7 @@ def create_plugin_run(
     run = PluginRun(
         plugin_id=plugin_id,
         status=status,
-        started_at=started_at or datetime.now(timezone.utc),
+        started_at=started_at or datetime.now(UTC),
         finished_at=finished_at,
         error=error,
         stats_json=dict(stats or {}) if stats is not None else None,

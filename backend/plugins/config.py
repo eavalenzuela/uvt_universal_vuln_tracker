@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping, Sequence
-from typing import Any, Callable
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 MASKED_VALUE = "****"
 _MASKED_VALUES = {MASKED_VALUE, "******"}

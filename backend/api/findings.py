@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request, send_file
@@ -31,6 +31,7 @@ from ..models import (
 )
 from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES
 from ..services.audit import record_audit
+from ..services.finding_notifications import trigger_finding_event
 from ..services.findings import (
     apply_status,
     build_finding_query,
@@ -41,7 +42,6 @@ from ..services.findings import (
     get_system_or_404,
     recompute_finding_sla,
 )
-from ..services.finding_notifications import trigger_finding_event
 from ..services.sla import get_sla_policy, risk_acceptance_active
 from ..services.team_scope import is_admin, team_scope
 from ..storage import storage_dir
@@ -82,7 +82,7 @@ _TEXT_FIELDS = {"package_name": 255, "installed_version": 120, "fixed_version": 
 
 
 def _now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _text(data, key, limit):

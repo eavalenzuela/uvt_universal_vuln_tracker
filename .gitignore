@@ -29,3 +29,6 @@ docker-compose.local.yml
 
 # Local scripts
 build.sh
+
+# Frontend dev tooling (ESLint); installed with npm ci, never committed.
+node_modules/

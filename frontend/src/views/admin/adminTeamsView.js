@@ -134,7 +134,7 @@ export async function AdminTeamsView() {
     membersSection.appendChild(memberTableContainer);
     memberTableContainer.appendChild(el("div", { class: "muted", text: "Loading…" }));
 
-    let members = [];
+    let members;
     try {
       const res = await listTeamMembers(selectedTeam.id);
       members = res?.items || [];

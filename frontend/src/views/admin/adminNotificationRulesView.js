@@ -27,7 +27,7 @@ function parseJson(input) {
   if (!input.trim()) return {};
   try {
     return JSON.parse(input);
-  } catch (_e) {
+  } catch {
     return null;
   }
 }

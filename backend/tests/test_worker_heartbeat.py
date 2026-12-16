@@ -1,7 +1,7 @@
 """The background pipeline must be observable: /api/health reports whether a
 worker has executed a beat-scheduled task recently (informational only)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from backend.celery_app import BEAT_SCHEDULE
 from backend.uvt_app import _worker_heartbeat_status
@@ -26,7 +26,7 @@ def test_heartbeat_is_scheduled():
 
 
 def test_recent_heartbeat_reports_ok(monkeypatch):
-    stamp = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat().encode()
+    stamp = (datetime.now(UTC) - timedelta(seconds=30)).isoformat().encode()
     _patch_redis(monkeypatch, stamp)
     status = _worker_heartbeat_status("redis://x")
     assert status["state"] == "ok"

@@ -1,4 +1,4 @@
-from .base import BasePlugin, VulnerabilityFeedPlugin, ControlsImportPlugin
+from .base import BasePlugin, ControlsImportPlugin, VulnerabilityFeedPlugin
 from .registry import PluginRegistry, init_plugin_registry, load_plugins
 
 __all__ = [

@@ -4,7 +4,7 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy import asc
 
 from ..auth import login_required, role_required
-from ..rate_limiter import rate_limit
+from ..database import db
 from ..models import (
     ComponentDependency,
     Product,
@@ -13,12 +13,12 @@ from ..models import (
     Vulnerability,
     VulnerabilityComponent,
 )
-from .validation import error_response
+from ..rate_limiter import rate_limit
+from ..services.audit import record_audit
 from ..services.component_diff import compare_product_version_components
 from ..services.sbom_ingest import SbomFormatError, ingest_sbom
 from ..services.team_scope import team_scope as _team_scope
-from ..services.audit import record_audit
-from ..database import db
+from .validation import error_response
 
 
 def _get_product_version_or_404(product_version_id: int) -> ProductVersion:

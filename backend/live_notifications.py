@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from queue import Empty, Queue
 from threading import Lock, Thread
 from time import monotonic
@@ -76,7 +76,7 @@ class LiveNotificationHub:
         # isoformat() already emits the "+00:00" offset for aware datetimes;
         # appending "Z" produced a malformed "...+00:00Z". Normalize to a single
         # "Z" designator instead.
-        payload.setdefault("sent_at", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
+        payload.setdefault("sent_at", datetime.now(UTC).isoformat().replace("+00:00", "Z"))
         with self._lock:
             queues = list(self._subscribers.get(user_id, ()))
         for queue in queues:

@@ -151,7 +151,7 @@ export async function SettingsView() {
 export async function renderTeamsSection({ list = listMyTeams, setDefault = setMyDefaultTeam } = {}) {
   const card = el("section", { class: "flex-col-10 card p-16", "data-testid": "settings-teams" },
     el("h3", { class: "m-0" }, "Teams"));
-  let teams = [];
+  let teams;
   try {
     teams = (await list())?.items || [];
   } catch (err) {

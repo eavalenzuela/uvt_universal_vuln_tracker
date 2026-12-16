@@ -9,14 +9,12 @@ mapping does, at sign-in). A user in no team sees the CVE catalog only.
 
 from __future__ import annotations
 
-
 from flask import request
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import db
 from backend.models import Team, User, UserTeam
-
 
 DEFAULT_TEAM_SLUG = "default"
 DEFAULT_TEAM_NAME = "Default"
@@ -186,6 +184,7 @@ def get_vulnerability_or_404(vuln_id: int):
     stays in one place.
     """
     from flask import abort
+
     from backend.models import Vulnerability
 
     user = getattr(request, "user", None) if request else None
@@ -214,7 +213,7 @@ def team_for_new_record(requested, user: User | None = None) -> int:
         try:
             team_id = int(requested)
         except (TypeError, ValueError):
-            raise ValidationError("team_id must be an integer", field="team_id")
+            raise ValidationError("team_id must be an integer", field="team_id") from None
     else:
         team_id = resolve_current_team_id(user)
         if team_id is None and is_admin(user):

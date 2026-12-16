@@ -1,9 +1,13 @@
-FROM python:3.12-slim@sha256:3d5ed973e45820f5ba5e46bd065bd88b3a504ff0724d85980dcd05eab361fcf4 AS backend
+# Base images are pinned by digest; CI's Trivy scan says when to bump them.
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS backend
 
 WORKDIR /app
 
-# WeasyPrint runtime libs (pango/cairo/gdk-pixbuf) for F17 PDF reports.
+# WeasyPrint runtime libs (pango/cairo/gdk-pixbuf) for F17 PDF reports. The
+# upgrade applies Debian security fixes published since the base image was
+# built (the pinned digest otherwise freezes them out until the next bump).
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         libpango-1.0-0 \
         libpangoft2-1.0-0 \
@@ -67,7 +71,10 @@ CMD ["gunicorn", \
      "backend.uvt_app:create_app()"]
 
 
-FROM nginx:1.31-alpine AS frontend
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS frontend
+
+# Alpine security fixes published since the base image was built.
+RUN apk upgrade --no-cache
 
 # Only what the browser loads — not tests/ or package.json, which COPY
 # frontend/ used to publish in the web root.

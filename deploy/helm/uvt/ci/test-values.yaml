@@ -1,0 +1,18 @@
+# Values CI renders and scans the chart with (helm lint/template, Trivy).
+# Placeholders only: nothing here is a real secret or a real deployment.
+image:
+  backend: {repository: registry.example.test/uvt-backend, tag: ci}
+  frontend: {repository: registry.example.test/uvt-frontend, tag: ci}
+secrets:
+  SECRET_KEY: ci-placeholder-not-a-secret
+  JWT_SECRET: ci-placeholder-not-a-secret
+  DATABASE_URL: postgresql+psycopg://uvt:placeholder@postgres:5432/uvt
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+config:
+  FRONTEND_URL: https://uvt.example.test
+ingress:
+  enabled: true
+  hosts:
+    - host: uvt.example.test

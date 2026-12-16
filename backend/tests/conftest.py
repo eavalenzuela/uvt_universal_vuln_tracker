@@ -1,6 +1,6 @@
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,11 +10,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.auth import create_user, generate_token, hash_password
-from backend.database import create_all_for_tests, db
-from backend.models import Product, ProductVersion, User, Vulnerability
-from backend.rate_limiter import clear_rate_limit_state
-from backend.uvt_app import create_app
+from backend.auth import create_user, generate_token, hash_password  # noqa: E402  (after the sys.path insert)
+from backend.database import create_all_for_tests, db  # noqa: E402  (after the sys.path insert)
+from backend.models import Product, ProductVersion, User, Vulnerability  # noqa: E402  (after the sys.path insert)
+from backend.rate_limiter import clear_rate_limit_state  # noqa: E402  (after the sys.path insert)
+from backend.uvt_app import create_app  # noqa: E402  (after the sys.path insert)
 
 
 @pytest.fixture()
@@ -142,7 +142,7 @@ def sample_product_version(app, admin_user):
 def sample_vulnerabilities(app, admin_user):
     """Three catalog CVEs (Critical, High, Medium). Titles keep their v3
     wording; the statuses now live on ``sample_findings``."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with app.app_context():
         vulns = [
             Vulnerability(
@@ -183,7 +183,7 @@ def sample_findings(app, admin_user, sample_vulnerabilities, sample_product_vers
     from backend.models import Finding, System, SystemDeployment
     from backend.services.team_scope import ensure_default_team
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     _, version = sample_product_version
     with app.app_context():
         team = ensure_default_team()
@@ -203,7 +203,7 @@ def sample_findings(app, admin_user, sample_vulnerabilities, sample_product_vers
                 updated_at=now - timedelta(days=i + 1),
                 resolved_at=now - timedelta(days=1) if status == "Resolved" else None,
             )
-            for i, (v, status) in enumerate(zip(sample_vulnerabilities, statuses))
+            for i, (v, status) in enumerate(zip(sample_vulnerabilities, statuses, strict=True))
         ]
         db.session.add_all(findings)
         db.session.commit()

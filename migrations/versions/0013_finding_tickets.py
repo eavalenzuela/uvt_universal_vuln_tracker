@@ -9,8 +9,8 @@ Revises: 0012
 Create Date: 2026-12-16
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 import backend.database
 

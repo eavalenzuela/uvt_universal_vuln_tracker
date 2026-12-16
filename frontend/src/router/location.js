@@ -24,6 +24,8 @@ export function queryOf(path) {
 export function safeReturnPath(raw) {
   if (typeof raw !== "string" || !raw) return "/";
   if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "/";
+  // Control characters in a return path are refused on purpose.
+  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f]/.test(raw)) return "/";
   const base = pathOnly(raw);
   if (AUTH_PAGES.has(base) || AUTH_PREFIXES.some((p) => base.startsWith(p))) return "/";

@@ -1,6 +1,5 @@
 from backend.services.oidc_mapping import load_role_mapping, map_claims_to_role
 
-
 # ---------------------------------------------------------------------------
 # load_role_mapping
 # ---------------------------------------------------------------------------

@@ -34,7 +34,7 @@ def _query_visible_presets(user):
 
     Presets with NULL team_id remain visible (back-compat for pre-F15 rows).
     """
-    from ..services.team_scope import team_ids_for_user, current_team_id
+    from ..services.team_scope import team_ids_for_user
 
     if user.role == "Admin":
         return DashboardLayoutPreset.query

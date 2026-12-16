@@ -1,0 +1,4 @@
+# Tools the CI jobs install (not the app): pinned, then locked with hashes in
+# requirements-ci.lock, which is what CI installs.
+ruff==0.17.7
+pip-audit==2.10.1

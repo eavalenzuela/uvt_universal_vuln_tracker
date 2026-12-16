@@ -13,7 +13,6 @@ export async function AdminLogsView() {
   const paginationContainer = el("div");
 
   let currentPage = 1;
-  let lastTotal = 0;
   let density = "comfortable";
 
   const columns = [
@@ -85,7 +84,6 @@ export async function AdminLogsView() {
       const effectiveSize = res?.page_size || pageSize;
       const totalPages = Math.max(1, Math.ceil(total / effectiveSize));
 
-      lastTotal = total;
       currentPage = page;
 
       tableContainer.innerHTML = "";

@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class WebhookEndpoint(db.Model):
@@ -62,11 +62,11 @@ class WebhookEndpoint(db.Model):
     delivery_count = db.Column(db.Integer, default=0, nullable=False)
     failure_count = db.Column(db.Integer, default=0, nullable=False)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -88,6 +88,6 @@ class WebhookDeliveryLog(db.Model):
     error_message = db.Column(db.Text)
     client_ip = db.Column(db.String(64))
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False, index=True)
 
     endpoint = db.relationship("WebhookEndpoint")

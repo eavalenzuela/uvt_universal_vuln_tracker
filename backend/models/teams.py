@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class Team(db.Model):
@@ -12,11 +12,11 @@ class Team(db.Model):
     description = db.Column(db.Text)
     is_default = db.Column(db.Boolean, default=False, nullable=False, index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -41,7 +41,7 @@ class UserTeam(db.Model):
     )
     role_in_team = db.Column(db.String(20))
     is_default = db.Column(db.Boolean, default=False, nullable=False, index=True)
-    joined_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    joined_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     user = db.relationship("User", foreign_keys=[user_id])
     team = db.relationship("Team", back_populates="memberships")

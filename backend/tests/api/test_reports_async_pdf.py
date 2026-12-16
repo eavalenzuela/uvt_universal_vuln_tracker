@@ -1,7 +1,5 @@
 """F17 Slice 2 — async PDF + executive_summary layout export tests."""
 
-import pytest
-
 
 def test_pdf_executive_summary_layout(client, auth_header, admin_user, sample_findings):
     resp = client.get(
@@ -143,6 +141,7 @@ def test_download_returns_409_when_artifact_not_ready(client, auth_header, admin
     # Need a signed token to even reach the status check; mint one via the export route.
     # Since pending artifacts have download_url=None, sign one manually using the same serializer.
     from itsdangerous import URLSafeTimedSerializer
+
     from backend.api.report_exports import REPORT_EXPORT_TOKEN_SALT
 
     serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt=REPORT_EXPORT_TOKEN_SALT)

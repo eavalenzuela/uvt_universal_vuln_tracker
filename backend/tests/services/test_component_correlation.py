@@ -7,12 +7,11 @@ from backend.models import (
     VulnerabilityComponent,
 )
 from backend.services.component_correlation import (
-    correlate_vulnerability_to_components,
     _extract_candidate_cpes,
     _extract_candidate_purls,
+    correlate_vulnerability_to_components,
 )
 from backend.services.team_scope import ensure_default_team
-
 
 # ---------------------------------------------------------------------------
 # Helper extraction functions

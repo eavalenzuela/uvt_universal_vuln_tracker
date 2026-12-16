@@ -1,6 +1,7 @@
 """Task status API — check progress of background Celery tasks."""
 
-from flask import Blueprint, jsonify, current_app
+from flask import Blueprint, current_app, jsonify
+
 from ..auth import login_required
 from .validation import error_response
 

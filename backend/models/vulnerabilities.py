@@ -1,6 +1,6 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class SavedVulnerabilityFilter(db.Model):
@@ -16,11 +16,11 @@ class SavedVulnerabilityFilter(db.Model):
     owner = db.relationship("User", foreign_keys=[owner_id])
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -42,11 +42,11 @@ class DashboardLayoutPreset(db.Model):
     owner = db.relationship("User", foreign_keys=[owner_id])
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -95,11 +95,11 @@ class Vulnerability(db.Model):
     published_date = db.Column(db.Date)
     last_modified_date = db.Column(db.Date)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
     # v4: a vulnerability is catalog data (a CVE, or a scanner's non-CVE
@@ -145,11 +145,11 @@ class VulnerabilityComment(db.Model):
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), index=True)
     body = db.Column(db.Text, nullable=False)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
     updated_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
@@ -170,11 +170,11 @@ class VulnerabilityWatcher(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     added_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -200,11 +200,11 @@ class VulnerabilityComponent(db.Model):
     dependency_path = db.Column(db.Text)
     transitive_depth = db.Column(db.Integer, default=0, nullable=False)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -239,11 +239,11 @@ class VulnerabilityVersion(db.Model):
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     sla_due_at = db.Column(TZDateTime, index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -261,11 +261,11 @@ class AttackVector(db.Model):
     name = db.Column(db.String(255), nullable=False, unique=True, index=True)
     description = db.Column(db.Text)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -281,11 +281,11 @@ class TerminalImpact(db.Model):
     name = db.Column(db.String(255), nullable=False, unique=True, index=True)
     description = db.Column(db.Text)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -306,11 +306,11 @@ class VulnerabilityAttackVector(db.Model):
     )
     product_version_id = db.Column(db.Integer, db.ForeignKey("product_versions.id", ondelete="SET NULL"), index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -336,11 +336,11 @@ class VulnerabilityTerminalImpact(db.Model):
         db.Integer, db.ForeignKey("terminal_impacts.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -363,7 +363,7 @@ class VulnerabilitySource(db.Model):
     source_id = db.Column(db.String(200), index=True)
     raw_json = db.Column(db.JSON)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     vulnerability = db.relationship("Vulnerability", back_populates="sources")
 
@@ -376,11 +376,11 @@ class SlaPolicy(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     policy_json = db.Column(db.JSON, nullable=False)
     updated_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 

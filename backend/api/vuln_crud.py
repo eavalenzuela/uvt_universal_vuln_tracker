@@ -1,51 +1,48 @@
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import asc
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from sqlalchemy.exc import IntegrityError
-
+from ..auth import login_required, role_required
 from ..database import db
 from ..models import (
+    Product,
+    ProductVersion,
     Vulnerability,
-    VulnerabilityVersion,
     VulnerabilityAttackVector,
     VulnerabilityTerminalImpact,
-    ProductVersion,
-    Product,
+    VulnerabilityVersion,
 )
-from ..auth import login_required, role_required
+from ..rate_limiter import rate_limit
+from ..serializers.vulnerability_serializers import (
+    audit_field_diff_payload,
+    serialize_vulnerability_history_item,
+)
 from ..services.audit import build_field_diff, model_snapshot, record_audit
-from ..services.notification_rules import NotificationEvent, notify_vulnerability_event
-from ..services.sla import app_link_json
-from ..services.findings import recompute_open_finding_slas
 from ..services.cve_enrichment import (
     CveNotFoundError,
     CveUpstreamRequestError,
     CveUpstreamTimeoutError,
     fetch_cve_enrichment,
 )
-from ..rate_limiter import rate_limit
-from .validation import ValidationError, error_response, parse_query_bool
-from ..services.vulnerability_query import build_vulnerability_query
+from ..services.findings import recompute_open_finding_slas
+from ..services.notification_rules import NotificationEvent, notify_vulnerability_event
+from ..services.severity_consistency import check_severity_consistency
+from ..services.sla import app_link_json
 from ..services.team_scope import (
     can_edit_vulnerability,
-    get_vulnerability_or_404 as _get_vuln_or_404,
     person_visible,
     product_version_visible,
     team_scope,
 )
+from ..services.team_scope import get_vulnerability_or_404 as _get_vuln_or_404
 from ..services.vuln_activity import OTHER_TEAM_LABEL, vulnerability_activity, vulnerability_history
-from ..services.severity_consistency import check_severity_consistency
 from ..services.vuln_catalog import finding_stats_for as _finding_stats_for
-from ..services.vulnerability_service import (
-    attach_attack_vectors,
-    create_vulnerability as create_vulnerability_workflow,
-    update_vulnerability as update_vulnerability_workflow,
-)
-from ..serializers.vulnerability_serializers import (
-    audit_field_diff_payload,
-    serialize_vulnerability_history_item,
-)
+from ..services.vulnerability_query import build_vulnerability_query
+from ..services.vulnerability_service import attach_attack_vectors
+from ..services.vulnerability_service import create_vulnerability as create_vulnerability_workflow
+from ..services.vulnerability_service import update_vulnerability as update_vulnerability_workflow
+from .validation import ValidationError, error_response, parse_query_bool
 
 bp = Blueprint("vulns_api", __name__, url_prefix="/api")
 
@@ -351,9 +348,11 @@ def list_vulnerabilities():
         401:
           description: Unauthorized
     """
-    from ..services.team_scope import team_scope as _team_scope
+    from sqlalchemy import desc as _desc
+    from sqlalchemy import func as _func
     from werkzeug.datastructures import MultiDict
-    from sqlalchemy import desc as _desc, func as _func
+
+    from ..services.team_scope import team_scope as _team_scope
     from ..services.vuln_catalog import (
         CATALOG_SORTS,
         affected_version_counts,

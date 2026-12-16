@@ -20,10 +20,10 @@ from flask import Blueprint, jsonify, request
 
 from ..auth import role_required
 from ..database import db
+from ..models import Product, ProductVersion
 from ..services.audit import record_audit as _audit
 from ..services.findings import get_system_or_404
 from ..services.scanner_imports import PARSERS, ScannerImportError, import_scanner_file
-from ..models import Product, ProductVersion
 from ..services.team_scope import current_team_id, team_scope
 from .validation import error_response
 

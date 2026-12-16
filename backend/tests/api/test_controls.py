@@ -1,6 +1,6 @@
 from backend.auth import generate_token, hash_password
 from backend.database import db
-from backend.models import AuditLog, Control, User
+from backend.models import AuditLog, User
 from backend.services.team_scope import add_membership, ensure_default_team
 
 

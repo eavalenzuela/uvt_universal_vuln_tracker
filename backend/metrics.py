@@ -10,14 +10,14 @@ import hmac
 import logging
 import time
 
-from flask import Flask, current_app, request, Response
+from flask import Flask, Response, current_app, request
 from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
     Counter,
     Gauge,
     Histogram,
-    CollectorRegistry,
     generate_latest,
-    CONTENT_TYPE_LATEST,
 )
 
 logger = logging.getLogger(__name__)
@@ -163,7 +163,7 @@ def _refresh_app_gauges():
     """Update application-level gauges from the database."""
     try:
         from .database import db
-        from .models import Vulnerability, User
+        from .models import User, Vulnerability
 
         # Vulnerability counts by severity
         rows = (

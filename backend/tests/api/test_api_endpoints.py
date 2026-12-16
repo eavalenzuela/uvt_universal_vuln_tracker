@@ -1,9 +1,8 @@
-from datetime import date, datetime, timedelta
 import json
+from datetime import date, datetime
 
 from backend.auth import create_user, generate_token, hash_password
 from backend.database import db
-from backend.services.team_scope import add_membership, ensure_default_team
 from backend.models import (
     AuditLog,
     ComponentDependency,
@@ -14,6 +13,7 @@ from backend.models import (
     Vulnerability,
     VulnerabilityComponent,
 )
+from backend.services.team_scope import add_membership, ensure_default_team
 
 
 def auth_header(user):

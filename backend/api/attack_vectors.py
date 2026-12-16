@@ -1,19 +1,16 @@
 from flask import Blueprint, jsonify, request
 
 from ..auth import login_required, role_required
-from ..services.team_scope import get_vulnerability_or_404
-from ..services.attack_vector_service import (
-    attach_vulnerability_attack_vectors as svc_attach,
-    create_attack_vector as svc_create,
-    delete_attack_vector as svc_delete,
-    delete_vulnerability_attack_vector as svc_delete_mapping,
-    get_attack_vector as svc_get,
-    list_attack_vectors as svc_list,
-    list_vulnerability_attack_vectors as svc_list_mappings,
-    serialize_mapping,
-    update_attack_vector as svc_update,
-    update_vulnerability_attack_vector as svc_update_mapping,
-)
+from ..services.attack_vector_service import attach_vulnerability_attack_vectors as svc_attach
+from ..services.attack_vector_service import create_attack_vector as svc_create
+from ..services.attack_vector_service import delete_attack_vector as svc_delete
+from ..services.attack_vector_service import delete_vulnerability_attack_vector as svc_delete_mapping
+from ..services.attack_vector_service import get_attack_vector as svc_get
+from ..services.attack_vector_service import list_attack_vectors as svc_list
+from ..services.attack_vector_service import list_vulnerability_attack_vectors as svc_list_mappings
+from ..services.attack_vector_service import serialize_mapping
+from ..services.attack_vector_service import update_attack_vector as svc_update
+from ..services.attack_vector_service import update_vulnerability_attack_vector as svc_update_mapping
 from .validation import ValidationError, error_response, required_string
 
 bp = Blueprint("attack_vectors_api", __name__, url_prefix="/api")

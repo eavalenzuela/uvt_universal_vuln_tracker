@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Sized
-from datetime import datetime, timedelta, timezone
-from concurrent.futures import ThreadPoolExecutor
 import logging
+from collections.abc import Sized
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ..metrics import PLUGIN_RUN_COUNT, PLUGIN_RUN_DURATION
+from ..models import PluginRun
 from .registry import PluginRegistry
 from .state import create_plugin_run, get_plugin_config, save_plugin_run_result
-from ..models import PluginRun
-from ..metrics import PLUGIN_RUN_COUNT, PLUGIN_RUN_DURATION
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ def is_plugin_due(plugin_id: str, interval_minutes: int | None) -> bool:
     if not last_run or not last_run.started_at:
         return True
     next_run_at = last_run.started_at + timedelta(minutes=interval_minutes)
-    return datetime.now(timezone.utc) >= next_run_at
+    return datetime.now(UTC) >= next_run_at
 
 
 def run_plugin(
@@ -48,7 +48,7 @@ def run_plugin(
     config: dict[str, Any] | None = None,
 ) -> PluginRun:
     run = create_plugin_run(plugin_id, status="running")
-    start = datetime.now(timezone.utc)
+    start = datetime.now(UTC)
     try:
         plugin = registry.create(plugin_id, config=config)
         result = plugin.run()
@@ -64,13 +64,13 @@ def run_plugin(
             artifacts = result.get("artifacts")
         elif getattr(plugin, "artifact_descriptors", None):
             artifacts = [vars(item) for item in plugin.artifact_descriptors]
-        finished = datetime.now(timezone.utc)
+        finished = datetime.now(UTC)
         save_plugin_run_result(run, status="success", finished_at=finished, stats=stats, artifact_descriptors=artifacts)
         PLUGIN_RUN_COUNT.labels(plugin_id=plugin_id, status="success").inc()
         PLUGIN_RUN_DURATION.labels(plugin_id=plugin_id).observe((finished - start).total_seconds())
     except Exception as exc:  # noqa: BLE001 - record plugin errors and continue
         logger.exception("Plugin run failed for %s", plugin_id)
-        finished = datetime.now(timezone.utc)
+        finished = datetime.now(UTC)
         save_plugin_run_result(
             run,
             status="failed",
@@ -114,7 +114,7 @@ def _execute_plugin_run(
             save_plugin_run_result(
                 run,
                 status="success",
-                finished_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(UTC),
                 stats=stats,
                 artifact_descriptors=artifacts,
             )
@@ -123,7 +123,7 @@ def _execute_plugin_run(
             save_plugin_run_result(
                 run,
                 status="failed",
-                finished_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(UTC),
                 error=str(exc),
             )
 

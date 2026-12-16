@@ -12,8 +12,9 @@ from __future__ import annotations
 import csv
 import io
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 from datetime import date
-from typing import Any, Iterable
+from typing import Any
 
 from backend.database import db
 from backend.services.aws_findings import AWS_PARSERS, AwsPayloadError, parse_aws_bytes

@@ -17,7 +17,7 @@ import hashlib
 import hmac
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import desc
@@ -27,7 +27,7 @@ from ..database import db
 from ..models import ProductVersion, System, WebhookDeliveryLog, WebhookEndpoint
 from ..rate_limiter import get_client_ip, rate_limit
 from ..services.audit import record_audit as _audit
-from ..services.team_scope import team_scope, user_can_access_team, current_team_id
+from ..services.team_scope import current_team_id, team_scope, user_can_access_team
 from ..services.webhook_ingest import WebhookPayloadError, ingest_webhook_payload
 from .validation import error_response, required_string
 
@@ -318,7 +318,7 @@ def rotate_webhook_secret(endpoint_id: int):
 @bp.get("/webhooks/<int:endpoint_id>/deliveries")
 @admin_required
 def list_webhook_deliveries(endpoint_id: int):
-    endpoint = _get_endpoint_or_404(endpoint_id)
+    _get_endpoint_or_404(endpoint_id)  # 404 for an unknown endpoint, not an empty list
     logs = (
         WebhookDeliveryLog.query.filter_by(endpoint_id=endpoint_id)
         .order_by(desc(WebhookDeliveryLog.created_at))
@@ -361,7 +361,7 @@ def _verify_hmac(endpoint: WebhookEndpoint, raw_body: bytes) -> str | None:
     except ValueError:
         return "X-UVT-Timestamp must be a unix timestamp in seconds"
 
-    skew = abs(int(datetime.now(timezone.utc).timestamp()) - sent_at)
+    skew = abs(int(datetime.now(UTC).timestamp()) - sent_at)
     if skew > REPLAY_WINDOW_SECONDS:
         return f"X-UVT-Timestamp is {skew}s away from server time (maximum {REPLAY_WINDOW_SECONDS}s)"
 
@@ -406,8 +406,8 @@ def _stale_event(payload) -> str | None:
     except ValueError:
         return "event time is not an ISO-8601 timestamp"
     if sent.tzinfo is None:
-        sent = sent.replace(tzinfo=timezone.utc)
-    age = (datetime.now(timezone.utc) - sent).total_seconds()
+        sent = sent.replace(tzinfo=UTC)
+    age = (datetime.now(UTC) - sent).total_seconds()
     if age > EVENT_MAX_AGE_SECONDS:
         return f"event is {int(age // 3600)}h old (maximum {EVENT_MAX_AGE_SECONDS // 3600}h)"
     if age < -REPLAY_WINDOW_SECONDS:
@@ -528,7 +528,7 @@ def ingest_webhook(endpoint_id: int):
         db.session.commit()
         return error_response("internal error", status_code=500)
 
-    endpoint.last_delivery_at = datetime.now(timezone.utc)
+    endpoint.last_delivery_at = datetime.now(UTC)
     endpoint.delivery_count += 1
     _log_delivery(
         endpoint_id,

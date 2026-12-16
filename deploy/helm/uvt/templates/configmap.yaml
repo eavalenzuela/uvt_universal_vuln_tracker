@@ -15,4 +15,7 @@ data:
   LIVE_EVENTS_BACKEND: "redis"
   # Each pod's init container migrates (under a lock); nothing else may.
   RUN_MIGRATIONS: "false"
+  # The root filesystem is read-only: caches that default to $HOME go to /tmp.
+  MPLCONFIGDIR: /tmp/matplotlib
+  XDG_CACHE_HOME: /tmp/.cache
   DB_AUTO_UPGRADE_FRESH: "false"

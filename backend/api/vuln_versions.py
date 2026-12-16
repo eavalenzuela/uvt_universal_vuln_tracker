@@ -1,19 +1,18 @@
-from flask import abort, Blueprint, jsonify, request
+from flask import Blueprint, abort, jsonify, request
 
+from ..auth import role_required
 from ..database import db
 from ..models import (
     ProductVersion,
     User,
     UserTeam,
-    Vulnerability,
     VulnerabilityVersion,
 )
-from ..auth import role_required
-from ..services.team_scope import get_vulnerability_or_404, product_version_visible
 from ..services.audit import record_audit
 from ..services.deployment_findings import sync_for_product_versions
 from ..services.sla import app_link_json
-from .validation import ValidationError, error_response, parse_iso_datetime_field
+from ..services.team_scope import get_vulnerability_or_404, product_version_visible
+from .validation import ValidationError, parse_iso_datetime_field
 
 bp = Blueprint("vuln_versions_api", __name__, url_prefix="/api")
 

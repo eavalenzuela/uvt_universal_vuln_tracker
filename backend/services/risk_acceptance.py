@@ -8,7 +8,7 @@ indefinitely and nobody was told. This runs from beat.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ..database import db
 from ..models import Finding
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 def expire_risk_acceptances(now: datetime | None = None) -> dict:
     """Lapse findings' expired acceptances and tell the people involved.
     (Vulnerabilities carried acceptances until v4.6.1; they are on findings.)"""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     expired, notified = _expire_finding_acceptances(now)
     db.session.commit()
     if expired:

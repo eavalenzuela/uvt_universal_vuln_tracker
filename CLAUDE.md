@@ -60,6 +60,25 @@ node --test "frontend/tests/**/*.test.js"   # quoted: Node expands the glob
 Dependencies: edit ranges in `requirements*.txt`, then regenerate the hashed
 `requirements.lock` (command in its header). Docker and CI install from the lock.
 
+### Lint / format (CI fails on either)
+
+```bash
+# Python: ruff, config in pyproject.toml (installed by requirements-dev.txt)
+ruff check .            # add --fix for the safe automatic fixes
+ruff format .           # CI runs `ruff format --check .`
+
+# Frontend: ESLint, config in frontend/eslint.config.js
+cd frontend && npm ci --ignore-scripts && npm run lint
+```
+
+CI tool versions are pinned with hashes in `requirements-ci.lock` (ruff,
+pip-audit) and `frontend/package-lock.json` (ESLint). GitHub Actions are pinned
+to commit SHAs, and Trivy and Helm by digest or checksum: bump them in
+`.github/workflows/repo-hygiene.yml`, keeping the version comment. The
+`container-scan` job fails on fixable HIGH/CRITICAL issues in the images, the
+Dockerfile or the Helm chart; for OS packages the fix is usually a newer
+base-image digest in the Dockerfile.
+
 ### Visual Review
 
 Screenshot all frontend pages for visual inspection. Requires the app to be running (e.g. `docker compose up`).

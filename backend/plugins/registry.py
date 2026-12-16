@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import importlib
 import logging
-from typing import Any, Iterable, Mapping, Sequence, Type
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 from .base import BasePlugin
 from .builtins import BUILTIN_PLUGINS
@@ -13,12 +14,12 @@ logger = logging.getLogger(__name__)
 
 class PluginRegistry:
     def __init__(self) -> None:
-        self._plugins: dict[str, Type[BasePlugin]] = {}
+        self._plugins: dict[str, type[BasePlugin]] = {}
 
     def clear(self) -> None:
         self._plugins.clear()
 
-    def register(self, plugin_cls: Type[BasePlugin]) -> None:
+    def register(self, plugin_cls: type[BasePlugin]) -> None:
         plugin_id = plugin_cls.plugin_id
         if not plugin_id:
             raise ValueError("Plugin classes must define a non-empty plugin_id.")
@@ -27,7 +28,7 @@ class PluginRegistry:
         validate_config_schema(plugin_cls.config_schema)
         self._plugins[plugin_id] = plugin_cls
 
-    def list_plugins(self) -> list[Type[BasePlugin]]:
+    def list_plugins(self) -> list[type[BasePlugin]]:
         return list(self._plugins.values())
 
     def create(
@@ -54,7 +55,7 @@ def load_plugins(
     registry: PluginRegistry,
     *,
     import_paths: Sequence[str] | None = None,
-    builtin_plugins: Iterable[Type[BasePlugin]] = BUILTIN_PLUGINS,
+    builtin_plugins: Iterable[type[BasePlugin]] = BUILTIN_PLUGINS,
 ) -> None:
     for plugin_cls in builtin_plugins:
         registry.register(plugin_cls)

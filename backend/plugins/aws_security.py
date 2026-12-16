@@ -31,8 +31,9 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from ..database import db
 from ..models import Team
@@ -83,7 +84,7 @@ def _jsonable(obj: Any) -> Any:
 
 def _iso(value: Any) -> str | None:
     if isinstance(value, datetime):
-        return value.astimezone(timezone.utc).isoformat()
+        return value.astimezone(UTC).isoformat()
     return value if isinstance(value, str) else None
 
 
@@ -94,7 +95,7 @@ def _parse_dt(value: str | None) -> datetime | None:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _default_session_factory(role_arn: str | None, external_id: str | None, region: str):
@@ -211,7 +212,7 @@ class AwsSecurityFindingsPlugin(BasePlugin):
         try:
             team_id = int(c.get("team_id"))
         except (TypeError, ValueError):
-            raise AwsConnectorError("team_id is required: the team that owns AWS systems and findings")
+            raise AwsConnectorError("team_id is required: the team that owns AWS systems and findings") from None
         if db.session.get(Team, team_id) is None:
             raise AwsConnectorError(f"team {team_id} does not exist")
         account_teams = {}
@@ -255,7 +256,7 @@ class AwsSecurityFindingsPlugin(BasePlugin):
 
     def run(self) -> dict[str, Any]:
         s = self._settings()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         totals = IngestResult()
         errors: list[str] = []
         pulls: list[dict] = []

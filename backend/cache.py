@@ -6,8 +6,8 @@ so callers never need to check availability.
 
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import logging
 from functools import wraps
 from typing import Any

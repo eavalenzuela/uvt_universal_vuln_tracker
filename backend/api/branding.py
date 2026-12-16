@@ -14,10 +14,10 @@ from flask import Blueprint, jsonify, request
 
 from ..auth import admin_required, login_required
 from ..database import db
-from ..storage import storage_dir
 from ..models import OrganizationBranding
-from .validation import error_response
 from ..services.audit import record_audit
+from ..storage import storage_dir
+from .validation import error_response
 
 bp = Blueprint("branding_api", __name__, url_prefix="/api/admin/branding")
 

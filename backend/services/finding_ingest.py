@@ -20,9 +20,9 @@ create thousands. The scheduled scan picks up anything overdue or High/Critical.
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from typing import Iterable
+from datetime import UTC, datetime, timedelta
 
 from ..database import db
 from ..models import Finding, FindingObservation, System, Vulnerability
@@ -373,7 +373,7 @@ def ingest_results(
     each observation. With ``target_system`` every result is recorded on that
     system; otherwise the asset in each result decides.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     result = IngestResult()
     resolver = SystemResolver(team_id, result, actor_id=actor_id)
     run = _IngestRun(source=source, source_ref=source_label, now=now, actor_id=actor_id)

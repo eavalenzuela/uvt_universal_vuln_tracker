@@ -341,8 +341,12 @@ How the pieces fit:
   `/etc/resolv.conf`. The same image under Compose uses Docker's DNS and the
   `backend` name, as before.
 - Pods run as the image's non-root `app` user (uid 1000) with all
-  capabilities dropped; `fsGroup: 1000` lets it write the volume. Config and
-  Secret changes roll the pods (checksum annotations).
+  capabilities dropped and a read-only root filesystem; they write only to
+  `/tmp` and the data volume (`fsGroup: 1000` lets them), and the chart points
+  matplotlib's and fontconfig's caches at `/tmp`. The frontend runs nginx as
+  the image's `nginx` user (101), also read-only and without capabilities,
+  with small emptyDir volumes for its rendered config, cache and pid file.
+  Config and Secret changes roll the pods (checksum annotations).
 
 ---
 

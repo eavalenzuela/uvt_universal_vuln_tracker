@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+from flask import abort, request
 from sqlalchemy import asc
 
-from ..database import db
-from ..models import AttackVector, VulnerabilityAttackVector, ProductVersion
 from ..api.validation import ValidationError, parse_int
+from ..database import db
+from ..models import AttackVector, ProductVersion, VulnerabilityAttackVector
 from ..services.audit import record_audit
 from ..services.team_scope import can_edit_vulnerability, get_vulnerability_or_404, product_version_visible
-from flask import abort, request
 
 # v4.7.1: an attack vector not tied to an app version describes the CVE
 # itself; on a shared CVE only an Admin may add, change or remove one.

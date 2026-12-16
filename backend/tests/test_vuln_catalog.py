@@ -3,7 +3,6 @@ version. Every number is scoped to the caller's teams."""
 
 from __future__ import annotations
 
-from backend.database import db
 from backend.models import System, Vulnerability
 from backend.tests.test_finding_ingest import NESSUS, _import, teams  # noqa: F401  (fixture)
 

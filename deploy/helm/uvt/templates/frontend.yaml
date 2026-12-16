@@ -19,6 +19,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
+      securityContext:
+        {{- toYaml .Values.frontendPodSecurityContext | nindent 8 }}
       containers:
         - name: web
           image: {{ include "uvt.image" (dict "root" . "name" "frontend") }}
@@ -44,6 +46,18 @@ spec:
             {{- toYaml .Values.frontendSecurityContext | nindent 12 }}
           resources:
             {{- toYaml .Values.frontend.resources | nindent 12 }}
+          # The root filesystem is read-only. nginx's entrypoint renders its
+          # config into conf.d; nginx itself writes temp files and its pid.
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: cache, mountPath: /var/cache/nginx}
+            - {name: run, mountPath: /run}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: conf, emptyDir: {}}
+        - {name: cache, emptyDir: {}}
+        - {name: run, emptyDir: {medium: Memory}}
+        - {name: tmp, emptyDir: {}}
       {{- with include "uvt.podExtras" . | trim }}
       {{- . | nindent 6 }}
       {{- end }}

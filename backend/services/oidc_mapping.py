@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Iterable
+from collections.abc import Iterable
 
 VALID_ROLES = {"Admin", "Analyst", "Viewer"}
 

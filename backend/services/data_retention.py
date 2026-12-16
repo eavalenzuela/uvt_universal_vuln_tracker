@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from flask import current_app
 
@@ -21,7 +21,7 @@ def purge_old_records(*, dry_run: bool = False) -> dict[str, int]:
     that would be deleted in dry_run mode).
     """
     results: dict[str, int] = {}
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Audit logs
     days = current_app.config.get("RETENTION_AUDIT_LOG_DAYS", 365)

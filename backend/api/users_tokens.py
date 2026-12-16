@@ -1,12 +1,13 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from flask import Blueprint, jsonify, request
 
+from ..auth import create_api_token, role_required
 from ..database import db
 from ..models import ApiToken, User
-from ..auth import create_api_token, role_required
-from .validation import error_response
 from ..services.audit import record_audit
+from .users_crud import _api_token_json, _parse_token_create_payload
+from .validation import error_response
 
 
 def _audit_token(action, token):
@@ -25,8 +26,6 @@ def _audit_token(action, token):
         },
     )
 
-
-from .users_crud import _parse_token_create_payload, _api_token_json
 
 bp = Blueprint("users_tokens_api", __name__, url_prefix="/api")
 
@@ -151,7 +150,7 @@ def revoke_my_api_token(token_id: int):
     if token.owner_id != request.user.id:
         return error_response("Forbidden", status_code=403)
     if token.revoked_at is None:
-        token.revoked_at = datetime.now(timezone.utc)
+        token.revoked_at = datetime.now(UTC)
         db.session.add(token)
         _audit_token("api_token.revoke", token)
         db.session.commit()
@@ -302,7 +301,7 @@ def revoke_user_api_token(user_id: int, token_id: int):
     if token.owner_id != user_id:
         return error_response("Token does not belong to user", status_code=404)
     if token.revoked_at is None:
-        token.revoked_at = datetime.now(timezone.utc)
+        token.revoked_at = datetime.now(UTC)
         db.session.add(token)
         _audit_token("api_token.revoke", token)
         db.session.commit()

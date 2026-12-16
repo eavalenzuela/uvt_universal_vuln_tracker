@@ -8,7 +8,7 @@ Admin approval; the Admin sign-off is a separate audit record.
 from __future__ import annotations
 
 import io
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -17,7 +17,7 @@ from backend.models import AuditLog, Finding, Product, ProductVersion, System, T
 
 
 def _in_days(n):
-    return (datetime.now(timezone.utc) + timedelta(days=n)).isoformat()
+    return (datetime.now(UTC) + timedelta(days=n)).isoformat()
 
 
 @pytest.fixture()

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pyotp
 from flask import current_app
@@ -85,7 +85,7 @@ def confirm_enrollment(user: User, code: str) -> list[str]:
     plaintext, hashes = _generate_recovery_codes()
     user.mfa_enabled = True
     user.mfa_recovery_codes = hashes
-    user.mfa_enrolled_at = datetime.now(timezone.utc)
+    user.mfa_enrolled_at = datetime.now(UTC)
     db.session.add(user)
     db.session.commit()
     return plaintext

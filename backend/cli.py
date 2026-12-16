@@ -2,12 +2,12 @@ import click
 from flask import current_app
 from flask.cli import with_appcontext
 
+from .auth import PasswordTooWeakError, hash_password, validate_password
 from .database import db
 from .models import User
-from .auth import PasswordTooWeakError, hash_password, validate_password
 from .plugins.runner import run_plugins
-from .services.notification_rules import run_scheduled_notification_scan
 from .services.data_retention import purge_old_records
+from .services.notification_rules import run_scheduled_notification_scan
 
 
 def _celery_enabled():

@@ -15,8 +15,9 @@ Revises: 0003
 Create Date: 2026-12-13
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
+
 import backend.database
 
 revision = "0004"

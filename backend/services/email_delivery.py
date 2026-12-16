@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from email.message import EmailMessage
 import json
 import os
 import smtplib
 import time
+from dataclasses import dataclass
+from email.message import EmailMessage
 from typing import Any
 from urllib import error as urllib_error
 from urllib import request as urllib_request
+
 from flask import has_app_context
 
 from ..models import PluginConfig

@@ -4,19 +4,69 @@ on:
   pull_request:
   push:
 
+# Every job only reads the repository. Nothing here needs a write token.
+permissions:
+  contents: read
+
+# Actions are pinned to full commit SHAs (the version is in the comment): a tag
+# can be moved to other code, a commit cannot. In March 2026 the tags of
+# aquasecurity/trivy-action were force-pushed to a credential stealer; every
+# workflow that used them by tag ran it. Tools downloaded here are pinned the
+# same way, by digest or checksum.
+
 jobs:
   no-artifacts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check tracked cache/build artifacts
         run: ./scripts/check-no-artifacts.sh
+
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: pip install --require-hashes -r requirements-ci.lock
+      - name: Lint (config in pyproject.toml)
+        run: ruff check --output-format github .
+      - name: Formatting
+        run: ruff format --check .
+
+  frontend-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          # No dependency cache: a poisoned cache would outlive the commit
+          # that wrote it, and npm ci from the lockfile takes seconds.
+          package-manager-cache: false
+      - name: Install ESLint from the lockfile
+        # --ignore-scripts: no package gets to run code at install time.
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: frontend
+      - name: Lint (config in frontend/eslint.config.js)
+        run: npm run lint
+        working-directory: frontend
 
   backend-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -35,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
         env:
           POSTGRES_USER: uvt
           POSTGRES_PASSWORD: uvt
@@ -48,8 +98,10 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -68,20 +120,97 @@ jobs:
     # unwritable data directory — both passed every unit test.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Boot the stack and exercise it end to end
         run: ./scripts/ci-docker-smoke.sh
+
+  container-scan:
+    # Trivy over the shipped images (OS packages and Python libraries) and
+    # over the Dockerfile and Helm chart. Fails on HIGH or CRITICAL issues that
+    # have a fix: bump the base image digest in the Dockerfile, or the package.
+    runs-on: ubuntu-latest
+    env:
+      # aquasec/trivy:0.77.0, by digest (same digest on Docker Hub and GHCR).
+      TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the images
+        run: |
+          docker build --target backend -t uvt-backend:scan .
+          docker build --target frontend -t uvt-frontend:scan .
+      - name: Export them for the scanner
+        # Trivy reads image tarballs, so it never gets the Docker socket.
+        run: |
+          mkdir -p "$RUNNER_TEMP/images" "$RUNNER_TEMP/trivy-cache"
+          docker save uvt-backend:scan -o "$RUNNER_TEMP/images/backend.tar"
+          docker save uvt-frontend:scan -o "$RUNNER_TEMP/images/frontend.tar"
+      - name: Scan the images
+        run: |
+          for image in backend frontend; do
+            echo "::group::$image"
+            docker run --rm \
+              -v "$RUNNER_TEMP/trivy-cache:/cache" -v "$RUNNER_TEMP/images:/images:ro" \
+              "$TRIVY_IMAGE" image --cache-dir /cache --input "/images/$image.tar" \
+                --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+            echo "::endgroup::"
+          done
+      - name: Scan the Dockerfile and Helm chart
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP/trivy-cache:/cache" -v "$PWD:/src:ro" \
+            "$TRIVY_IMAGE" config --cache-dir /cache \
+              --helm-values /src/deploy/helm/uvt/ci/test-values.yaml \
+              --severity HIGH,CRITICAL --exit-code 1 /src
+
+  helm-chart:
+    runs-on: ubuntu-latest
+    env:
+      HELM_VERSION: v4.3.3
+      # sha256 of helm-v4.3.3-linux-amd64.tar.gz, pinned here rather than read
+      # from the download server.
+      HELM_SHA256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Helm
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP" linux-amd64/helm
+          echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
+      - name: Lint and render the chart
+        run: |
+          helm lint deploy/helm/uvt -f deploy/helm/uvt/ci/test-values.yaml --strict
+          helm template uvt deploy/helm/uvt -f deploy/helm/uvt/ci/test-values.yaml > /dev/null
+      - name: The chart refuses what it should
+        # Each must fail to render: no secrets, an unpinned image. (Not
+        # `! helm …`: bash -e ignores a failing command negated with !.)
+        run: |
+          refuses() {
+            if helm template uvt deploy/helm/uvt "$@" > /dev/null 2>&1; then
+              echo "::error::chart rendered with: $*"; exit 1
+            fi
+          }
+          refuses
+          refuses -f deploy/helm/uvt/ci/test-values.yaml --set image.backend.tag=latest
 
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
       - name: Install pip-audit
-        run: pip install pip-audit
+        run: pip install --require-hashes -r requirements-ci.lock
       - name: Run dependency vulnerability scan
         # Audit the exact pinned set the image installs (requirements.lock),
         # not the runner environment. --disable-pip is safe because the lock is
@@ -91,10 +220,13 @@ jobs:
   frontend-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          package-manager-cache: false
       - name: Run frontend smoke tests
         # Quoted so Node (>= 21) expands the glob itself. Unquoted, bash without
         # globstar treats ** as * and silently skipped tests/smoke/features/.

@@ -9,7 +9,7 @@ from backend.models import Finding, FindingTicket, NotificationRule, System, Vul
 from backend.services import jira_sync
 from backend.services.jira_sync import JiraApiError, JiraClient, JiraResponse, adf_document
 from backend.services.team_scope import ensure_default_team
-from backend.services.ticketing import JiraTracker, Tracker, IssueRef, reconcile_tickets, sync_finding_ticket
+from backend.services.ticketing import IssueRef, JiraTracker, Tracker, reconcile_tickets, sync_finding_ticket
 
 JIRA = {
     "base_url": "https://jira.example.invalid",

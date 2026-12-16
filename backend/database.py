@@ -1,10 +1,9 @@
-from datetime import timezone
+from datetime import UTC
 from pathlib import Path
 
+import sqlalchemy.types as sa_types
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
-
-import sqlalchemy.types as sa_types
 
 
 class TZDateTime(sa_types.TypeDecorator):
@@ -19,7 +18,7 @@ class TZDateTime(sa_types.TypeDecorator):
 
     def process_result_value(self, value, dialect):
         if value is not None and value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
+            value = value.replace(tzinfo=UTC)
         return value
 
 

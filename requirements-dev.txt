@@ -1,2 +1,3 @@
 -r requirements.txt
+-r requirements-ci.txt
 playwright>=1.40

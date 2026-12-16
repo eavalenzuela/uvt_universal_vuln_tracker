@@ -36,8 +36,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable, Mapping
 from datetime import date
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 from .vuln_ingest import AssetRef, NormalizedVuln
 

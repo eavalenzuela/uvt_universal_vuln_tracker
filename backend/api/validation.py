@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
 import re
-from typing import Any, Iterable
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, date
+from typing import Any
 
 from flask import jsonify, request
-
 
 _CVE_ID_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
 
@@ -182,7 +182,7 @@ def parse_iso_datetime_field(value, *, field: str):
     treated as UTC so callers never end up comparing naive and aware datetimes
     — a difference that behaves one way on SQLite and another on PostgreSQL.
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     if value in (None, ""):
         return None, None
@@ -193,5 +193,5 @@ def parse_iso_datetime_field(value, *, field: str):
     except ValueError:
         return None, error_response(f"{field} must be an ISO-8601 datetime (e.g. 2026-09-01T00:00:00Z)", field=field)
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc), None
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC), None

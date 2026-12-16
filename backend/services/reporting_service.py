@@ -1,13 +1,14 @@
-from __future__ import annotations
-
 """Dashboard and report numbers (v4: computed from findings).
 
 Every function takes the user whose view it reports: numbers are scoped to
 that user's teams exactly like GET /api/findings, and accept the same filter
 parameters. Severity is the finding's effective severity (an override wins).
 """
+
+from __future__ import annotations
+
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
@@ -47,8 +48,8 @@ def parse_iso_datetime(value, *, field):
     # datetimes (which raises TypeError on comparison, and silently differs
     # between SQLite and PostgreSQL).
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 _LAST_N_DAYS = re.compile(r"Last\s+(\d+)\s+days?\s*$", flags=re.IGNORECASE)
@@ -79,14 +80,14 @@ def validate_range(range_value: str | None) -> str:
 
 
 def range_start(range_value):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if range_value == "Month to date":
-        return datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+        return datetime(now.year, now.month, 1, tzinfo=UTC)
     if range_value == "Quarter to date":
         quarter_start_month = (now.month - 1) // 3 * 3 + 1
-        return datetime(now.year, quarter_start_month, 1, tzinfo=timezone.utc)
+        return datetime(now.year, quarter_start_month, 1, tzinfo=UTC)
     if range_value == "Year to date":
-        return datetime(now.year, 1, 1, tzinfo=timezone.utc)
+        return datetime(now.year, 1, 1, tzinfo=UTC)
     if range_value:
         match = _LAST_N_DAYS.match(str(range_value))
         if match:
@@ -109,7 +110,7 @@ def _finding_query(filters, user, *, drop=("page", "page_size")):
 
 
 def _aware(value):
-    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
 
 
 def _day_buckets(start, end):
@@ -152,7 +153,7 @@ def dashboard_aggregate(filters, *, user, group_by="Severity", range_value="Last
 
     group_attr = {"Severity": "severity", "Status": "status", "Assignee": "assignee"}.get(group_by, "severity")
     start = range_start(range_value)
-    end = datetime.now(timezone.utc)
+    end = datetime.now(UTC)
     buckets = _day_buckets(start, end)
     # Counted in the database (v4.14.0): loading every finding took seconds
     # once an estate had tens of thousands.
@@ -249,7 +250,7 @@ def executive_summary(filters, *, user, period_days: int = 14):
         .all()
     )
     policy = get_sla_policy()
-    end = datetime.now(timezone.utc)
+    end = datetime.now(UTC)
     start = end - timedelta(days=period_days)
     trend_buckets = _day_buckets(start, end)
     by_severity: dict[str, int] = {}
@@ -306,7 +307,7 @@ def risk_trends(filters, *, user):
     start = parse_iso_datetime(filters.get("start_date"), field="start_date") or range_start(
         filters.get("range") or "Last 30 days"
     )
-    end = parse_iso_datetime(filters.get("end_date"), field="end_date") or datetime.now(timezone.utc)
+    end = parse_iso_datetime(filters.get("end_date"), field="end_date") or datetime.now(UTC)
     if start > end:
         raise ValueError("start_date must be <= end_date")
     product_ids = parse_csv_ints(filters.get("product_ids"))
@@ -339,7 +340,7 @@ def risk_trends(filters, *, user):
     if product_version_ids:
         q = q.filter(ProductVersion.id.in_(product_version_ids))
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     grouped = {}
     for finding in q.all():
         product_id, product_name, version_id, version = finding[6:10]
@@ -411,7 +412,7 @@ def remediation_metrics(filters, *, user):
     of open findings since first seen."""
     range_value = validate_range(filters.get("range") or "Last 90 days")
     start = range_start(range_value)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     base = _finding_query(filters, user, drop=("page", "page_size", "status", "range"))
     sev = func.coalesce(Finding.severity_override, Vulnerability.severity)
 

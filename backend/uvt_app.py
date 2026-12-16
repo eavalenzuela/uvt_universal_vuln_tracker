@@ -1,28 +1,29 @@
 import os
-import logging
+from datetime import UTC
+
 from flask import Flask, jsonify
 from flask_cors import CORS
 
-from .config import load_config, apply_config
-from .database import init_database
-from .logging_config import configure_logging
+from . import models  # noqa: F401  (registers every model with SQLAlchemy before anything queries)
 from .api import register_api
-from . import models  # ensures all models are registered before create_all()
+from .api.validation import ValidationError, error_response
+from .auth import enforce_scopes
+from .celery_app import init_celery
 from .cli import (
+    purge_old_data_cli,
     run_notification_scan_cli,
     run_plugins_cli,
     seed_admin,
-    purge_old_data_cli,
     sync_deployment_findings_cli,
 )
-from .auth import enforce_scopes
+from .config import apply_config, load_config
+from .database import init_database
+from .logging_config import configure_logging
+from .metrics import init_metrics
+from .openapi import init_openapi
 from .permissions import audit_route_scopes
 from .plugins import init_plugin_registry
-from .api.validation import ValidationError, error_response
-from .openapi import init_openapi
 from .rate_limiter import rate_limit
-from .celery_app import init_celery
-from .metrics import init_metrics
 from .schema_guard import install_schema_guard, verify_schema
 
 # Content-Security-Policy for the SPA document.
@@ -237,7 +238,7 @@ def create_app():
 
 
 def _worker_heartbeat_status(redis_url: str) -> dict:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from .tasks import WORKER_HEARTBEAT_KEY
 
@@ -251,7 +252,7 @@ def _worker_heartbeat_status(redis_url: str) -> dict:
         return {"state": "stale"}
     try:
         last = datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)
-        age = int((datetime.now(timezone.utc) - last).total_seconds())
+        age = int((datetime.now(UTC) - last).total_seconds())
     except ValueError:
         return {"state": "unknown"}
     return {"state": "ok", "last_heartbeat_seconds_ago": age}

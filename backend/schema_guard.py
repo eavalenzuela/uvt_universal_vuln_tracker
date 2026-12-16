@@ -60,9 +60,9 @@ class SchemaStatus:
 
 
 def _script_directory():
+    from alembic.script import ScriptDirectory
     from flask import current_app
     from flask_migrate import Migrate  # noqa: F401  (ensures extension import)
-    from alembic.script import ScriptDirectory
 
     migrate = current_app.extensions["migrate"]
     return ScriptDirectory.from_config(migrate.migrate.get_config())

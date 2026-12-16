@@ -1,12 +1,11 @@
 import datetime
 import hashlib
+from urllib.parse import parse_qs, urlsplit
 
 import jwt
 import pytest
 
 from backend.models import User
-from urllib.parse import parse_qs, urlsplit
-
 from backend.services.oidc import (
     OIDCLoginRefused,
     _exchange_code_for_tokens,
@@ -246,7 +245,7 @@ def test_complete_oidc_login_rejects_unbound_browser(app):
                 "next": "/",
                 "nonce": "n",
                 "bind": "0" * 64,
-                "exp": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=10),
+                "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=10),
             },
             "secret",
             algorithm="HS256",
@@ -274,7 +273,7 @@ def test_complete_oidc_login_rejects_expired_state(app):
             {
                 "next": "/",
                 "nonce": "nonce-1",
-                "exp": datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=1),
+                "exp": datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=1),
             },
             app.config["JWT_SECRET"],
             algorithm="HS256",
@@ -293,7 +292,7 @@ def test_complete_oidc_login_rejects_nonce_mismatch(app, monkeypatch):
                 "next": "/",
                 "nonce": "expected-nonce",
                 "bind": hashlib.sha256(b"browser").hexdigest(),
-                "exp": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=10),
+                "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=10),
             },
             app.config["JWT_SECRET"],
             algorithm="HS256",

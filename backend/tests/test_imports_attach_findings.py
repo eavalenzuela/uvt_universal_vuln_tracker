@@ -8,7 +8,7 @@ import hmac
 import io
 import json
 import time
-from datetime import timedelta, timezone
+from datetime import UTC, timedelta
 
 from backend.models import Finding, Vulnerability, VulnerabilityVersion
 
@@ -27,7 +27,7 @@ TRIVY = {
 
 
 def _utc(d):
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
 
 
 def _finding(cve):

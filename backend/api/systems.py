@@ -13,9 +13,9 @@ from sqlalchemy.exc import IntegrityError
 from ..auth import login_required, role_required
 from ..database import db
 from ..models import System, SystemDeployment, User
-from ..services.deployment_findings import sync_deployment_findings
 from ..models.systems import ENVIRONMENTS, SYSTEM_TYPES
 from ..services.audit import record_audit
+from ..services.deployment_findings import sync_deployment_findings
 from ..services.findings import (
     deployment_json,
     get_system_or_404,
@@ -112,7 +112,7 @@ def list_systems():
         try:
             q = q.filter(System.team_id == int(args["team_id"]))
         except ValueError:
-            raise ValidationError("team_id must be an integer", field="team_id")
+            raise ValidationError("team_id must be an integer", field="team_id") from None
     active = (args.get("is_active") or "").lower()
     if active in ("true", "1"):
         q = q.filter(System.is_active.is_(True))
@@ -129,7 +129,7 @@ def list_systems():
         page = max(1, int(args.get("page") or 1))
         page_size = int(args.get("page_size") or 25)
     except ValueError:
-        raise ValidationError("page and page_size must be integers", field="page")
+        raise ValidationError("page and page_size must be integers", field="page") from None
     if not 1 <= page_size <= 200:
         raise ValidationError("page_size must be between 1 and 200", field="page_size")
 

@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 from urllib.request import Request
 
 from ..services.url_guard import safe_urlopen
-
+from ..services.vuln_ingest import NormalizedVuln, upsert_vulnerabilities
 from .base import VulnerabilityFeedPlugin, resolve_plugin_file_path
 from .vuln_feeds.exploitdb import map_exploitdb_record
 from .vuln_feeds.kev import map_kev_record
 from .vuln_feeds.nvd import map_nvd_record
-from ..services.vuln_ingest import NormalizedVuln, upsert_vulnerabilities
 
 
 class NvdVulnerabilityFeedPlugin(VulnerabilityFeedPlugin):

@@ -1,6 +1,6 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class Notification(db.Model):
@@ -14,7 +14,7 @@ class Notification(db.Model):
     finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), index=True)
     message = db.Column(db.Text, nullable=False)
     is_read = db.Column(db.Boolean, default=False, nullable=False)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     user = db.relationship("User")
     vulnerability = db.relationship("Vulnerability")
@@ -41,11 +41,11 @@ class NotificationRule(db.Model):
     recipients = db.Column(db.JSON)
 
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -70,7 +70,7 @@ class NotificationDeliveryLog(db.Model):
     success = db.Column(db.Boolean, nullable=False)
     response_payload = db.Column(db.JSON)
     error_message = db.Column(db.Text)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     rule = db.relationship("NotificationRule")
     vulnerability = db.relationship("Vulnerability")
@@ -92,11 +92,11 @@ class FindingNotificationCheckpoint(db.Model):
     last_notified_at = db.Column(TZDateTime)
     last_escalation_step = db.Column(db.Integer, nullable=False, default=0)
     last_event_type = db.Column(db.String(50))
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 

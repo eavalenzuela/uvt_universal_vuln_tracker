@@ -1,6 +1,6 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class Product(db.Model):
@@ -13,11 +13,11 @@ class Product(db.Model):
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="RESTRICT"), nullable=False, index=True)
     team = db.relationship("Team", foreign_keys=[team_id])
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -37,7 +37,7 @@ class ProductOwner(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     product = db.relationship("Product", back_populates="owners")
     user = db.relationship("User")
@@ -54,11 +54,11 @@ class ProductVersion(db.Model):
     release_date = db.Column(db.Date)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -76,11 +76,11 @@ class Control(db.Model):
     framework = db.Column(db.String(255), index=True)
     description = db.Column(db.Text)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -100,11 +100,11 @@ class ControlSource(db.Model):
     source_url = db.Column(db.Text)
     raw_json = db.Column(db.JSON)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -130,11 +130,11 @@ class ProductControl(db.Model):
     implementation_status = db.Column(db.String(50), default="Not Started", nullable=False)
     notes = db.Column(db.Text)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -160,11 +160,11 @@ class SoftwareComponent(db.Model):
     component_type = db.Column(db.String(80), default="library", nullable=False)
     metadata_json = db.Column(db.JSON)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -208,7 +208,7 @@ class ComponentDependency(db.Model):
     depth = db.Column(db.Integer, default=1, nullable=False)
     is_direct = db.Column(db.Boolean, default=True, nullable=False)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     parent_component = db.relationship(
         "SoftwareComponent", foreign_keys=[parent_component_id], back_populates="parent_edges"

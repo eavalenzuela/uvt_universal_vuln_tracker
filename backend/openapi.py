@@ -1,11 +1,9 @@
 """OpenAPI 3.0 specification builder and Swagger UI integration."""
 
 from apispec import APISpec
-from apispec.utils import deepupdate
 from apispec_webframeworks.flask import FlaskPlugin
-from flask_swagger_ui import get_swaggerui_blueprint
 from flask import jsonify
-
+from flask_swagger_ui import get_swaggerui_blueprint
 
 SPEC_VERSION = "3.0.3"
 API_TITLE = "Universal Vulnerability Tracker API"

@@ -9,7 +9,7 @@ rule's product scope matches the app versions a finding's system runs.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, or_
@@ -37,8 +37,8 @@ from .notification_rules import (
     _slack_send,
     _webhook_send,
 )
-from .slack_alerts import SlackWebhookError
 from .sla import _aware, risk_acceptance_active
+from .slack_alerts import SlackWebhookError
 from .ticketing import TRACKER_ERRORS, TRACKERS, sync_finding_ticket, tracker_for
 
 FINDING_EVENT_TYPES = (
@@ -262,7 +262,7 @@ def run_finding_notification_scan(
     or High/Critical, at most once per rule per finding every
     ``frequency_days``, escalating to the rule's escalation targets as the
     breach ages. The caller commits."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     rules = NotificationRule.query.filter_by(is_enabled=True).order_by(NotificationRule.id).all()
     if not rules:
         return []

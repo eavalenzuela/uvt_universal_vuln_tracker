@@ -4,7 +4,6 @@ from sqlalchemy import asc, or_
 from ..auth import login_required, role_required
 from ..database import db
 from ..models import ReportTemplate
-from .validation import ValidationError, enum_value, error_response, paginate_query, required_string
 from ..serializers.report_serializers import serialize_template
 from .report_exports import (
     ALLOWED_CHANNELS,
@@ -14,6 +13,7 @@ from .report_exports import (
     VISIBILITY_OPTIONS,
     _parse_recipients,
 )
+from .validation import ValidationError, enum_value, error_response, paginate_query, required_string
 
 bp = Blueprint("report_templates_api", __name__, url_prefix="/api")
 

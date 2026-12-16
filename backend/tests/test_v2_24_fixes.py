@@ -6,7 +6,7 @@ reintroduces it fails here rather than in production.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -19,7 +19,6 @@ from backend.permissions import (
     scope_for_request,
     token_has_scope,
 )
-
 
 # ---------------------------------------------------------------------------
 # SEC-4 — API token scopes were unenforced on roughly half the API
@@ -306,7 +305,7 @@ def test_risk_acceptance_records_who_why_and_until(app, client, admin_user, auth
             "reason": "Mitigated by the WAF rule shipped in change CHG-4471.",
             # Relative, not a fixed date: a hard-coded "2026-12-01" turned into a
             # past date (rejected) once the calendar caught up.
-            "until": (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "until": (datetime.now(UTC) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         },
         headers=auth_header(admin_user),
     )
@@ -328,7 +327,7 @@ def test_risk_acceptance_can_be_revoked(client, admin_user, auth_header, sample_
         f"/api/findings/{fid}/risk-acceptance",
         json={
             "reason": "Accepted pending vendor patch in Q4.",
-            "until": (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "until": (datetime.now(UTC) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         },
         headers=auth_header(admin_user),
     )

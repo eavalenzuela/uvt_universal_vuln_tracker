@@ -6,7 +6,7 @@ owner's) and filtered with the same parameters as GET /api/findings.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func
 from sqlalchemy.orm import selectinload
@@ -138,7 +138,7 @@ def findings_summary(filters, user) -> dict:
     )
     sev = effective_severity_expr()
     open_q = base.filter(Finding.status.in_(OPEN_FINDING_STATUSES))
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     due_soon_days = int(get_sla_policy().get("due_soon_days", 7))
 
     by_status = {s: 0 for s in FINDING_STATUSES}

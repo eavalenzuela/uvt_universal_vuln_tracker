@@ -381,13 +381,10 @@ def test_watchers_list_shows_teammates_only(app, client, auth_header, world):
     for key in ("analyst_a", "analyst_a2", "analyst_b"):
         assert client.post(f"/api/vulnerabilities/{sid}/watch", headers=auth_header(world[key])).status_code == 201
 
-    names = lambda key: {
-        w["username"]
-        for w in client.get(
-            f"/api/vulnerabilities/{sid}/watchers",  # noqa: E731
-            headers=auth_header(world[key]),
-        ).get_json()
-    }
+    def names(key):
+        resp = client.get(f"/api/vulnerabilities/{sid}/watchers", headers=auth_header(world[key]))
+        return {w["username"] for w in resp.get_json()}
+
     assert names("analyst_a") == {"ana_alpha", "ana_alpha2"}
     assert names("analyst_b") == {"ana_bravo"}
     assert names("admin") == {"ana_alpha", "ana_alpha2", "ana_bravo"}

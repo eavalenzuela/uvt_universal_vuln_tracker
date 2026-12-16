@@ -1,9 +1,7 @@
 """Tests for self-service password reset (S2 + F2)."""
 
-from unittest.mock import patch
-
 from backend.database import db
-from backend.models import PasswordResetToken, User
+from backend.models import PasswordResetToken
 from backend.services.password_reset import create_reset_token, validate_reset_token
 
 

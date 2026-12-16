@@ -1,16 +1,16 @@
 from flask import Blueprint, jsonify, request
 from sqlalchemy import asc
 
-from ..database import db
-from ..models import TerminalImpact, Vulnerability, VulnerabilityTerminalImpact
 from ..auth import login_required, role_required
+from ..database import db
+from ..models import TerminalImpact, VulnerabilityTerminalImpact
+from ..services.audit import record_audit
 from ..services.team_scope import can_edit_vulnerability, get_vulnerability_or_404
+from .validation import error_response
 
 # v4.7.1: terminal impacts describe the CVE itself, so on a shared CVE only an
 # Admin changes them (a team's own advisory: its Analysts too).
 _SHARED_CVE_ADMIN_ONLY = "Only an Admin can change the impacts of a shared CVE."
-from ..services.audit import record_audit
-from .validation import ValidationError, error_response, required_string
 
 bp = Blueprint("terminal_impacts_api", __name__, url_prefix="/api")
 

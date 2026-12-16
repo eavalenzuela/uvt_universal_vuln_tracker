@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from ..models import SlaPolicy
 from ..models.systems import CRITICALITIES, ENVIRONMENTS
@@ -108,7 +108,7 @@ def get_sla_policy() -> dict:
 def _aware(value):
     # SQLite hands back naive datetimes; they are stored as UTC.
     if value is not None and value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
+        return value.replace(tzinfo=UTC)
     return value
 
 
@@ -117,7 +117,7 @@ def risk_acceptance_active(finding, now: datetime | None = None) -> bool:
     if not getattr(finding, "risk_accepted", False):
         return False
     until = _aware(getattr(finding, "risk_accepted_until", None))
-    return until is not None and until > (now or datetime.now(timezone.utc))
+    return until is not None and until > (now or datetime.now(UTC))
 
 
 # Mitigation states that close out an app-level vulnerability link.
@@ -136,7 +136,7 @@ def app_link_sla_state(mapping, policy: dict | None = None) -> str | None:
     if not getattr(mapping, "affected", True) or getattr(mapping, "mitigation_status", None) in APP_LINK_DONE_STATES:
         return "met"
     policy = normalize_sla_policy(policy) if policy is not None else get_sla_policy()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if due < now:
         return "breached"
     if due <= now + timedelta(days=int(policy.get("due_soon_days", DEFAULT_SLA_POLICY["due_soon_days"]))):

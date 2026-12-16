@@ -7,10 +7,10 @@ that yields ``NormalizedVuln`` instances; the shared upsert path in
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Any, Iterable, Mapping
-
 import re
+from collections.abc import Iterable, Mapping
+from datetime import date
+from typing import Any
 
 from backend.database import db
 from backend.services.vuln_ingest import AssetRef, NormalizedVuln

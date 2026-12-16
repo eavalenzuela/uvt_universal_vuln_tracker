@@ -130,11 +130,23 @@ securityContext:
   runAsUser: 1000
   runAsGroup: 1000
   allowPrivilegeEscalation: false
+  # Writes go to /tmp and /app/instance, both mounted volumes.
+  readOnlyRootFilesystem: true
   capabilities: {drop: [ALL]}
   seccompProfile: {type: RuntimeDefault}
 # nginx's master process starts as root and drops to the nginx user.
+# nginx runs as the image's own `nginx` user (101): it listens on 5173, so it
+# needs no root and no capabilities. The paths it writes are emptyDir mounts.
+frontendPodSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: {type: RuntimeDefault}
 frontendSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
   allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
   seccompProfile: {type: RuntimeDefault}
 
 podAnnotations: {}

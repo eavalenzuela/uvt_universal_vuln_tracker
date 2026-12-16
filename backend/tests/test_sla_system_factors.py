@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -105,7 +105,7 @@ def test_product_override_is_the_base_that_gets_scaled(app, world):
 def test_api_round_trip_and_recompute(app, client, auth_header, admin_user, world):
     h = auth_header(admin_user)
     with app.app_context():
-        first_seen = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        first_seen = datetime(2026, 1, 1, tzinfo=UTC)
         f = Finding(
             vulnerability_id=world["vuln"],
             system_id=world["dev"],
@@ -131,7 +131,7 @@ def test_api_round_trip_and_recompute(app, client, auth_header, admin_user, worl
     assert client.get("/api/sla_policy", headers=h).get_json()["system_factors"]["environment"]["development"] == 2.0
     with app.app_context():
         due = db.session.get(Finding, fid).sla_due_at
-        assert due.replace(tzinfo=timezone.utc) == datetime(2026, 1, 15, tzinfo=timezone.utc)  # 7 x 2
+        assert due.replace(tzinfo=UTC) == datetime(2026, 1, 15, tzinfo=UTC)  # 7 x 2
 
 
 def test_changing_a_systems_environment_re_dates_its_open_findings(app, client, auth_header, admin_user, world):
@@ -145,7 +145,7 @@ def test_changing_a_systems_environment_re_dates_its_open_findings(app, client, 
                 updated_by=admin_user.id,
             )
         )
-        first_seen = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        first_seen = datetime(2026, 1, 1, tzinfo=UTC)
         open_f = Finding(
             vulnerability_id=world["vuln"],
             system_id=world["dev"],
@@ -161,10 +161,10 @@ def test_changing_a_systems_environment_re_dates_its_open_findings(app, client, 
     assert resp.status_code == 200, resp.get_json()
     with app.app_context():
         due = db.session.get(Finding, fid).sla_due_at
-        assert due.replace(tzinfo=timezone.utc) == datetime(2026, 1, 8, tzinfo=timezone.utc)  # 7 x 1
+        assert due.replace(tzinfo=UTC) == datetime(2026, 1, 8, tzinfo=UTC)  # 7 x 1
     # Other edits leave due dates alone.
     with app.app_context():
-        db.session.get(Finding, fid).sla_due_at = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        db.session.get(Finding, fid).sla_due_at = datetime(2030, 1, 1, tzinfo=UTC)
         db.session.commit()
     client.patch(f"/api/systems/{world['dev']}", json={"description": "renamed"}, headers=h)
     with app.app_context():

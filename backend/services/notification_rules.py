@@ -8,29 +8,29 @@ watchers of a vulnerability, and users @-mentioned in its notes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
 import json
 import re
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
-from urllib import request as urllib_request
 from urllib import error as urllib_error
+from urllib import request as urllib_request
 
 from ..database import db
+from ..live_notifications import publish_user_event
 from ..models import (
+    Notification,
     NotificationDeliveryLog,
     NotificationRule,
     PluginConfig,
-    Notification,
     User,
     UserPreferences,
     Vulnerability,
     VulnerabilityWatcher,
 )
-from .slack_alerts import SlackWebhookClient, SlackWebhookError
 from .email_delivery import EmailDeliveryError, send_email
+from .slack_alerts import SlackWebhookClient, SlackWebhookError
 from .url_guard import UnsafeOutboundUrlError, safe_urlopen, validate_outbound_url
-from ..live_notifications import publish_user_event
 
 SEVERITY_ORDER = {"None": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
 

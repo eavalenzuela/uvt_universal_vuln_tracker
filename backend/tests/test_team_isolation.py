@@ -14,16 +14,13 @@ import pytest
 
 from backend.database import db
 from backend.models import (
-    DashboardLayoutPreset,
     NotificationRule,
     Product,
-    SavedVulnerabilityFilter,
     Team,
     UserTeam,
     Vulnerability,
     WebhookEndpoint,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -123,7 +120,7 @@ def test_user_in_team_a_cannot_see_team_b_products(
     user = user_factory(role="Analyst")
     _add_to_team(app, user.id, team_a.id)
 
-    pid_a = _seed_product(app, team_id=team_a.id, name="AlphaProduct", admin_user=admin_user)
+    _seed_product(app, team_id=team_a.id, name="AlphaProduct", admin_user=admin_user)
     pid_b = _seed_product(app, team_id=team_b.id, name="BravoProduct", admin_user=admin_user)
 
     resp = client.get("/api/products", headers=auth_header(user))

@@ -3,7 +3,7 @@ links (app level). Blank by default and never set automatically."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -12,7 +12,7 @@ from backend.models import AuditLog, Product, ProductVersion, Team, UserTeam, Vu
 
 
 def _in_days(n):
-    return (datetime.now(timezone.utc) + timedelta(days=n)).isoformat()
+    return (datetime.now(UTC) + timedelta(days=n)).isoformat()
 
 
 @pytest.fixture()

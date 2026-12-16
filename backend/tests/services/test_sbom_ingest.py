@@ -11,14 +11,13 @@ from backend.models import (
 )
 from backend.services.sbom_ingest import (
     SbomFormatError,
-    ingest_sbom,
+    _compute_depths,
+    _ecosystem_from_purl,
     _parse_cyclonedx,
     _parse_spdx,
-    _ecosystem_from_purl,
-    _compute_depths,
+    ingest_sbom,
 )
 from backend.services.team_scope import ensure_default_team
-
 
 # ---------------------------------------------------------------------------
 # _ecosystem_from_purl

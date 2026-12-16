@@ -126,7 +126,6 @@ export async function AdminUsersView() {
   const paginationContainer = el("div");
 
   let currentPage = 1;
-  let lastTotal = 0;
   let density = "comfortable";
 
   const tableColumns = [
@@ -239,7 +238,6 @@ export async function AdminUsersView() {
       applyStats(items, total);
       renderTable(items, false);
 
-      lastTotal = total;
       currentPage = page;
       const totalPages = Math.max(1, Math.ceil(total / effectiveSize));
       renderPagination(page, totalPages, total);
@@ -280,7 +278,7 @@ export async function AdminUsersView() {
 
     inviteSubmit.disabled = true;
     try {
-      const res = await inviteUser({
+      await inviteUser({
         username,
         email,
         role: inviteRole.value,

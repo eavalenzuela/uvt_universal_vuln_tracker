@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from backend.database import db
 from backend.models import ComponentDependency, ProductVersion, SoftwareComponent, Vulnerability

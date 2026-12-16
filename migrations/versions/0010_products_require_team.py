@@ -15,10 +15,10 @@ Revises: 0009
 Create Date: 2026-12-14
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0010"
 down_revision = "0009"
@@ -47,7 +47,7 @@ def upgrade():
     if orphans:
         default_id = bind.execute(sa.select(teams.c.id).where(teams.c.slug == "default")).scalar()
         if default_id is None:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             bind.execute(
                 teams.insert().values(
                     name="Default",

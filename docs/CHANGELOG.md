@@ -1,5 +1,30 @@
 # Changelog
 
+## v4.16.0 — Lint, scans and pinned CI
+
+- **Lint and format in CI.** Python is linted and formatted with ruff (config
+  in `pyproject.toml`), the frontend linted with ESLint
+  (`frontend/eslint.config.js`). The one-time reformat is its own commit and is
+  listed in `.git-blame-ignore-revs`. The fixes the linters asked for were
+  dead code and style; none changed behaviour.
+- **Container scanning.** CI scans both images with Trivy, and the Dockerfile
+  and Helm chart for misconfigurations, and fails on HIGH or CRITICAL issues
+  that have a fix.
+- **Patched images.** The first scan found 80 fixable HIGH/CRITICAL issues in
+  the backend image's OS packages (its base image was pinned in March) and 3
+  in the frontend's. The base images are bumped and pinned by digest, and the
+  build now applies the distribution's security updates. Both scan clean.
+- **Hardened Kubernetes pods.** The chart scan found the frontend's nginx
+  running as root. It now runs as the image's `nginx` user without
+  capabilities, and every UVT container has a read-only root filesystem.
+  Checked on a local cluster: PDF exports, charts, rolling restarts under load.
+- **Pinned CI.** Every GitHub Action is pinned to a commit SHA (now
+  checkout, setup-python and setup-node v7), Trivy, Helm and the CI Postgres
+  image by digest or checksum, and ruff, pip-audit and ESLint by hashed
+  lockfiles. Jobs get a read-only token and keep no Git credentials. A new job
+  lints and renders the Helm chart and checks it refuses missing secrets and
+  `latest` images.
+
 ## v4.15.0 — Kubernetes
 
 - **Helm chart** in `deploy/helm/uvt`: the backend, the frontend, the Celery

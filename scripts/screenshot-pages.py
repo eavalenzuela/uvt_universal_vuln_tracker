@@ -161,7 +161,7 @@ def main():
         help=f"Base URL of the running app (default: {DEFAULT_URL})",
     )
     parser.add_argument("--pages", help="Comma-separated page names to capture (default: all)")
-    parser.add_argument("--output-dir", help=f"Output directory (default: screenshots/)")
+    parser.add_argument("--output-dir", help="Output directory (default: screenshots/)")
     parser.add_argument(
         "--save-as",
         help="Also copy screenshots to docs/images/<label>/ for changelog records",

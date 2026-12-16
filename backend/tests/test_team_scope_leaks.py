@@ -7,13 +7,15 @@ team B's data. See uvt_fixup.md, Phase A5.
 
 from __future__ import annotations
 
+from datetime import UTC
+
 import pytest
 
 from backend.database import db
 from backend.models import (
+    Finding,
     Product,
     ProductVersion,
-    Finding,
     ReportSchedule,
     System,
     SystemDeployment,
@@ -267,7 +269,7 @@ def test_cache_scope_key_separates_callers(app, world, admin_user):
 
 
 def test_due_report_schedules_are_delivered_once_per_period(app, world, monkeypatch):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from backend.api.report_schedules import run_due_report_schedules
 
@@ -289,7 +291,7 @@ def test_due_report_schedules_are_delivered_once_per_period(app, world, monkeypa
             "backend.api.report_schedules._deliver_report",
             lambda schedule, content: deliveries.append(content) or {"ok": True},
         )
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert run_due_report_schedules(now)["sent"] == 1
         assert run_due_report_schedules(now + timedelta(hours=1))["sent"] == 0
         assert run_due_report_schedules(now + timedelta(days=1, minutes=1))["sent"] == 1

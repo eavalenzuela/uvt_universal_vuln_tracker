@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from socket import timeout as SocketTimeout
-from typing import Any, Mapping
+from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -58,7 +59,7 @@ def fetch_cve_enrichment(cve_id: str, *, timeout_seconds: int = 10) -> CveEnrich
         if exc.code == 404:
             raise CveNotFoundError(f"CVE {cve_id} not found") from exc
         raise CveUpstreamRequestError(f"NVD request failed ({exc.code})") from exc
-    except SocketTimeout as exc:
+    except TimeoutError as exc:
         raise CveUpstreamTimeoutError("NVD request timed out") from exc
     except URLError as exc:
         if isinstance(exc.reason, SocketTimeout):

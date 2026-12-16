@@ -1,12 +1,13 @@
 from flask import Blueprint, jsonify, request
 from sqlalchemy import asc
 
+from ..auth import login_required, role_required
 from ..database import db
 from ..models import Control
-from ..auth import login_required, role_required
-from .validation import ValidationError, error_response, required_string
-from ..services.audit import model_snapshot, record_audit as _audit
 from ..serializers.control_serializers import control_json as _control_json
+from ..services.audit import model_snapshot
+from ..services.audit import record_audit as _audit
+from .validation import error_response
 
 bp = Blueprint("controls_api", __name__, url_prefix="/api")
 

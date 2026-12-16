@@ -1,7 +1,7 @@
 """List filters added in v3.x: product, SLA state (findings since v4), EPSS, date ranges, and
 literal (escaped) search; plus the per-product counts on the products list."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from backend.database import db
 from backend.models import (
@@ -13,7 +13,7 @@ from backend.models import (
 )
 from backend.services.team_scope import ensure_default_team
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 
 def _ids(client, headers, qs):
@@ -113,9 +113,9 @@ def test_epss_and_date_filters(app, client, admin_user, auth_header, sample_vuln
         a.published_date = date(2025, 1, 10)
         b.published_date = date(2025, 6, 1)
         c.published_date = None
-        a.created_at = datetime(2025, 3, 1, 23, 30, tzinfo=timezone.utc)
-        b.created_at = datetime(2025, 3, 2, 0, 30, tzinfo=timezone.utc)
-        c.created_at = datetime(2025, 4, 1, tzinfo=timezone.utc)
+        a.created_at = datetime(2025, 3, 1, 23, 30, tzinfo=UTC)
+        b.created_at = datetime(2025, 3, 2, 0, 30, tzinfo=UTC)
+        c.created_at = datetime(2025, 4, 1, tzinfo=UTC)
         db.session.commit()
 
     h = auth_header(admin_user)

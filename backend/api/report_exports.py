@@ -4,24 +4,22 @@ import hashlib
 import io
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from flask import Blueprint, current_app, jsonify, request, Response, send_file
-from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+from flask import Blueprint, Response, current_app, jsonify, request, send_file
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from ..auth import login_required
 from ..database import db
-from ..storage import storage_dir
 from ..models import ReportArtifact
 from ..rate_limiter import rate_limit
-from ..services.team_scope import team_scope as _team_scope
-
-
-from .validation import ValidationError, error_response
+from ..services.email_delivery import EmailDeliveryError, send_email
 from ..services.reporting_service import dashboard_aggregate, remediation_metrics, risk_trends, summary_counts
 from ..services.slack_alerts import SlackWebhookClient, SlackWebhookError
-from ..services.email_delivery import EmailDeliveryError, send_email
+from ..services.team_scope import team_scope as _team_scope
+from ..storage import storage_dir
+from .validation import ValidationError, error_response
 
 bp = Blueprint("report_exports_api", __name__, url_prefix="/api")
 
@@ -121,7 +119,7 @@ def _retry_window_minutes(retry_count):
 
 
 def _mark_schedule_delivery_state(schedule, *, ok, failure_reason=None):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     schedule.last_run_at = now if ok else schedule.last_run_at
     schedule.last_attempted_at = now
     if ok:
@@ -175,7 +173,7 @@ def _parse_iso_datetime(value, *, field):
 
 
 def _range_start(range_value):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if range_value == "Month to date":
         return datetime(now.year, now.month, 1)
     if range_value == "Quarter to date":
@@ -277,8 +275,8 @@ def _filters_summary(filters):
 
 
 def _pdf_bytes(report_type, payload, *, filters=None, layout="default", user=None):
-    from ..services.pdf_renderer import render_pdf
     from ..services.pdf_charts import severity_donut, sla_bar
+    from ..services.pdf_renderer import render_pdf
     from ..services.reporting_service import executive_summary
 
     layout = layout if layout in PDF_LAYOUTS else "default"
@@ -374,7 +372,7 @@ def _export_chunks(report_type, export_format, payload, *, filters, pdf_layout, 
 def _write_export_file(report_type, export_format, payload, *, filters, pdf_layout, user, filename_prefix=None):
     """Write the export to the report directory; returns (path, sha256, size)."""
     prefix = filename_prefix or EXPORT_PREFIXES.get(report_type, "dashboard_summary")
-    storage_name = f"{prefix}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}.{export_format}"
+    storage_name = f"{prefix}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}.{export_format}"
     storage_path = os.path.join(_report_dir(), storage_name)
     digest, size = hashlib.sha256(), 0
     try:
@@ -629,15 +627,16 @@ def _deliver_report(schedule, content):
 
 
 def _resolve_template_for_user(template_id, *, user, required=False):
-    from ..models import ReportTemplate
     from sqlalchemy import or_
+
+    from ..models import ReportTemplate
 
     if template_id in (None, ""):
         return None
     try:
         template_id = int(template_id)
     except (TypeError, ValueError):
-        raise ValidationError("report_template_id must be an integer", field="report_template_id")
+        raise ValidationError("report_template_id must be an integer", field="report_template_id") from None
 
     if user.role == "Admin":
         query = ReportTemplate.query

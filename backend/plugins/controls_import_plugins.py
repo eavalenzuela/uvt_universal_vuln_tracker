@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 from urllib.request import Request
 
+from ..services.controls_ingest import NormalizedControl, upsert_controls
 from ..services.url_guard import safe_urlopen
-
 from .base import ControlsImportPlugin, resolve_plugin_file_path
 from .controls_import.cis import map_cis_record
 from .controls_import.pci_dss import map_pci_dss_record
 from .controls_import.stig import map_stig_record
-from ..services.controls_ingest import NormalizedControl, upsert_controls
 
 
 class CisControlsImportPlugin(ControlsImportPlugin):

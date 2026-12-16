@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 from sqlalchemy import update
 
-from ..database import db
 from ..auth import login_required, role_required
+from ..database import db
 from ..models import SlaPolicy
 from ..services.audit import log_audit_event
 from ..services.sla import get_sla_policy, normalize_sla_policy
@@ -105,9 +105,9 @@ def _recompute_open_findings(policy: dict) -> int:
 
     count = 0
     for finding in Finding.query.filter(Finding.status.in_(OPEN_FINDING_STATUSES)).order_by(Finding.id).all():
-        start = finding.first_seen_at or finding.created_at or datetime.now(timezone.utc)
+        start = finding.first_seen_at or finding.created_at or datetime.now(UTC)
         if start.tzinfo is None:
-            start = start.replace(tzinfo=timezone.utc)
+            start = start.replace(tzinfo=UTC)
         due = start + timedelta(days=resolve_finding_sla_days(finding, policy))
         db.session.execute(
             update(Finding)

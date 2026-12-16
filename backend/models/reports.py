@@ -1,6 +1,6 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class ReportSchedule(db.Model):
@@ -28,11 +28,11 @@ class ReportSchedule(db.Model):
     retry_count = db.Column(db.Integer, nullable=False, default=0)
     next_retry_at = db.Column(TZDateTime)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -62,11 +62,11 @@ class ReportTemplate(db.Model):
     owner = db.relationship("User", foreign_keys=[owner_id])
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -85,7 +85,7 @@ class ReportArtifact(db.Model):
     filters_json = db.Column(db.JSON)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     # F17 Slice 2 — async PDF rendering lifecycle.
     # 'ready' covers all sync-built artifacts (csv/json + sync-mode pdf).

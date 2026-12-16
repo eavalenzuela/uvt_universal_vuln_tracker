@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlencode
 from urllib.request import Request
 
@@ -81,7 +81,7 @@ def enrich_vulnerabilities_with_epss(vulnerabilities=None, *, commit: bool = Tru
         return 0
 
     scores = fetch_epss_scores(list(by_cve))
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     updated = 0
 
     for cve, data in scores.items():

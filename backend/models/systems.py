@@ -7,9 +7,9 @@ where a vulnerability becomes a *finding*. See
 docs/plans/v4-vulnerabilities-findings-systems.md.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 SYSTEM_TYPES = ("host", "vm", "container", "image", "cloud_resource", "service", "other")
 ENVIRONMENTS = ("production", "staging", "development", "test", "other")
@@ -58,11 +58,11 @@ class System(db.Model):
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -88,7 +88,7 @@ class SystemDeployment(db.Model):
     )
     notes = db.Column(db.Text)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
 
     system = db.relationship("System", back_populates="deployments")

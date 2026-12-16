@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 from flask import abort, request
 from sqlalchemy import and_, asc, case, desc, func, not_, or_
@@ -36,7 +36,7 @@ def _iso(value):
     if value is None:
         return None
     if isinstance(value, datetime) and value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
+        value = value.replace(tzinfo=UTC)
     return value.isoformat()
 
 
@@ -285,9 +285,9 @@ def recompute_system_finding_slas(system_id: int) -> int:
 
 
 def recompute_finding_sla(finding: Finding, policy: dict | None = None) -> None:
-    start = finding.first_seen_at or finding.created_at or datetime.now(timezone.utc)
+    start = finding.first_seen_at or finding.created_at or datetime.now(UTC)
     if start.tzinfo is None:
-        start = start.replace(tzinfo=timezone.utc)
+        start = start.replace(tzinfo=UTC)
     finding.sla_due_at = start + timedelta(days=resolve_finding_sla_days(finding, policy))
 
 
@@ -315,9 +315,9 @@ def finding_sla_state(finding: Finding, policy: dict | None = None) -> str:
     if not due:
         return "on_track"
     if due.tzinfo is None:
-        due = due.replace(tzinfo=timezone.utc)
+        due = due.replace(tzinfo=UTC)
     policy = normalize_sla_policy(policy) if policy is not None else get_sla_policy()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if due < now:
         return "breached"
     if due <= now + timedelta(days=int(policy.get("due_soon_days", 7))):
@@ -330,7 +330,7 @@ def apply_status(finding: Finding, status: str) -> None:
         raise ValidationError(f"status must be one of {list(FINDING_STATUSES)}", field="status")
     was_open = finding.status in OPEN_FINDING_STATUSES
     finding.status = status
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if status in ("Resolved", "Closed") and (was_open or finding.resolved_at is None):
         finding.resolved_at = now
     elif status in OPEN_FINDING_STATUSES:
@@ -429,7 +429,7 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
                     {"source": o.source, "source_ref": o.source_ref, "observed_at": _iso(o.observed_at)}
                     for o in sorted(
                         f.observations,
-                        key=lambda o: (o.observed_at or datetime.min.replace(tzinfo=timezone.utc), o.id),
+                        key=lambda o: (o.observed_at or datetime.min.replace(tzinfo=UTC), o.id),
                         reverse=True,
                     )[:20]
                 ],
@@ -509,7 +509,7 @@ def _int(params, key, *, minimum=1):
     try:
         value = int(raw)
     except (TypeError, ValueError):
-        raise ValidationError(f"{key} must be an integer", field=key)
+        raise ValidationError(f"{key} must be an integer", field=key) from None
     if value < minimum:
         raise ValidationError(f"{key} must be >= {minimum}", field=key)
     return value
@@ -522,7 +522,7 @@ def _date(params, key):
     try:
         return date.fromisoformat(str(raw)[:10])
     except ValueError:
-        raise ValidationError(f"{key} must be a date (YYYY-MM-DD)", field=key)
+        raise ValidationError(f"{key} must be a date (YYYY-MM-DD)", field=key) from None
 
 
 def _sla_state_expr(state, now, due_soon_days):
@@ -578,7 +578,7 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
             try:
                 q = q.filter(column.in_([int(i) for i in ids]))
             except ValueError:
-                raise ValidationError(f"{key} must be integers", field=key)
+                raise ValidationError(f"{key} must be integers", field=key) from None
 
     for key, column, options in (
         ("system_type", System.system_type, SYSTEM_TYPES),
@@ -600,7 +600,7 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
         else:
             q = q.filter(Finding.assigned_to == _int(params, "assigned_to"))
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     accepted = _bool(params, "risk_accepted")
     if accepted is True:
         q = q.filter(Finding.risk_accepted.is_(True), Finding.risk_accepted_until > now)
@@ -628,7 +628,7 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
         try:
             value = float(epss_min)
         except ValueError:
-            raise ValidationError("epss_min must be a number between 0 and 1", field="epss_min")
+            raise ValidationError("epss_min must be a number between 0 and 1", field="epss_min") from None
         if not 0 <= value <= 1:
             raise ValidationError("epss_min must be a number between 0 and 1", field="epss_min")
         q = q.filter(Vulnerability.epss_score >= value)
@@ -642,11 +642,9 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
 
     first_from, first_to = _date(params, "first_seen_from"), _date(params, "first_seen_to")
     if first_from:
-        q = q.filter(Finding.first_seen_at >= datetime.combine(first_from, time.min, tzinfo=timezone.utc))
+        q = q.filter(Finding.first_seen_at >= datetime.combine(first_from, time.min, tzinfo=UTC))
     if first_to:
-        q = q.filter(
-            Finding.first_seen_at < datetime.combine(first_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
-        )
+        q = q.filter(Finding.first_seen_at < datetime.combine(first_to + timedelta(days=1), time.min, tzinfo=UTC))
 
     search = (params.get("search") or "").strip()
     if search:

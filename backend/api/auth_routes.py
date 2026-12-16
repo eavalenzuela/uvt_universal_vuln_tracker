@@ -1,32 +1,31 @@
 import secrets
 
-from flask import Blueprint, jsonify, request, current_app, redirect
+from flask import Blueprint, current_app, jsonify, redirect, request
 
-from ..database import db
-from ..models import User
 from ..auth import (
     AccountLockedError,
+    PasswordTooWeakError,
     authenticate_user,
     create_refresh_token,
     create_user,
     generate_token,
     hash_password,
     login_required,
-    revoke_tokens,
     revoke_all_refresh_tokens,
     revoke_refresh_token,
+    revoke_tokens,
     rotate_refresh_token,
     validate_password,
-    PasswordTooWeakError,
 )
+from ..database import db
+from ..models import User
 from ..rate_limiter import get_client_ip, rate_limit
 from ..services.audit import log_audit_event, record_audit
-from ..services.oidc import OIDCLoginRefused, build_login_redirect, complete_oidc_login, oidc_enabled
-from ..services.password_reset import (
-    create_reset_token,
-    validate_reset_token,
-    consume_reset_token,
-    send_reset_email,
+from ..services.email_verification import (
+    consume_verification_token,
+    create_verification_token,
+    send_verification_email,
+    validate_verification_token,
 )
 from ..services.mfa import (
     MfaError,
@@ -38,11 +37,12 @@ from ..services.mfa import (
     resolve_mfa_challenge,
     verify_totp,
 )
-from ..services.email_verification import (
-    create_verification_token,
-    validate_verification_token,
-    consume_verification_token,
-    send_verification_email,
+from ..services.oidc import OIDCLoginRefused, build_login_redirect, complete_oidc_login, oidc_enabled
+from ..services.password_reset import (
+    consume_reset_token,
+    create_reset_token,
+    send_reset_email,
+    validate_reset_token,
 )
 from .validation import ValidationError, error_response, required_string
 

@@ -10,8 +10,9 @@ Revises: 0005
 Create Date: 2026-12-13
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
+
 import backend.database
 
 FK_LOG = "fk_notification_delivery_logs_finding_id_findings"

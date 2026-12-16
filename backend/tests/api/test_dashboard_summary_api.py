@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from backend.auth import create_user, generate_token
 from backend.database import db
@@ -22,7 +22,7 @@ def _create_admin(app):
 
 
 def _seed_vulnerabilities(app, user_id):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with app.app_context():
         db.session.add_all(
             [
@@ -55,7 +55,7 @@ def _seed_findings(app, rows, *, version_id=None):
     from backend.models import Finding, System, SystemDeployment
     from backend.services.team_scope import ensure_default_team
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with app.app_context():
         team = ensure_default_team()
         system = System(name="host-1", system_type="host", identifier="host-1", team_id=team.id)
@@ -149,7 +149,7 @@ def test_list_vulnerabilities_supports_severity_in_alias(app, client):
 
 def test_list_vulnerabilities_multi_severity_pagination_has_consistent_items_and_total(app, client):
     admin = _create_admin(app)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     with app.app_context():
         db.session.add_all(

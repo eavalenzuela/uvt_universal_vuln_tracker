@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sized
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .celery_app import celery
@@ -44,7 +44,7 @@ def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any]
     if not registry:
         logger.error("Plugin registry not available")
         save_plugin_run_result(
-            run, status="failed", finished_at=datetime.now(timezone.utc), error="Plugin registry not available"
+            run, status="failed", finished_at=datetime.now(UTC), error="Plugin registry not available"
         )
         return {"status": "failed", "detail": "Plugin registry not available"}
 
@@ -69,7 +69,7 @@ def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any]
         save_plugin_run_result(
             run,
             status="success",
-            finished_at=datetime.now(timezone.utc),
+            finished_at=datetime.now(UTC),
             stats=stats,
             artifact_descriptors=artifacts,
         )
@@ -80,7 +80,7 @@ def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any]
         save_plugin_run_result(
             run,
             status="failed",
-            finished_at=datetime.now(timezone.utc),
+            finished_at=datetime.now(UTC),
             error=str(exc),
         )
         return {"status": "failed", "run_id": run.id, "error": str(exc)}
@@ -216,4 +216,4 @@ def worker_heartbeat_task(self):
     from flask import current_app
 
     client = redis_lib.from_url(current_app.config.get("REDIS_URL") or "redis://localhost:6379/0", socket_timeout=2)
-    client.set(WORKER_HEARTBEAT_KEY, datetime.now(timezone.utc).isoformat(), ex=WORKER_HEARTBEAT_TTL_SECONDS)
+    client.set(WORKER_HEARTBEAT_KEY, datetime.now(UTC).isoformat(), ex=WORKER_HEARTBEAT_TTL_SECONDS)

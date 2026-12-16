@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from flask import request
 from sqlalchemy import asc, func
 from sqlalchemy.exc import IntegrityError
 
-from flask import request
-
+from ..api.validation import ValidationError
 from ..database import db
 from ..models import (
     Control,
@@ -22,10 +22,9 @@ from ..models import (
     Vulnerability,
     VulnerabilityVersion,
 )
-from ..api.validation import ValidationError
 from ..services.audit import model_snapshot, record_audit
-from ..services.team_scope import team_for_new_record, team_scope
 from ..services.deployment_findings import sync_deployment_findings, systems_running
+from ..services.team_scope import team_for_new_record, team_scope
 
 
 def _parse_date(date_str):
@@ -307,7 +306,7 @@ def create_version(product_id: int, version: str, release_date: str | None, is_a
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        raise ValidationError(error="Duplicate version for product (or invalid data)", field="version")
+        raise ValidationError(error="Duplicate version for product (or invalid data)", field="version") from None
 
     return v
 
@@ -341,7 +340,7 @@ def update_version(product_id: int, version_id: int, data: dict):
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        raise ValidationError(error="Unable to update version (duplicate?)", field="version")
+        raise ValidationError(error="Unable to update version (duplicate?)", field="version") from None
 
     return v
 

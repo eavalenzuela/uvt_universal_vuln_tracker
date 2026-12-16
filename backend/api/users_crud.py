@@ -1,21 +1,21 @@
 import csv
 import io
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from flask import Blueprint, current_app, jsonify, request, Response
+from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy import or_
 
+from ..auth import PasswordTooWeakError, generate_token, hash_password, revoke_tokens, role_required, validate_password
 from ..database import db
 from ..models import ApiToken, User
-from ..auth import role_required, hash_password, generate_token, revoke_tokens, validate_password, PasswordTooWeakError
 from ..permissions import ALL_ROLES, GRANTABLE_SCOPES, ROLE_SCOPES
 from ..rate_limiter import rate_limit
-from .validation import ValidationError, enum_value, error_response, parse_int, required_string
 from ..serializers.users_serializers import serialize_api_token, serialize_user, serialize_user_summary
 from ..services.audit import record_audit
 from ..services.password_reset import create_reset_token, send_reset_email
 from ..services.team_scope import add_membership
+from .validation import ValidationError, error_response, parse_int, required_string
 
 
 def _parse_team_ids(data) -> list[int]:
@@ -92,7 +92,7 @@ def _parse_token_create_payload(data, owner: User):
         days = parse_int(expires_in_days, field="expires_in_days", minimum=1, maximum=max_days, required=True)
     except ValidationError as exc:
         return None, error_response(exc.error, field=exc.field, details=exc.details)
-    expires_at = datetime.now(timezone.utc) + timedelta(days=days)
+    expires_at = datetime.now(UTC) + timedelta(days=days)
 
     return {
         "name": name,

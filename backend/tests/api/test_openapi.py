@@ -1,7 +1,5 @@
 """Tests for the OpenAPI spec endpoint and Swagger UI."""
 
-import pytest
-
 
 def test_openapi_json_returns_valid_spec(client):
     resp = client.get("/api/openapi.json")

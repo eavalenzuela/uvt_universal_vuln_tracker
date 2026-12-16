@@ -7,9 +7,9 @@ Admin sign-off, comments and evidence. A finding belongs to its system's team.
 See docs/plans/v4-vulnerabilities-findings-systems.md.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 FINDING_STATUSES = ("Open", "In Progress", "Resolved", "Closed")
 OPEN_FINDING_STATUSES = ("Open", "In Progress")
@@ -54,8 +54,8 @@ class Finding(db.Model):
     details = db.Column(db.Text)
 
     source = db.Column(db.String(120), index=True)
-    first_seen_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    last_seen_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    first_seen_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
+    last_seen_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     # Risk acceptance takes effect as soon as it is recorded; it must expire.
     risk_accepted = db.Column(db.Boolean, default=False, server_default=db.false(), nullable=False, index=True)
@@ -71,11 +71,11 @@ class Finding(db.Model):
 
     assigned_to = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -115,11 +115,11 @@ class FindingComment(db.Model):
     finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True)
     author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     body = db.Column(db.Text, nullable=False)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 
@@ -144,7 +144,7 @@ class FindingAttachment(db.Model):
     storage_path = db.Column(db.String(500), nullable=False)
     description = db.Column(db.String(500))
     uploaded_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     finding = db.relationship("Finding", back_populates="attachments")
     uploader = db.relationship("User", foreign_keys=[uploaded_by])
@@ -160,7 +160,7 @@ class FindingObservation(db.Model):
     source = db.Column(db.String(120), nullable=False, index=True)
     source_ref = db.Column(db.String(255))
     raw_json = db.Column(db.JSON)
-    observed_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
+    observed_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False, index=True)
 
     finding = db.relationship("Finding", back_populates="observations")
 
@@ -191,11 +191,11 @@ class FindingTicket(db.Model):
     title = db.Column(db.String(500))
     state = db.Column(db.String(16), default="open", server_default="open", nullable=False)  # open | closed
     last_error = db.Column(db.Text)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 

@@ -5,9 +5,11 @@ manifested on PostgreSQL (the suite runs on SQLite). See docs/CHANGELOG.md.
 """
 
 import types
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
+from backend.api.validation import escape_like
 from backend.database import db
+from backend.live_notifications import hub
 from backend.models import (
     Product,
     ProductVersion,
@@ -15,11 +17,8 @@ from backend.models import (
     Vulnerability,
     VulnerabilityComponent,
 )
-from backend.api.validation import escape_like
 from backend.services.reporting_service import range_start
-from backend.live_notifications import hub
 from backend.services.team_scope import ensure_default_team
-
 
 # ── pure helpers ──────────────────────────────────────────────────────────
 
@@ -32,7 +31,7 @@ def test_escape_like_escapes_sql_wildcards():
 
 
 def test_range_start_is_timezone_aware_for_all_ranges():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for value in ("Month to date", "Quarter to date", "Last 7 days", "", "junk"):
         start = range_start(value)
         assert start.tzinfo is not None, f"{value!r} returned a naive datetime"
@@ -43,7 +42,7 @@ def test_range_start_is_timezone_aware_for_all_ranges():
 def test_finding_sla_state_met_for_resolved_or_closed():
     from backend.services.findings import finding_sla_state
 
-    past = datetime.now(timezone.utc) - timedelta(days=5)
+    past = datetime.now(UTC) - timedelta(days=5)
     for status in ("Resolved", "Closed"):
         finding = types.SimpleNamespace(status=status, sla_due_at=past, risk_accepted=False)
         assert finding_sla_state(finding, policy={}) == "met"

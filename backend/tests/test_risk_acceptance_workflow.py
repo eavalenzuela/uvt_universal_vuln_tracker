@@ -1,14 +1,14 @@
 """Risk acceptance as a workflow on findings: it pauses the SLA, lapses on
 its expiry date (with a notification), and the catalog points there."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from backend.database import db
 from backend.models import Finding
 from backend.services.findings import finding_sla_state
 from backend.services.risk_acceptance import expire_risk_acceptances
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 
 def _accept(finding_id, *, until, by):

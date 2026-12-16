@@ -11,7 +11,6 @@ import os
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

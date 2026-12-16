@@ -200,7 +200,10 @@ with findings (v4 plan step 1).
   a PostgreSQL advisory lock instead of a Job: the app checks its schema once
   at start, so pods must not start before migrating, and a hook Job could not
   read the chart's own Secret on first install)_
-- [ ] Lint/format (ruff, eslint), container scan (trivy), SHA-pinned actions.
+- [x] Lint/format (ruff, eslint), container scan (trivy), SHA-pinned actions.
+  _(v4.16.0: ruff lint + format and ESLint in CI; Trivy scans both images and
+  the Dockerfile/Helm chart, failing on fixable HIGH/CRITICAL; every action,
+  tool and CI image pinned by SHA, digest, checksum or hash)_
 - [~] Docs: _(README quick start + setup-dev scripts fixed in batch 4)_ fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
   env-var table (Celery, CACHE, RETENTION, METRICS_TOKEN, SMTP…), fix
   `setup-dev.sh` dev.env path, README dev setup; archive stale root planning docs;
@@ -701,3 +704,13 @@ _(updated as items land)_
   "SCHEMA CHECK FAILED" from migration runs for a fresh/behind schema. Three
   fresh installs with 3–4 replicas: one migrator each, no restarts. Backend 672
   passed on SQLite (+1 Postgres-only skip), 673 on PostgreSQL; frontend 76.
+- **2026-12-16 — v4.16.0** (Phase D tooling). `ruff format` as its own commit
+  (AST-identical, in `.git-blame-ignore-revs`), then ruff lint fixes (E/F/B/I/UP;
+  no real bugs found — side-effect and re-export imports kept explicitly) and
+  ESLint (12 dead-code findings). Trivy found 80 fixable HIGH/CRITICAL OS
+  packages in the backend image (base digest from March) and 3 in the
+  frontend: bases bumped and OS updates applied at build, now 0. Its chart
+  scan found nginx running as root and no read-only root filesystems: fixed,
+  checked on kind (PDF exports, matplotlib/WeasyPrint, rolling restart under
+  load: 0 failures). Actions moved to checkout/setup-python/setup-node v7,
+  pinned by SHA, read-only token, no persisted credentials.

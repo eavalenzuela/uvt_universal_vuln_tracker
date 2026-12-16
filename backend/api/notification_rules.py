@@ -4,19 +4,18 @@ from flask import Blueprint, jsonify, request
 from sqlalchemy import desc
 
 from ..auth import role_required
-from ..rate_limiter import rate_limit
 from ..database import db
 from ..models import Finding, NotificationDeliveryLog, NotificationRule
+from ..rate_limiter import rate_limit
+from ..serializers.notification_rule_serializers import rule_json as _rule_json
 from ..services.audit import record_audit as _audit
 from ..services.finding_notifications import deliver_once
-from ..services.team_scope import team_scope, current_team_id
-from ..serializers.notification_rule_serializers import rule_json as _rule_json
+from ..services.team_scope import current_team_id, team_scope
 from .validation import (
     ValidationError,
     enum_value,
     error_response,
     paginate_query,
-    parse_bool,
     parse_int,
     required_string,
 )

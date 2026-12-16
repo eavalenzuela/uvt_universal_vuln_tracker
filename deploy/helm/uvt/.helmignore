@@ -2,3 +2,6 @@
 *.swp
 *.bak
 *.tmp
+
+# CI-only values (helm lint/template, Trivy); not part of the packaged chart.
+ci/

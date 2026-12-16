@@ -1,6 +1,6 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class PluginConfig(db.Model):
@@ -22,7 +22,7 @@ class PluginRun(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     plugin_id = db.Column(db.String(255), nullable=False, index=True)
-    started_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    started_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     finished_at = db.Column(TZDateTime)
     status = db.Column(db.String(30), nullable=False)
     error = db.Column(db.Text)
@@ -45,7 +45,7 @@ class PluginRunArtifact(db.Model):
     checksum = db.Column(db.String(256))
     size = db.Column(db.BigInteger)
     content_type = db.Column(db.String(255))
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     plugin_run = db.relationship("PluginRun", back_populates="artifacts")
     links = db.relationship("PluginRunArtifactLink", back_populates="artifact", cascade="all, delete-orphan")
@@ -60,7 +60,7 @@ class PluginRunArtifactLink(db.Model):
     )
     vulnerability_id = db.Column(db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="CASCADE"), index=True)
     product_version_id = db.Column(db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), index=True)
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     artifact = db.relationship("PluginRunArtifact", back_populates="links")
     vulnerability = db.relationship("Vulnerability")

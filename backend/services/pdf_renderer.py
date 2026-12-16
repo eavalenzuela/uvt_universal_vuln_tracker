@@ -6,7 +6,7 @@ and are selected by ``layout_name``. The default layout supports the two
 existing report types (``vulnerabilities`` and ``dashboard_summary``).
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -59,7 +59,7 @@ def render_pdf(layout_name: str, context: dict) -> bytes:
     Adds ``generated_at`` (UTC) and ``branding`` to the context if not provided.
     """
     ctx = dict(context or {})
-    ctx.setdefault("generated_at", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+    ctx.setdefault("generated_at", datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
     if "branding" not in ctx:
         ctx["branding"] = _load_branding()
     template = _env.get_template(f"{layout_name}.html")

@@ -163,7 +163,7 @@ class JiraClient:
             "Content-Type": "application/json",
         }
         if self.user_email:
-            token = f"{self.user_email}:{self.api_token}".encode("utf-8")
+            token = f"{self.user_email}:{self.api_token}".encode()
             headers["Authorization"] = f"Basic {base64.b64encode(token).decode('utf-8')}"
         else:
             headers["Authorization"] = f"Bearer {self.api_token}"

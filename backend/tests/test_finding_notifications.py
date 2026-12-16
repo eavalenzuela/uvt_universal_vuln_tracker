@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -22,7 +22,7 @@ from backend.models import (
 
 
 def _now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @pytest.fixture()
@@ -250,13 +250,11 @@ def test_sla_policy_recompute_redates_open_findings(app, client, auth_header, wo
     assert resp.get_json()["recomputed_count"] == 1
     with app.app_context():
         f = db.session.get(Finding, open_id)
-        due = f.sla_due_at if f.sla_due_at.tzinfo else f.sla_due_at.replace(tzinfo=timezone.utc)
-        seen = f.first_seen_at if f.first_seen_at.tzinfo else f.first_seen_at.replace(tzinfo=timezone.utc)
+        due = f.sla_due_at if f.sla_due_at.tzinfo else f.sla_due_at.replace(tzinfo=UTC)
+        seen = f.first_seen_at if f.first_seen_at.tzinfo else f.first_seen_at.replace(tzinfo=UTC)
         assert (due - seen).days == 3
         assert f.updated_at == before_updated
         closed = db.session.get(Finding, closed_id)
-        closed_due = closed.sla_due_at if closed.sla_due_at.tzinfo else closed.sla_due_at.replace(tzinfo=timezone.utc)
-        closed_seen = (
-            closed.first_seen_at if closed.first_seen_at.tzinfo else closed.first_seen_at.replace(tzinfo=timezone.utc)
-        )
+        closed_due = closed.sla_due_at if closed.sla_due_at.tzinfo else closed.sla_due_at.replace(tzinfo=UTC)
+        closed_seen = closed.first_seen_at if closed.first_seen_at.tzinfo else closed.first_seen_at.replace(tzinfo=UTC)
         assert (closed_due - closed_seen).days == 14

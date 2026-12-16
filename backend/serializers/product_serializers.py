@@ -1,6 +1,6 @@
 from sqlalchemy import asc
 
-from ..models import ProductVersion, SoftwareComponent
+from ..models import Product, ProductVersion, SoftwareComponent
 
 
 def version_json(v: "ProductVersion"):

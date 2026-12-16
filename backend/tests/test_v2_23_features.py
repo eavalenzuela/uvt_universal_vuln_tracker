@@ -4,7 +4,7 @@ watcher notifications, audit CSV export, remediation metrics, and
 component search."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt as pyjwt
 import pytest
@@ -20,8 +20,7 @@ from backend.plugins.vuln_feeds.nvd import map_nvd_record
 from backend.services import notification_rules
 from backend.services.notification_rules import NotificationEvent, notify_watchers_for_event
 from backend.services.url_guard import UnsafeOutboundUrlError, validate_outbound_url
-from backend.services.vuln_ingest import NormalizedVuln, upsert_vulnerability
-
+from backend.services.vuln_ingest import upsert_vulnerability
 
 # ---------------------------------------------------------------------------
 # URL guard (SSRF)
@@ -428,7 +427,7 @@ def test_resolved_at_stamped_and_cleared(app, client, admin_user, auth_header, s
 def test_remediation_metrics_endpoint(app, client, admin_user, auth_header, sample_findings):
     from backend.models import Finding
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with app.app_context():
         resolved = db.session.get(Finding, sample_findings[2])  # the Medium one
         resolved.first_seen_at = now - timedelta(days=10)

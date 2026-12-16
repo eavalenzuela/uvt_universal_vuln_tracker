@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class PasswordResetToken(db.Model):
@@ -12,6 +12,6 @@ class PasswordResetToken(db.Model):
     expires_at = db.Column(TZDateTime, nullable=False)
     used_at = db.Column(TZDateTime)
 
-    created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
     user = db.relationship("User")

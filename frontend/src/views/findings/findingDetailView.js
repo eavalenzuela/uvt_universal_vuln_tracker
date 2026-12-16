@@ -79,9 +79,9 @@ export async function FindingDetailView(params = {}) {
 
   async function render() {
     let f;
-    let comments = [];
-    let activity = [];
-    let users = [];
+    let comments;
+    let activity;
+    let users;
     try {
       [f, comments, activity, users] = await Promise.all([
         getFinding(id),

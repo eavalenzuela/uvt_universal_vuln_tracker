@@ -6,12 +6,12 @@ and assignee edits; that work is on findings: PATCH /api/findings/bulk.)
 from flask import Blueprint, jsonify, request
 from sqlalchemy import asc
 
-from ..database import db
-from ..models import VulnerabilityWatcher, User
 from ..auth import login_required, role_required
+from ..database import db
+from ..models import User, VulnerabilityWatcher
+from ..serializers.vulnerability_serializers import serialize_watcher
 from ..services.team_scope import can_see_vulnerability, get_vulnerability_or_404, person_visible, teammate_ids
 from .validation import ValidationError, error_response, parse_int
-from ..serializers.vulnerability_serializers import serialize_watcher
 
 bp = Blueprint("vuln_watchers_api", __name__, url_prefix="/api")
 

@@ -126,7 +126,7 @@ function showSecret(endpoint, { rotated = false } = {}) {
 }
 
 async function showDeliveries(endpoint) {
-  let rows = [];
+  let rows;
   try {
     rows = (await listWebhookDeliveries(endpoint.id))?.items || [];
   } catch (e) {

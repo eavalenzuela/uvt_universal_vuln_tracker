@@ -7,11 +7,10 @@ branding is org-global; team scope only changes which data is rendered.
 
 import base64
 import mimetypes
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from ..database import db, TZDateTime
+from ..database import TZDateTime, db
 
 
 class OrganizationBranding(db.Model):
@@ -23,8 +22,8 @@ class OrganizationBranding(db.Model):
     logo_path = db.Column(db.String(1024))
     updated_at = db.Column(
         TZDateTime,
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False,
     )
 

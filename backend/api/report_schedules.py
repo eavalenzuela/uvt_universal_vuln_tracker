@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 from sqlalchemy import desc
@@ -8,9 +8,25 @@ from ..auth import login_required, role_required
 from ..database import db
 from ..models import ReportSchedule
 from ..rate_limiter import rate_limit
-from .validation import ValidationError, enum_value, error_response, paginate_query, required_string
 from ..serializers.report_serializers import serialize_template
 from ..services.audit import record_audit
+from .report_exports import (
+    ALLOWED_CHANNELS,
+    ALLOWED_FREQUENCIES,
+    ALLOWED_REPORT_TYPES,
+    EXPORT_FIELDS,
+    RUN_STATUS_VALUES,
+    _csv_content,
+    _dashboard_summary,
+    _deliver_report,
+    _mark_schedule_delivery_state,
+    _merged_schedule_settings,
+    _parse_recipients,
+    _resolve_template_for_user,
+    _summary_rows,
+    catalog_rows,
+)
+from .validation import ValidationError, enum_value, error_response, paginate_query, required_string
 
 
 def _check_filters_fit(report_type, filters):
@@ -50,23 +66,6 @@ def _audit_schedule(action, schedule, *, team_id=None):
     )
 
 
-from .report_exports import (
-    ALLOWED_CHANNELS,
-    ALLOWED_FREQUENCIES,
-    ALLOWED_REPORT_TYPES,
-    EXPORT_FIELDS,
-    RUN_STATUS_VALUES,
-    _csv_content,
-    _dashboard_summary,
-    _deliver_report,
-    _mark_schedule_delivery_state,
-    _merged_schedule_settings,
-    _parse_recipients,
-    _resolve_template_for_user,
-    _summary_rows,
-    catalog_rows,
-)
-
 bp = Blueprint("report_schedules_api", __name__, url_prefix="/api")
 logger = logging.getLogger(__name__)
 
@@ -82,6 +81,7 @@ def _serialize_template(template):
 
 def _get_schedule_or_404(schedule_id: int):
     from flask import abort
+
     from ..services.team_scope import team_scope as _team_scope
 
     scoped = _team_scope(
@@ -631,7 +631,7 @@ def schedule_is_due(schedule, now: datetime) -> bool:
 
 
 def run_due_report_schedules(now: datetime | None = None) -> dict:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     sent = failed = errored = 0
     for schedule in ReportSchedule.query.order_by(ReportSchedule.id).all():
         if not schedule_is_due(schedule, now):

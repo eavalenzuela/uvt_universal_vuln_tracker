@@ -8,7 +8,7 @@ without network access.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -17,7 +17,6 @@ from backend.models import ExternalSourceState, Finding, System, Team
 from backend.plugins.aws_security import AwsConnectorError, AwsSecurityFindingsPlugin
 from backend.plugins.registry import PluginRegistry, load_plugins
 from backend.plugins.runner import run_plugin
-
 from backend.tests.test_finding_ingest import ACCOUNT, DIGEST, REGION, _asff_control_on_ecs_service, _asff_inspector_ecr
 
 OTHER_ACCOUNT = "210987654321"
@@ -143,7 +142,7 @@ def test_inspector_and_guardduty_direct(app, monkeypatch, team_ids):
         "severity": "HIGH",
         "status": "ACTIVE",
         "title": "CVE-2099-0601 - glibc",
-        "updatedAt": datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc),  # boto3 returns datetimes
+        "updatedAt": datetime(2026, 12, 12, 8, 0, tzinfo=UTC),  # boto3 returns datetimes
         "resources": [
             {
                 "type": "AWS_LAMBDA_FUNCTION",
@@ -189,8 +188,8 @@ def test_inspector_and_guardduty_direct(app, monkeypatch, team_ids):
 
 
 def test_ecr_basic_scan_pulls_newest_images(app, monkeypatch, team_ids):
-    old = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    new = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    old = datetime(2026, 1, 1, tzinfo=UTC)
+    new = datetime(2026, 12, 1, tzinfo=UTC)
     ecr = FakeClient(
         pages={
             "describe_repositories": [
@@ -327,7 +326,7 @@ def test_first_run_lookback(app, monkeypatch, team_ids):
     _install(monkeypatch, {(None, REGION): {"securityhub": hub}})
     _run(app, {"team_id": team_ids[0], "regions": REGION, "initial_lookback_days": 7})
     start = datetime.fromisoformat(hub.calls[0][1]["Filters"]["UpdatedAt"][0]["Start"])
-    assert abs((datetime.now(timezone.utc) - start) - timedelta(days=7)) < timedelta(minutes=5)
+    assert abs((datetime.now(UTC) - start) - timedelta(days=7)) < timedelta(minutes=5)
 
 
 def test_every_request_matches_the_real_aws_api_shapes(app, monkeypatch, team_ids):
