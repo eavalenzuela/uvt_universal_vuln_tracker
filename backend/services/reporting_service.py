@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from ..api.validation import ValidationError
 from ..database import db
-from ..models import Finding, Product, ProductVersion, SystemDeployment, Vulnerability
+from ..models import Finding, Product, ProductVersion, SystemDeployment, User, Vulnerability
 
 SEVERITY_WEIGHTS = {"Critical": 10, "High": 6, "Medium": 3, "Low": 1, "None": 0}
 OPEN_STATUSES = {"Open", "In Progress"}
@@ -127,6 +127,14 @@ def _bucket_add(buckets, start, when):
         buckets[idx]["count"] += 1
 
 
+def severity_sql():
+    """``Finding.effective_severity`` in SQL (needs the Vulnerability join).
+    Exact: both severity columns are constrained to the known values."""
+    from .findings import effective_severity_expr
+
+    return effective_severity_expr()
+
+
 def dashboard_aggregate(filters, *, user, group_by="Severity", range_value="Last 14 days"):
     """Aggregate findings for a dashboard widget.
 
@@ -141,32 +149,41 @@ def dashboard_aggregate(filters, *, user, group_by="Severity", range_value="Last
     number for what it is.
     """
     range_value = validate_range(range_value)
-    q = _finding_query(filters, user).options(selectinload(Finding.vulnerability), selectinload(Finding.assignee))
-    findings = q.all()
+    q = _finding_query(filters, user)
 
     group_attr = {"Severity": "severity", "Status": "status", "Assignee": "assignee"}.get(group_by, "severity")
     start = range_start(range_value)
     end = datetime.now(timezone.utc)
     buckets = _day_buckets(start, end)
+    # Counted in the database (v4.14.0): loading every finding took seconds
+    # once an estate had tens of thousands.
+    sev = severity_sql()
+    rows = (
+        q.with_entities(sev, Finding.status, Finding.assigned_to, func.count(Finding.id))
+        .group_by(sev, Finding.status, Finding.assigned_to)
+        .all()
+    )
+    assignee_ids = {r[2] for r in rows if r[2] is not None} if group_attr == "assignee" else set()
+    usernames = dict(db.session.query(User.id, User.username).filter(User.id.in_(assignee_ids)).all()) if assignee_ids else {}
+    total = 0
     by_severity, by_status, group_totals = {}, {}, {}
-    for f in findings:
-        severity = f.effective_severity or "Unknown"
-        by_severity[severity] = by_severity.get(severity, 0) + 1
-        by_status[f.status] = by_status.get(f.status, 0) + 1
+    for severity, status, assignee_id, count in rows:
+        total += count
+        by_severity[severity] = by_severity.get(severity, 0) + count
+        by_status[status] = by_status.get(status, 0) + count
         group_value = {
             "severity": severity,
-            "status": f.status,
-            "assignee": f.assignee.username if f.assignee else "Unassigned",
+            "status": status,
+            "assignee": usernames.get(assignee_id, "Unassigned") if assignee_id is not None else "Unassigned",
         }[group_attr]
-        group_totals[group_value] = group_totals.get(group_value, 0) + 1
-        updated = _aware(f.updated_at)
-        if updated and start <= updated <= end:
-            _bucket_add(buckets, start, updated)
+        group_totals[group_value] = group_totals.get(group_value, 0) + count
+    for (updated,) in q.with_entities(Finding.updated_at).filter(Finding.updated_at >= start, Finding.updated_at <= end):
+        _bucket_add(buckets, start, updated)
 
     get = filters.get if hasattr(filters, "get") else (lambda _k: None)
     return {
         "subject": "findings",
-        "total": len(findings),
+        "total": total,
         "by_severity": by_severity,
         "by_status": by_status,
         "group_by": group_by,
@@ -285,13 +302,16 @@ def risk_trends(filters, *, user):
     product_version_ids = parse_csv_ints(filters.get("product_version_ids"))
 
     findings = _finding_query({}, user).filter(Finding.updated_at >= start, Finding.updated_at <= end).subquery()
+    # Columns, not Finding objects: only these are read (v4.14.0).
     q = (
-        db.session.query(Finding, Product.id, Product.name, ProductVersion.id, ProductVersion.version)
+        db.session.query(Finding.updated_at, Finding.status, severity_sql().label("severity"), Finding.sla_due_at,
+                         Finding.risk_accepted, Finding.risk_accepted_until,
+                         Product.id, Product.name, ProductVersion.id, ProductVersion.version)
         .join(findings, findings.c.id == Finding.id)
+        .join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
         .join(SystemDeployment, SystemDeployment.system_id == Finding.system_id)
         .join(ProductVersion, ProductVersion.id == SystemDeployment.product_version_id)
         .join(Product, Product.id == ProductVersion.product_id)
-        .options(selectinload(Finding.vulnerability))
     )
     q = team_scope(q, Product, user)
     if product_ids:
@@ -301,7 +321,8 @@ def risk_trends(filters, *, user):
 
     now = datetime.now(timezone.utc)
     grouped = {}
-    for finding, product_id, product_name, version_id, version in q.all():
+    for finding in q.all():
+        product_id, product_name, version_id, version = finding[6:10]
         updated = _aware(finding.updated_at)
         if bucket == "day":
             bucket_value = updated.strftime("%Y-%m-%d")
@@ -316,7 +337,7 @@ def risk_trends(filters, *, user):
             "product_version_id": version_id, "product_version": version,
             "bucket": bucket_value, "open_critical_count": 0, "overdue_sla_count": 0, "weighted_risk_score": 0,
         })
-        severity = finding.effective_severity
+        severity = finding.severity
         is_open = finding.status in OPEN_STATUSES
         if is_open and severity == "Critical":
             entry["open_critical_count"] += 1

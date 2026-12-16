@@ -24,13 +24,16 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
 from ..database import db
-from ..models import Finding, FindingObservation, System
+from ..models import Finding, FindingObservation, System, Vulnerability
 from ..models.findings import OPEN_FINDING_STATUSES
 from .audit import log_audit_event
-from .findings import resolve_finding_sla_days, system_identifier
+from .findings import resolve_finding_sla_days, system_identifier, system_product_ids
+from .sla import get_sla_policy
 from .vuln_ingest import AssetRef, NormalizedVuln, _find_existing, _upsert_vulnerability_no_commit, attach_finding
 
 _MAX_RAW_OBSERVATION_KEYS = 50
+# Results handled between flushes (and per existing-finding lookup).
+_CHUNK = 500
 
 
 @dataclass
@@ -166,57 +169,106 @@ def _apply_details(finding: Finding, normalized: NormalizedVuln) -> None:
         finding.details = normalized.details[:20000]
 
 
-def upsert_finding(vulnerability, system: System, normalized: NormalizedVuln, *, source: str, source_ref: str | None,
-                   now: datetime, actor_id: int | None) -> str:
-    """Create or refresh the finding; returns created/updated/reopened, or
-    resolved/skipped for a result the source reports as gone."""
-    finding = Finding.query.filter_by(vulnerability_id=vulnerability.id, system_id=system.id).first()
+class _IngestRun:
+    """What one import already knows, so each result costs a few statements
+    rather than a dozen: vulnerabilities upserted once per run, existing
+    findings fetched per chunk, the SLA policy and each system's products
+    read once, and one flush per chunk (v4.14.0)."""
+
+    def __init__(self, *, source: str, source_ref: str | None, now: datetime, actor_id: int | None):
+        self.source = source
+        self.source_ref = source_ref
+        self.now = now
+        self.actor_id = actor_id
+        self.policy = get_sla_policy()
+        self.findings: dict[tuple[int, int], Finding | None] = {}
+        self.product_ids: dict[int, set[int]] = {}
+        self.pending_audit: list[tuple[Finding, str, dict]] = []
+
+    def prefetch(self, pairs: Iterable[tuple[int, int]]) -> None:
+        missing = {pair for pair in pairs if pair not in self.findings}
+        if not missing:
+            return
+        vuln_ids = sorted({v for v, _ in missing})
+        system_ids = sorted({s for _, s in missing})
+        for i in range(0, len(vuln_ids), 500):
+            rows = Finding.query.filter(
+                Finding.vulnerability_id.in_(vuln_ids[i:i + 500]), Finding.system_id.in_(system_ids),
+            ).all()
+            for finding in rows:
+                self.findings[(finding.vulnerability_id, finding.system_id)] = finding
+        for pair in missing:
+            self.findings.setdefault(pair, None)
+
+    def sla_days(self, finding: Finding, system: System) -> int:
+        if system.id not in self.product_ids:
+            self.product_ids[system.id] = system_product_ids(system.id)
+        return resolve_finding_sla_days(finding, self.policy, product_ids=self.product_ids[system.id])
+
+    def audit(self, finding: Finding, action: str, values: dict) -> None:
+        # Written after the chunk's flush, when the finding has its id.
+        self.pending_audit.append((finding, action, values))
+
+    def flush(self) -> None:
+        db.session.flush()
+        for finding, action, values in self.pending_audit:
+            db.session.add(log_audit_event(
+                actor_id=self.actor_id, action=action, resource="findings", record_id=finding.id,
+                team_id=finding.team_id, new_values=values,
+            ))
+        self.pending_audit.clear()
+
+
+def upsert_finding(vulnerability, system: System, normalized: NormalizedVuln, *, run: _IngestRun) -> tuple[str, Finding | None]:
+    """Create or refresh the finding; returns (created/updated/reopened, or
+    resolved/skipped for a result the source reports as gone; the finding)."""
+    key = (vulnerability.id, system.id)
+    if key not in run.findings:
+        run.prefetch([key])
+    finding = run.findings[key]
+    now, source = run.now, run.source
     if normalized.state == "resolved":
         if finding is None or finding.status not in OPEN_FINDING_STATUSES:
-            return "skipped"
+            return "skipped", finding
         finding.status = "Resolved"
         finding.resolved_at = now
         finding.last_seen_at = now
-        db.session.add(log_audit_event(
-            actor_id=actor_id, action="finding.resolved_at_source", resource="findings", record_id=finding.id,
-            team_id=finding.team_id, new_values={"source": source, "source_ref": normalized.source_ref},
-        ))
-        return "resolved"
+        run.audit(finding, "finding.resolved_at_source", {"source": source, "source_ref": normalized.source_ref})
+        return "resolved", finding
     outcome = "updated"
-    if finding is None:
-        finding = Finding(
-            vulnerability_id=vulnerability.id, system_id=system.id, team_id=system.team_id,
-            status="Open", first_seen_at=now, last_seen_at=now, created_by=actor_id,
-        )
-        finding.vulnerability = vulnerability
-        finding.system = system
-        db.session.add(finding)
-        _apply_details(finding, normalized)
-        finding.sla_due_at = now + timedelta(days=resolve_finding_sla_days(finding))
-        outcome = "created"
-    else:
-        finding.last_seen_at = now
-        _apply_details(finding, normalized)
-        if finding.status == "Resolved":
-            finding.status = "Open"
-            finding.resolved_at = None
-            # A regression gets a fresh clock rather than arriving already overdue.
-            finding.sla_due_at = now + timedelta(days=resolve_finding_sla_days(finding))
-            outcome = "reopened"
-    finding.source = source[:120]
-    db.session.flush()
-    db.session.add(FindingObservation(
-        finding_id=finding.id, source=source[:120], source_ref=(normalized.source_ref or source_ref or None) and str(normalized.source_ref or source_ref)[:255],
-        raw_json=_raw(normalized), observed_at=now,
-    ))
-    if outcome != "updated":
-        db.session.add(log_audit_event(
-            actor_id=actor_id, action=f"finding.{'create' if outcome == 'created' else 'reopened'}",
-            resource="findings", record_id=finding.id, team_id=finding.team_id,
-            new_values={"vulnerability_id": vulnerability.id, "cve_id": vulnerability.cve_id,
-                        "system_id": system.id, "source": source},
+    with db.session.no_autoflush:
+        if finding is None:
+            finding = Finding(
+                vulnerability_id=vulnerability.id, system_id=system.id, team_id=system.team_id,
+                status="Open", first_seen_at=now, last_seen_at=now, created_by=run.actor_id,
+            )
+            finding.vulnerability = vulnerability
+            finding.system = system
+            _apply_details(finding, normalized)
+            finding.sla_due_at = now + timedelta(days=run.sla_days(finding, system))
+            db.session.add(finding)
+            run.findings[key] = finding
+            outcome = "created"
+        else:
+            finding.last_seen_at = now
+            _apply_details(finding, normalized)
+            if finding.status == "Resolved":
+                finding.status = "Open"
+                finding.resolved_at = None
+                # A regression gets a fresh clock rather than arriving already overdue.
+                finding.sla_due_at = now + timedelta(days=run.sla_days(finding, system))
+                outcome = "reopened"
+        finding.source = source[:120]
+        ref = normalized.source_ref or run.source_ref
+        db.session.add(FindingObservation(
+            finding=finding, source=source[:120], source_ref=ref and str(ref)[:255],
+            raw_json=_raw(normalized), observed_at=now,
         ))
-    return outcome
+    if outcome != "updated":
+        run.audit(finding, f"finding.{'create' if outcome == 'created' else 'reopened'}",
+                  {"vulnerability_id": vulnerability.id, "cve_id": vulnerability.cve_id,
+                   "system_id": system.id, "source": source})
+    return outcome, finding
 
 
 def resolve_missing_findings(system_ids: Iterable[int], *, source: str, seen_ids: set[int], now: datetime,
@@ -270,22 +322,49 @@ def ingest_results(
     now = datetime.now(timezone.utc)
     result = IngestResult()
     resolver = SystemResolver(team_id, result, actor_id=actor_id)
-    seen: set[int] = set()
-    for normalized in items:
-        if normalized.state == "resolved":
+    run = _IngestRun(source=source, source_ref=source_label, now=now, actor_id=actor_id)
+    seen: list[Finding] = []
+    vulns: dict[tuple, Vulnerability | None] = {}
+    chunk: list[tuple[Vulnerability, System, NormalizedVuln]] = []
+
+    def vulnerability_for(normalized: NormalizedVuln) -> Vulnerability | None:
+        # One upsert per vulnerability per run: a CVE reported on 500 hosts
+        # is the same catalog row 500 times.
+        resolved = normalized.state == "resolved"
+        vuln_team = None if normalized.cve_id else team_id
+        key = (resolved, (normalized.cve_id or "").strip().upper(), None if normalized.cve_id else normalized.title, vuln_team)
+        if key in vulns:
+            return vulns[key]
+        if resolved:
             # Only ever closes what we already track; never creates records.
             vuln = _find_existing(normalized, team_id)
-            if vuln is None:
-                continue
         else:
             # A CVE is shared knowledge (v4): its catalog row belongs to no team,
             # so every team with a finding on it can open it. A finding type
             # without a CVE ("GuardDuty: ...", a scanner check) stays with the
             # importing team, which is also how it is matched.
-            vuln = _upsert_vulnerability_no_commit(
-                normalized, source=source_label, team_id=None if normalized.cve_id else team_id)
+            vuln = _upsert_vulnerability_no_commit(normalized, source=source_label, team_id=vuln_team)
             db.session.flush()
             attach_finding(vuln, product_version_id=product_version_id)
+        vulns[key] = vuln
+        return vuln
+
+    def process(batch) -> None:
+        run.prefetch((vuln.id, system.id) for vuln, system, _ in batch)
+        for vuln, system, normalized in batch:
+            outcome, finding = upsert_finding(vuln, system, normalized, run=run)
+            if outcome == "skipped":
+                continue
+            setattr(result, f"findings_{outcome}", getattr(result, f"findings_{outcome}") + 1)
+            if outcome != "resolved":
+                seen.append(finding)
+        run.flush()
+
+    for normalized in items:
+        vuln = vulnerability_for(normalized)
+        if vuln is None:
+            continue
+        if normalized.state != "resolved":
             result.vulnerabilities += 1
         if target_system is not None:
             system = target_system
@@ -297,17 +376,14 @@ def ingest_results(
             if normalized.state != "resolved":
                 result.results_without_system += 1
             continue
-        outcome = upsert_finding(vuln, system, normalized, source=source, source_ref=source_label,
-                                 now=now, actor_id=actor_id)
-        if outcome == "skipped":
-            continue
-        setattr(result, f"findings_{outcome}", getattr(result, f"findings_{outcome}") + 1)
-        if outcome == "resolved":
-            continue
-        finding_id = Finding.query.with_entities(Finding.id).filter_by(vulnerability_id=vuln.id, system_id=system.id).scalar()
-        seen.add(finding_id)
+        chunk.append((vuln, system, normalized))
+        if len(chunk) >= _CHUNK:
+            process(chunk)
+            chunk = []
+    if chunk:
+        process(chunk)
     if resolve_missing:
-        result.findings_resolved += resolve_missing_findings(result.system_ids, source=source, seen_ids=seen,
+        result.findings_resolved += resolve_missing_findings(result.system_ids, source=source, seen_ids={f.id for f in seen},
                                                             now=now, actor_id=actor_id)
     if product_version_id:
         # Results linked to an app version reach every system running it (v4.9.0).

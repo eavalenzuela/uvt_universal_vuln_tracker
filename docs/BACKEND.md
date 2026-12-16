@@ -324,8 +324,16 @@ Three components work together to produce branded PDFs:
 `/api/reports/{findings,vulnerabilities,dashboard}/export?format=pdf&pdf_layout={default,executive_summary}` (`executive_summary` only on the findings export; the catalog export answers it with a 400 that says so):
 
 - When `CELERY_ENABLED=false` (default in dev / tests): renders inline and returns `200` with a ready artifact.
-- When `CELERY_ENABLED=true`: creates a `pending` `ReportArtifact`, dispatches `uvt.generate_report` with `artifact_id`, returns **`202 Accepted`**. The worker calls `_finalize_pdf_artifact()`, which re-applies `team_scope()` using `artifact.created_by` (no request context), renders, writes the file, and flips status to `ready` (or `failed` with an `error` message ≤ 500 chars).
+- When `CELERY_ENABLED=true`: creates a `pending` `ReportArtifact`, dispatches `uvt.generate_report` with `artifact_id`, returns **`202 Accepted`**. The worker calls `_finalize_artifact()`, which re-applies `team_scope()` using `artifact.created_by` (no request context), renders, writes the file, and flips status to `ready` (or `failed` with an `error` message ≤ 500 chars).
 
 The frontend polls `GET /api/reports/artifacts/<id>` until `status == "ready"`, then downloads via the signed download URL. `GET /artifacts/<id>/download` returns `409 Conflict` if the artifact is still pending.
 
-CSV and JSON export paths are always synchronous regardless of `CELERY_ENABLED`.
+CSV and JSON exports of findings and vulnerabilities (up to 50,000 rows) take the same worker path when `CELERY_ENABLED=true` (v4.14.0); the small dashboard-summary CSV/JSON stays inline. Either way the file is written as rows are read (`iter_finding_rows` loads findings 2,000 at a time in the export's order; a 50,000-finding CSV peaked at ~215 MB of Python memory before, ~25 MB now). Filters are validated before queueing, so a bad one is still a 400.
+
+### Scale notes (v4.14.0)
+
+Measured on PostgreSQL with 60,000 findings over 2,000 systems:
+
+- `GET /api/dashboard/summary` counts in SQL (`GROUP BY` severity, status, assignee; the trend reads only `updated_at` within the range): 1.6 s → 0.06 s. `risk-trends` selects columns instead of loading findings.
+- Scanner imports (`finding_ingest.ingest_results`) upsert each vulnerability once per run, look up existing findings 500 results at a time, read the SLA policy and each system's products once, and flush once per chunk; audit rows are written after the chunk flush. 2,000 results on 10 hosts: 9.6 s and 24,000 statements → 0.8 s and ~640; 5,000 new CVEs on 500 hosts: 26 s → 7 s.
+- Composite indexes: not added. Effective severity is not a column (it is the override or the CVE's), the list page answers in ~45 ms on the existing `(team_id, status)` and `sla_due_at` indexes, and the findings summary's queries are whole-set aggregates (~30 ms each) that an index does not shorten.

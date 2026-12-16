@@ -14,7 +14,8 @@ const EXPORTERS = {
 
 /**
  * Build a report and hand it to the browser as a download.
- * PDFs render in the worker, so the artifact may start "pending"; onPending
+ * PDFs, and (with a worker running) findings and vulnerability exports in any
+ * format, are built in the worker, so the artifact may start "pending"; onPending
  * lets the caller say so. Returns the format actually delivered.
  */
 export async function downloadExport({ kind = "vulnerabilities", filters = {}, format = "csv", pdfLayout, onPending } = {}) {

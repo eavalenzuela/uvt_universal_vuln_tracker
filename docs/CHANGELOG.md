@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.14.0 — Scale
+
+Large estates stay quick. Measured with 60,000 findings on 2,000 systems:
+
+- **Dashboard:** its counts are now made by the database instead of by
+  loading every finding: 1.6 s → 0.06 s.
+- **Scanner imports:** a vulnerability is updated once per import however many
+  hosts report it, and existing findings are looked up in batches. A
+  2,000-result scan of 10 hosts: 9.6 s → 0.8 s; 5,000 new CVEs on 500 hosts:
+  26 s → 7 s.
+- **Exports:** CSV and JSON files are written as the rows are read, so a
+  50,000-finding export no longer holds all of them in memory (~215 MB →
+  ~25 MB). With a background worker running, findings and vulnerability
+  exports in every format are built there, as PDFs already were; the page
+  waits for the file the same way.
+
 ## v4.13.0 — Linear
 
 Findings can now have Linear issues, the same way they have Jira issues.

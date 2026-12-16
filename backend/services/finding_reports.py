@@ -89,15 +89,32 @@ def scoped_findings(user):
     return team_scope(Finding.query, Finding, user)
 
 
-def finding_rows(filters, user) -> list[dict]:
+def iter_finding_rows(filters, user, *, batch: int = 2000):
+    """Export rows, in the export's order, loaded ``batch`` findings at a
+    time so a 50,000-row export never holds every Finding at once (v4.14.0).
+    Bad filters raise when this is called; rows are read as they are used."""
     params = {k: v for k, v in (filters or {}).items() if k not in ("page", "page_size")}
     q, _ = build_finding_query(params, base=scoped_findings(user))
-    q = q.options(
-        selectinload(Finding.vulnerability), selectinload(Finding.system),
-        selectinload(Finding.assignee), selectinload(Finding.team), selectinload(Finding.risk_signer),
-    ).limit(MAX_EXPORT_ROWS)
+    ids_query = q.with_entities(Finding.id).limit(MAX_EXPORT_ROWS)
     policy = get_sla_policy()
-    return [finding_row(f, policy) for f in q.all()]
+
+    def rows():
+        ids = [row[0] for row in ids_query.all()]
+        for i in range(0, len(ids), batch):
+            chunk = ids[i:i + batch]
+            loaded = {f.id: f for f in Finding.query.filter(Finding.id.in_(chunk)).options(
+                selectinload(Finding.vulnerability), selectinload(Finding.system),
+                selectinload(Finding.assignee), selectinload(Finding.team), selectinload(Finding.risk_signer),
+            )}
+            for fid in chunk:
+                if fid in loaded:
+                    yield finding_row(loaded[fid], policy)
+
+    return rows()
+
+
+def finding_rows(filters, user) -> list[dict]:
+    return list(iter_finding_rows(filters, user))
 
 
 def findings_summary(filters, user) -> dict:

@@ -1,3 +1,4 @@
+import contextlib
 import csv
 import hashlib
 import io
@@ -195,15 +196,25 @@ def _risk_trends(filters):
     return risk_trends(filters, user=request.user)
 
 
-def catalog_rows(vulns, user) -> list[dict]:
-    """Catalog export rows, with the user's finding numbers for each CVE."""
+def iter_catalog_rows(vulns, user, *, batch: int = 1000):
+    """Catalog export rows, with the user's finding numbers for each CVE,
+    ``batch`` vulnerabilities at a time."""
     from ..services.vuln_catalog import finding_stats_for
 
-    vulns = list(vulns)
-    stats: dict[int, dict] = {}
-    for i in range(0, len(vulns), 1000):
-        stats.update(finding_stats_for([v.id for v in vulns[i:i + 1000]], user))
-    return [_vuln_row(v, stats.get(v.id)) for v in vulns]
+    chunk = []
+    for v in vulns:
+        chunk.append(v)
+        if len(chunk) >= batch:
+            stats = finding_stats_for([x.id for x in chunk], user)
+            yield from (_vuln_row(x, stats.get(x.id)) for x in chunk)
+            chunk = []
+    if chunk:
+        stats = finding_stats_for([x.id for x in chunk], user)
+        yield from (_vuln_row(x, stats.get(x.id)) for x in chunk)
+
+
+def catalog_rows(vulns, user) -> list[dict]:
+    return list(iter_catalog_rows(vulns, user))
 
 
 def _vuln_row(v, finding_stats=None):
@@ -314,39 +325,79 @@ def _report_dir():
     return str(storage_dir("REPORT_ARTIFACT_DIR", "report_artifacts"))
 
 
-def _build_export_artifact(*, report_type, export_format, filters, payload, filename_prefix, created_by_user_id=None, pdf_layout="default"):
+EXPORT_CONTENT_TYPES = {"csv": "text/csv", "json": "application/json", "pdf": "application/pdf"}
+EXPORT_PREFIXES = {"vulnerabilities": "vulnerabilities_export", "findings": "findings_export"}
+# Exports a worker builds when Celery is enabled, in every format: they can
+# run to 50,000 rows (v4.14.0). PDFs of any report always go to the worker.
+ASYNC_REPORT_TYPES = {"findings", "vulnerabilities"}
+
+
+def _export_chunks(report_type, export_format, payload, *, filters, pdf_layout, user):
+    """The export file's bytes, in pieces. Rows may be a generator, so CSV
+    and JSON are written as they are read instead of built in memory."""
     if export_format == "csv":
         if report_type == "dashboard_summary":
-            content_bytes = _csv_content_bytes(["metric", "group", "value"], _summary_rows(payload))
+            fieldnames, rows = ["metric", "group", "value"], _summary_rows(payload)
         elif report_type == "findings":
             from ..services.finding_reports import FINDING_EXPORT_FIELDS
-            content_bytes = _csv_content_bytes(FINDING_EXPORT_FIELDS, payload)
+            fieldnames, rows = FINDING_EXPORT_FIELDS, payload
         else:
-            content_bytes = _csv_content_bytes(EXPORT_FIELDS, payload)
-        content_type = "text/csv"
-        extension = "csv"
+            fieldnames, rows = EXPORT_FIELDS, payload
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=fieldnames)
+        writer.writeheader()
+        for i, row in enumerate(rows, 1):
+            writer.writerow(row)
+            if i % 1000 == 0:
+                yield buf.getvalue().encode("utf-8")
+                buf.seek(0)
+                buf.truncate()
+        yield buf.getvalue().encode("utf-8")
     elif export_format == "json":
-        content_bytes = _json_bytes(payload)
-        content_type = "application/json"
-        extension = "json"
+        if isinstance(payload, dict):
+            yield _json_bytes(payload)
+            return
+        yield b"["
+        for i, row in enumerate(payload):
+            yield (",\n" if i else "\n").encode("utf-8") + json.dumps(row, sort_keys=True).encode("utf-8")
+        yield b"\n]\n"
     else:
-        content_bytes = _pdf_bytes(report_type, payload, filters=filters, layout=pdf_layout, user=request.user)
-        content_type = "application/pdf"
-        extension = "pdf"
+        rows = payload if isinstance(payload, (dict, list)) else list(payload)
+        yield _pdf_bytes(report_type, rows, filters=filters, layout=pdf_layout, user=user)
 
-    digest = hashlib.sha256(content_bytes).hexdigest()
-    storage_name = f"{filename_prefix}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}.{extension}"
+
+def _write_export_file(report_type, export_format, payload, *, filters, pdf_layout, user, filename_prefix=None):
+    """Write the export to the report directory; returns (path, sha256, size)."""
+    prefix = filename_prefix or EXPORT_PREFIXES.get(report_type, "dashboard_summary")
+    storage_name = f"{prefix}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}.{export_format}"
     storage_path = os.path.join(_report_dir(), storage_name)
-    with open(storage_path, "wb") as handle:
-        handle.write(content_bytes)
+    digest, size = hashlib.sha256(), 0
+    try:
+        with open(storage_path, "wb") as handle:
+            for chunk in _export_chunks(report_type, export_format, payload, filters=filters,
+                                        pdf_layout=pdf_layout, user=user):
+                handle.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(storage_path)
+        raise
+    return storage_path, digest.hexdigest(), size
 
+
+def _build_export_artifact(*, report_type, export_format, filters, payload, filename_prefix, created_by_user_id=None, pdf_layout="default"):
+    storage_path, digest, size = _write_export_file(
+        report_type, export_format, payload, filters=filters, pdf_layout=pdf_layout, user=request.user,
+        filename_prefix=filename_prefix,
+    )
     artifact = ReportArtifact(
         report_type=report_type,
         format=export_format,
         storage_path=storage_path,
         checksum=digest,
-        size=len(content_bytes),
-        content_type=content_type,
+        size=size,
+        content_type=EXPORT_CONTENT_TYPES[export_format],
         filters_json=dict(filters or {}),
         created_by=created_by_user_id or request.user.id,
         team_id=getattr(request, "current_team_id", None),
@@ -381,10 +432,6 @@ def _report_artifact_json(artifact):
     return payload
 
 
-def _csv_content_bytes(fieldnames, rows):
-    return _csv_content(fieldnames, rows).encode("utf-8")
-
-
 def _csv_content(fieldnames, rows):
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fieldnames)
@@ -406,13 +453,31 @@ def _summary_rows(summary):
     return rows
 
 
-def _create_pending_pdf_artifact(*, report_type, filters, pdf_layout, created_by_user_id):
+def _queue_export(*, report_type, export_format, filters, pdf_layout):
+    """Hand the export to the worker; the client polls the artifact (202)."""
+    artifact = _create_pending_artifact(
+        report_type=report_type, export_format=export_format, filters=filters,
+        pdf_layout=pdf_layout, created_by_user_id=request.user.id,
+    )
+    from ..tasks import generate_report_task
+    async_result = generate_report_task.delay(artifact_id=artifact.id)
+    artifact.celery_task_id = async_result.id
+    db.session.commit()
+    return jsonify({"artifact": _report_artifact_json(artifact)}), 202
+
+
+def _goes_to_worker(report_type, export_format):
+    return bool(current_app.config.get("CELERY_ENABLED")) and (
+        export_format == "pdf" or report_type in ASYNC_REPORT_TYPES)
+
+
+def _create_pending_artifact(*, report_type, filters, pdf_layout, created_by_user_id, export_format="pdf"):
     """Create a placeholder ReportArtifact row in 'pending' state (no file yet)."""
     artifact = ReportArtifact(
         report_type=report_type,
-        format="pdf",
+        format=export_format,
         storage_path=None,
-        content_type="application/pdf",
+        content_type=EXPORT_CONTENT_TYPES[export_format],
         filters_json=dict(filters or {}),
         created_by=created_by_user_id,
         team_id=getattr(request, "current_team_id", None),
@@ -425,8 +490,8 @@ def _create_pending_pdf_artifact(*, report_type, filters, pdf_layout, created_by
     return artifact
 
 
-def _finalize_pdf_artifact(artifact_id):
-    """Render the PDF for a pending artifact and persist it.
+def _finalize_artifact(artifact_id):
+    """Build the file for a pending artifact (any format) and persist it.
 
     Called from the celery worker. Reads layout/filters off the row, renders,
     writes file + checksum + size, flips status to 'ready' (or 'failed').
@@ -448,25 +513,18 @@ def _finalize_pdf_artifact(artifact_id):
         if artifact.report_type == "dashboard_summary":
             payload = summary_counts(filters, user=owner)
         elif artifact.report_type == "findings":
-            from ..services.finding_reports import finding_rows
-            payload = finding_rows(filters, owner)
+            from ..services.finding_reports import iter_finding_rows
+            payload = iter_finding_rows(filters, owner)
         else:
             from ..services.vuln_catalog import catalog_export_query
-            payload = catalog_rows(catalog_export_query(filters, owner).all(), owner)
+            payload = iter_catalog_rows(catalog_export_query(filters, owner), owner)
 
-        content_bytes = _pdf_bytes(artifact.report_type, payload, filters=filters, layout=layout, user=owner)
-
-        digest = hashlib.sha256(content_bytes).hexdigest()
-        prefix = {"vulnerabilities": "vulnerabilities_export", "findings": "findings_export"}.get(
-            artifact.report_type, "dashboard_summary")
-        storage_name = f"{prefix}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}.pdf"
-        storage_path = os.path.join(_report_dir(), storage_name)
-        with open(storage_path, "wb") as handle:
-            handle.write(content_bytes)
-
+        storage_path, digest, size = _write_export_file(
+            artifact.report_type, artifact.format or "pdf", payload, filters=filters, pdf_layout=layout, user=owner,
+        )
         artifact.storage_path = storage_path
         artifact.checksum = digest
-        artifact.size = len(content_bytes)
+        artifact.size = size
         artifact.status = "ready"
         artifact.error = None
         # Strip the reserved layout key so download links don't surface it.
@@ -656,25 +714,15 @@ def export_vulnerabilities():
         filters = template.filters_json or filters
         export_format = template.export_format or export_format
 
-    if export_format == "pdf" and current_app.config.get("CELERY_ENABLED"):
-        artifact = _create_pending_pdf_artifact(
-            report_type="vulnerabilities",
-            filters=filters,
-            pdf_layout=pdf_layout,
-            created_by_user_id=request.user.id,
-        )
-        from ..tasks import generate_report_task
-        async_result = generate_report_task.delay(artifact_id=artifact.id)
-        artifact.celery_task_id = async_result.id
-        db.session.commit()
-        return jsonify({"artifact": _report_artifact_json(artifact)}), 202
-
     from ..services.vuln_catalog import catalog_export_query
     try:
-        items = catalog_export_query(filters, request.user).all()
+        items = catalog_export_query(filters, request.user)  # bad filters raise here, before queueing
     except ValueError as exc:
         return error_response(str(exc), status_code=400)
-    rows = catalog_rows(items, request.user)
+    if _goes_to_worker("vulnerabilities", export_format):
+        return _queue_export(report_type="vulnerabilities", export_format=export_format,
+                             filters=filters, pdf_layout=pdf_layout)
+    rows = iter_catalog_rows(items, request.user)  # collections are joined-loaded: no yield_per
     artifact = _build_export_artifact(
         report_type="vulnerabilities",
         export_format=export_format,
@@ -745,7 +793,7 @@ def export_findings():
               schema:
                 $ref: '#/components/schemas/Error'
     """
-    from ..services.finding_reports import finding_rows
+    from ..services.finding_reports import iter_finding_rows
 
     export_format = (request.args.get("format") or "csv").lower()
     if export_format not in ALLOWED_EXPORT_FORMATS:
@@ -767,17 +815,10 @@ def export_findings():
         export_format = template.export_format or export_format
     filters.pop("report_template_id", None)
 
-    if export_format == "pdf" and current_app.config.get("CELERY_ENABLED"):
-        artifact = _create_pending_pdf_artifact(
-            report_type="findings", filters=filters, pdf_layout=pdf_layout, created_by_user_id=request.user.id,
-        )
-        from ..tasks import generate_report_task
-        async_result = generate_report_task.delay(artifact_id=artifact.id)
-        artifact.celery_task_id = async_result.id
-        db.session.commit()
-        return jsonify({"artifact": _report_artifact_json(artifact)}), 202
-
-    rows = finding_rows(filters, request.user)
+    rows = iter_finding_rows(filters, request.user)  # bad filters raise here, before queueing
+    if _goes_to_worker("findings", export_format):
+        return _queue_export(report_type="findings", export_format=export_format,
+                             filters=filters, pdf_layout=pdf_layout)
     artifact = _build_export_artifact(
         report_type="findings", export_format=export_format, filters=filters,
         payload=rows, filename_prefix="findings_export", pdf_layout=pdf_layout,
@@ -850,18 +891,9 @@ def export_dashboard_summary():
         filters = template.filters_json or filters
         export_format = template.export_format or export_format
 
-    if export_format == "pdf" and current_app.config.get("CELERY_ENABLED"):
-        artifact = _create_pending_pdf_artifact(
-            report_type="dashboard_summary",
-            filters=filters,
-            pdf_layout=pdf_layout,
-            created_by_user_id=request.user.id,
-        )
-        from ..tasks import generate_report_task
-        async_result = generate_report_task.delay(artifact_id=artifact.id)
-        artifact.celery_task_id = async_result.id
-        db.session.commit()
-        return jsonify({"artifact": _report_artifact_json(artifact)}), 202
+    if _goes_to_worker("dashboard_summary", export_format):
+        return _queue_export(report_type="dashboard_summary", export_format=export_format,
+                             filters=filters, pdf_layout=pdf_layout)
 
     try:
         summary = _dashboard_summary(filters)

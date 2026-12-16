@@ -215,20 +215,29 @@ def effective_severity_expr():
     return func.coalesce(Finding.severity_override, Vulnerability.severity)
 
 
-def resolve_finding_sla_days(finding: Finding, policy: dict | None = None) -> int:
+def system_product_ids(system_id: int | None) -> set[int]:
+    """The products whose versions a system runs (per-product SLA overrides)."""
+    if not system_id:
+        return set()
+    rows = (
+        db.session.query(ProductVersion.product_id)
+        .join(SystemDeployment, SystemDeployment.product_version_id == ProductVersion.id)
+        .filter(SystemDeployment.system_id == system_id)
+        .all()
+    )
+    return {r[0] for r in rows}
+
+
+def resolve_finding_sla_days(finding: Finding, policy: dict | None = None, *,
+                             product_ids: set[int] | None = None) -> int:
+    """``policy`` and ``product_ids`` may be passed in by bulk callers that
+    already have them (an import resolves thousands of findings)."""
     policy = normalize_sla_policy(policy) if policy is not None else get_sla_policy()
     severity = finding.effective_severity
     days = int(policy["global"].get(severity, DEFAULT_SLA_POLICY["global"]["Medium"]))
     # Per-product overrides reach a system through the app versions it runs.
-    product_ids = set()
-    if finding.system_id:
-        rows = (
-            db.session.query(ProductVersion.product_id)
-            .join(SystemDeployment, SystemDeployment.product_version_id == ProductVersion.id)
-            .filter(SystemDeployment.system_id == finding.system_id)
-            .all()
-        )
-        product_ids = {r[0] for r in rows}
+    if product_ids is None:
+        product_ids = system_product_ids(finding.system_id or (finding.system.id if finding.system else None))
     for override in policy.get("overrides", []):
         if override.get("severity") == severity and override.get("product_id") in product_ids:
             days = min(days, int(override.get("days", days)))

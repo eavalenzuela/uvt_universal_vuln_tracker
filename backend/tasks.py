@@ -126,16 +126,17 @@ def notification_scan_task(self, *, dry_run: bool = False):
 
 @celery.task(bind=True, name="uvt.generate_report", max_retries=0)
 def generate_report_task(self, *, artifact_id: int):
-    """Finalize a pending PDF ReportArtifact (F17 Slice 2).
+    """Finalize a pending ReportArtifact: a PDF, or (v4.14.0) a findings or
+    vulnerabilities CSV/JSON export.
 
     The route handler creates the artifact row in `pending` state and
     dispatches this task with its id. The worker reads filters and
     `_pdf_layout` off the row, renders the PDF, persists the file, and
     flips status to `ready` (or `failed` with an `error` message).
     """
-    from .api.report_exports import _finalize_pdf_artifact
+    from .api.report_exports import _finalize_artifact
     try:
-        artifact = _finalize_pdf_artifact(artifact_id)
+        artifact = _finalize_artifact(artifact_id)
         if artifact is None:
             return {"status": "failed", "error": "artifact not found"}
         return {"status": "success", "artifact_id": artifact.id}

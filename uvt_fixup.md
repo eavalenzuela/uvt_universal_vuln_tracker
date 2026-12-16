@@ -192,8 +192,9 @@ with findings (v4 plan step 1).
   and how to check; compose passes the variable through)_
 - [x] nginx `Cache-Control: no-cache` for JS/CSS/HTML (repeat security headers in the
   location block); stop shipping `frontend/tests` + `package.json` in the web root.
-- [ ] Scale: streaming/async exports, SQL aggregates for dashboard, batch commits in
-  scanner import, composite indexes (`team_id, status, severity`).
+- [x] Scale: streaming/async exports, SQL aggregates for dashboard, batch commits in
+  scanner import, composite indexes (`team_id, status, severity`). _(v4.14.0;
+  indexes measured and not added: severity is not a column, see BACKEND.md)_
 - [ ] Real Kubernetes/Helm manifests (worker, beat singleton, migration Job, pinned tags).
 - [ ] Lint/format (ruff, eslint), container scan (trivy), SHA-pinned actions.
 - [~] Docs: _(README quick start + setup-dev scripts fixed in batch 4)_ fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
@@ -672,3 +673,13 @@ _(updated as items land)_
   Built-in tracker plugins with no connection settings skip quietly (they
   start enabled and used to fail hourly). Backend 660 passed on SQLite and
   PostgreSQL; frontend 76.
+- **2026-12-16 — v4.14.0** (Phase D scale). Measured first on a scratch
+  Postgres with 60k findings: dashboard summary 1.6 s (loaded every finding),
+  risk trends 1.8 s, import 12 statements per result. Dashboard and risk
+  trends now aggregate/select columns in SQL; imports run per-run caches and
+  chunked lookups/flushes; CSV/JSON exports stream to disk and go to the
+  worker when Celery is on. Export trades some time for memory (2.8 s → ~3.5 s
+  inline, 215 MB → 25 MB). `test_scale.py` (5) checks the counts against the
+  per-finding values and the import's records. Backend 665 passed on
+  SQLite and PostgreSQL; frontend 76. Queued CSV/JSON exports checked
+  against the real Celery worker (API and the findings page button).
