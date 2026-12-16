@@ -227,6 +227,16 @@ Four CSS files: `base.css` (reset, dark theme vars), `layout.css` (grid, respons
 
 Theme: dark background (#0b0d12), light text (#e6e8ee), blue accent (#2563eb).
 
+### Skin packs (`assets/skins/`, v4.8.0)
+
+An optional skin replaces the whole look; "standard" (the light/dark theme above) is the default. Each pack is `assets/skins/<name>/skin.css` plus its bundled fonts and their licenses. Every rule is scoped to `html[data-skin="<name>"]`, so `index.html` links every pack and an unchosen one does nothing (its fonts never download). A smoke test fails if a pack is not linked or has an unscoped rule.
+
+`state/skin.js` lists the skins (`SKINS`, kept in step with `SKINS` in `backend/api/user_preferences.py`; a backend test checks they agree), applies one by setting `data-skin` on `<html>`, and caches the choice in `localStorage` (`uvt.skin.v1`). `main.js` applies the cached skin before first render, then the account's (`GET /api/me/preferences` → `skin`) once per signed-in user. Settings → Skin saves it to the account.
+
+To add a skin: create `assets/skins/<name>/skin.css` (re-point the `base.css` tokens under `html[data-skin="<name>"]`, then restyle what tokens cannot reach), link it in `index.html`, and add `<name>` to both `SKINS` lists. No migration is needed.
+
+`console` ("Command console"): dark amber console, adapted from Evangelion UI (https://www.ff.bio/ui/evangelion, MIT; no code copied). Fonts: Barlow Condensed, League Gothic, Share Tech Mono (OFL 1.1). Always dark, so it hides the light/dark switch.
+
 ---
 
 ## Key Patterns

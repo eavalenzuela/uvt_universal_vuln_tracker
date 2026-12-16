@@ -4,6 +4,7 @@ import { getMyPreferences, updateMyPreferences } from "../../api/userPreferences
 import { renderMfaSection } from "./mfaSection.js";
 import { listMyTeams, setMyDefaultTeam } from "../../api/teams.js";
 import { setSessionTeams } from "../../state/store.js";
+import { SKINS, normalizeSkin, setSkin } from "../../state/skin.js";
 
 const THEMES = [
   { value: "auto", label: "Match system" },
@@ -80,6 +81,14 @@ export async function SettingsView() {
 
   const tzField = selectInput("pref-timezone", "Timezone", tzOptions, prefs.timezone);
   const themeField = selectInput("pref-theme", "Theme", THEMES, prefs.theme);
+  const skinField = selectInput("pref-skin", "Skin", SKINS, normalizeSkin(prefs.skin));
+  const skinHelp = el("p", { class: "muted m-0 text-sm", "data-testid": "skin-help" });
+  const describeSkin = () => {
+    const chosen = SKINS.find((s) => s.value === skinField.querySelector("#pref-skin").value);
+    skinHelp.textContent = chosen?.description || "";
+  };
+  skinField.querySelector("#pref-skin").addEventListener("change", describeSkin);
+  describeSkin();
   const digestField = selectInput("pref-digest", "Email digest", DIGESTS, prefs.email_digest_frequency);
 
   const notifyMention = checkboxInput("pref-notify-mention", "Notify me when mentioned", prefs.notify_on_mention);
@@ -95,6 +104,8 @@ export async function SettingsView() {
     el("h3", { class: "m-0" }, "Display"),
     tzField,
     themeField,
+    skinField,
+    skinHelp,
     el("h3", { class: "m-0", style: "margin-top:16px" }, "Notifications"),
     notifyMention,
     notifyAssignment,
@@ -110,6 +121,7 @@ export async function SettingsView() {
     const patch = {
       timezone: form.querySelector("#pref-timezone").value,
       theme: form.querySelector("#pref-theme").value,
+      skin: form.querySelector("#pref-skin").value,
       email_digest_frequency: form.querySelector("#pref-digest").value,
       notify_on_mention: form.querySelector("#pref-notify-mention").checked,
       notify_on_assignment: form.querySelector("#pref-notify-assignment").checked,
@@ -117,7 +129,8 @@ export async function SettingsView() {
       notify_on_sla_breach: form.querySelector("#pref-notify-sla").checked,
     };
     try {
-      await updateMyPreferences(patch);
+      const saved = await updateMyPreferences(patch);
+      setSkin(saved?.skin || patch.skin);
       toast({ title: "Preferences saved", message: "Your settings are up to date." });
     } catch (err) {
       toast({ title: "Save failed", message: err?.message || "Unable to save preferences." });

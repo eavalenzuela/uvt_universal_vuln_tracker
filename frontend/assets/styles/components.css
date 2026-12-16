@@ -274,6 +274,8 @@ a.badge-link:hover, a.badge-link:focus-visible { text-decoration: underline; fil
   height: 100%;
   background: var(--color-accent);
 }
+/* Trend sparklines follow the accent (a skin can recolour them). */
+.sparkline-line { stroke: var(--color-accent); }
 
 /* Widget table grids */
 .widget-grid-high-risk {

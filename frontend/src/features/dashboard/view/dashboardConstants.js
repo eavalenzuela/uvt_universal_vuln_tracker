@@ -77,17 +77,16 @@ export function renderSparkline(values) {
     const y = height - ((value - min) / scale) * (height - 8) - 4;
     return `${x},${y}`;
   });
-  const svg = el("svg", { width, height, viewBox: `0 0 ${width} ${height}`, style: "display:block;" });
-  svg.append(
-    el("polyline", {
-      points: points.join(" "),
-      fill: "none",
-      stroke: "#2563eb",
-      "stroke-width": "2",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    }),
-  );
+  // Real SVG elements: el() makes HTML ones, which an <svg> does not draw, so
+  // the trend lines rendered as an empty box until v4.8.0.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(SVG_NS, "svg");
+  for (const [k, v] of Object.entries({ width, height, viewBox: `0 0 ${width} ${height}`, style: "display:block;", role: "img",
+    "aria-label": `Trend over ${values.length} points` })) svg.setAttribute(k, String(v));
+  const line = document.createElementNS(SVG_NS, "polyline");
+  for (const [k, v] of Object.entries({ class: "sparkline-line", points: points.join(" "), fill: "none", stroke: "#2563eb",
+    "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" })) line.setAttribute(k, v);
+  svg.append(line);
   return svg;
 }
 

@@ -96,3 +96,27 @@ def test_put_persists_and_get_returns(client, user_factory, auth_header):
 def test_requires_auth(client):
     assert client.get("/api/me/preferences").status_code == 401
     assert client.put("/api/me/preferences", json={}).status_code == 401
+
+
+def test_skin_defaults_to_standard_and_can_be_chosen(client, user_factory, auth_header):
+    """v4.8.0: an optional skin pack per account."""
+    h = auth_header(user_factory(role="Viewer"))
+    assert client.get("/api/me/preferences", headers=h).get_json()["skin"] == "standard"
+    resp = client.put("/api/me/preferences", json={"skin": "console"}, headers=h)
+    assert resp.status_code == 200 and resp.get_json()["skin"] == "console"
+    assert client.get("/api/me/preferences", headers=h).get_json()["skin"] == "console"
+
+    bad = client.put("/api/me/preferences", json={"skin": "neon"}, headers=h)
+    assert bad.status_code == 400 and bad.get_json()["field"] == "skin"
+    assert client.get("/api/me/preferences", headers=h).get_json()["skin"] == "console"
+
+
+def test_backend_and_frontend_agree_on_the_skins():
+    import re
+    from pathlib import Path
+
+    from backend.api.user_preferences import SKINS
+
+    js = (Path(__file__).resolve().parents[3] / "frontend" / "src" / "state" / "skin.js").read_text()
+    block = js[js.index("export const SKINS"):js.index("];", js.index("export const SKINS"))]
+    assert set(re.findall(r'value: "([a-z0-9-]+)"', block)) == SKINS

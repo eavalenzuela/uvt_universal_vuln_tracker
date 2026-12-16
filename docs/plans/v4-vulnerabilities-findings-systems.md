@@ -145,6 +145,8 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    and expects 404; it found product-version list/create/edit/delete
    unscoped and the attack-vector mapping service looking vulnerabilities up
    unscoped, both fixed.
+   (Between steps 6 and 7, at the user's request: ✅ v4.8.0, the optional
+   "Command console" skin pack; see docs/CHANGELOG.md.)
 7. **Deployments → findings** (approved 2026-12-13). When a system runs a product version
    that is affected by a vulnerability, create the finding on the system
    automatically (source "deployment of App 1.2"), and resolve it when the

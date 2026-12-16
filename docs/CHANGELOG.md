@@ -1,5 +1,43 @@
 # Changelog
 
+## v4.8.0 — "Command console" skin pack
+
+An optional UI skin, chosen per account under **Settings → Skin**. The
+standard look (light or dark) is unchanged and stays the default.
+
+- **Command console:** a dark amber console for an alert-heavy tool.
+  Condensed uppercase labels, monospace readouts, square panels with corner
+  brackets, a hazard-striped header, faint scanlines and a soft glow.
+  Severity is a solid block (critical, high, medium); everything else is an
+  outline, so severity stands out in busy rows. Alerts (an expired risk
+  acceptance, an error toast) pulse on a one-second beat, and nothing moves
+  under *reduce motion*. The skin is always dark, so the light/dark switch
+  is hidden while it is on. The look is adapted from
+  [Evangelion UI](https://www.ff.bio/ui/evangelion) (MIT); no code or
+  assets were copied from it.
+- **How skins work:** each pack lives in `frontend/assets/skins/<name>/`
+  with every rule scoped to `html[data-skin="<name>"]`, so it does nothing
+  until chosen and its fonts never download for anyone else. Fonts are
+  bundled (the page's CSP allows only same-origin fonts): Barlow Condensed,
+  League Gothic and Share Tech Mono, SIL Open Font License 1.1, licenses
+  alongside. The choice is saved in `user_preferences.skin` (migration 0012;
+  `PUT /api/me/preferences {"skin": "console"}`) and cached in the browser
+  so the page does not flash the standard look first.
+- **Fixed along the way:** the dashboard trend sparklines never drew (they
+  were built as HTML elements, not SVG); every navigation scrolled the
+  header (search, account, logout) out of view; selects now take the page
+  font in the skin.
+
+| Before | After |
+|--------|-------|
+| ![before](images/v4.8.0-before/dashboard.png) | ![after](images/v4.8.0-after/dashboard.png) |
+| ![before](images/v4.8.0-before/findings.png) | ![after](images/v4.8.0-after/findings.png) |
+| ![before](images/v4.8.0-before/finding.png) | ![after](images/v4.8.0-after/finding.png) |
+| ![before](images/v4.8.0-before/vuln-kev.png) | ![after](images/v4.8.0-after/vuln-kev.png) |
+
+_(v3.x to v4.7.x are recorded in `uvt_fixup.md`, "Progress log", and in
+`docs/plans/v4-vulnerabilities-findings-systems.md`.)_
+
 ## v2.24.0 — Adversarial review remediation
 
 An adversarial review of v2.23.0 (security, missing functionality, visual

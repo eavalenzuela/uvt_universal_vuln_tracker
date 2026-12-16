@@ -22,6 +22,8 @@ bp = Blueprint("user_preferences_api", __name__, url_prefix="/api")
 
 
 _ALLOWED_THEMES = {"auto", "light", "dark"}
+# UI skins (v4.8.0). Keep in step with frontend/src/state/skin.js.
+SKINS = {"standard", "console"}
 _ALLOWED_DIGEST = {"off", "daily", "weekly"}
 _BOOL_FIELDS = (
     "notify_on_mention",
@@ -35,6 +37,7 @@ def _prefs_json(prefs: UserPreferences) -> dict:
     return {
         "timezone": prefs.timezone,
         "theme": prefs.theme,
+        "skin": prefs.skin or "standard",
         "language": prefs.language,
         "default_vuln_filter_id": prefs.default_vuln_filter_id,
         "default_dashboard_preset_id": prefs.default_dashboard_preset_id,
@@ -82,6 +85,11 @@ def update_my_preferences():
                 f"theme must be one of {sorted(_ALLOWED_THEMES)}", field="theme",
             )
         prefs.theme = data["theme"]
+
+    if "skin" in data:
+        if data["skin"] not in SKINS:
+            return error_response(f"skin must be one of {sorted(SKINS)}", field="skin")
+        prefs.skin = data["skin"]
 
     if "language" in data:
         lang = data["language"]

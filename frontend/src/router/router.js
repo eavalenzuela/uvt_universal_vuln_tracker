@@ -167,7 +167,12 @@ export async function route() {
   main.innerHTML = "";
   if (node) main.appendChild(node);
 
-  main.focus();
+  // Focus for screen readers, without scrolling: a plain focus() scrolled
+  // the page so #app-main sat at the top, hiding the header (search,
+  // account) after every navigation. Start the new page at its top instead
+  // (body is the scroll container: base.css sets its overflow-x).
+  main.focus({ preventScroll: true });
+  for (const box of [main, document.body, document.documentElement]) box.scrollTop = 0;
 }
 
 export function startRouter() {

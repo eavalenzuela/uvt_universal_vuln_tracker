@@ -95,6 +95,7 @@ export async function ProductDependencyGraphView(params = {}) {
       const width = Math.max(1000, (layers.size + 1) * 260);
       const height = Math.max(600, Math.max(...[...layers.values()].map((v) => v.length), 1) * 110 + 120);
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "dep-graph");
       svg.setAttribute("width", String(width));
       svg.setAttribute("height", String(height));
       svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -155,6 +156,7 @@ export async function ProductDependencyGraphView(params = {}) {
         sub.setAttribute("text-anchor", "middle");
         sub.setAttribute("font-size", "10");
         sub.setAttribute("fill", "#475569");
+        sub.setAttribute("class", "dep-graph-sub");
         sub.textContent = node.version || "-";
 
         const openNodeDetail = () => {

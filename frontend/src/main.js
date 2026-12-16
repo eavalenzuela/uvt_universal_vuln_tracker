@@ -7,6 +7,8 @@ import { listNotifications } from "./api/notifications.js";
 import { toast } from "./ui/components/toast.js";
 import { CONFIG } from "./config.js";
 import { loadTheme, applyTheme } from "./state/theme.js";
+import { loadSkin, applySkin, setSkin } from "./state/skin.js";
+import { getMyPreferences } from "./api/userPreferences.js";
 import { installKeybindings } from "./ui/keybindings.js";
 
 let liveStream = null;
@@ -150,9 +152,24 @@ function handleSessionExpired() {
   redirectToLogin();
 }
 
+// The skin is saved per account; the browser's cached copy applies at once,
+// then the account's choice once per signed-in user (boot or login).
+let skinSyncedForUser = null;
+async function syncSkinFromAccount(userId) {
+  if (skinSyncedForUser === userId) return;
+  skinSyncedForUser = userId;
+  try {
+    const prefs = await getMyPreferences();
+    if (prefs?.skin) setSkin(prefs.skin);
+  } catch {
+    // Keep the cached skin; the account choice applies on the next load.
+  }
+}
+
 function boot() {
-  // Apply saved or OS-preferred theme before first render
+  // Apply saved or OS-preferred theme, and the cached skin, before first render
   applyTheme(loadTheme());
+  applySkin(loadSkin());
 
   // rerender header/sidebar on state changes
   subscribe((state) => {
@@ -165,8 +182,11 @@ function boot() {
     }
     if (isAuthed(state)) {
       startLiveNotificationStream();
+      const userId = state?.session?.user?.id;
+      if (userId != null) syncSkinFromAccount(userId);
     } else {
       stopLiveNotificationStream();
+      skinSyncedForUser = null;
     }
   });
 

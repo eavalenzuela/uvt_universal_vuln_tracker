@@ -1,0 +1,445 @@
+/* ── UVT skin pack: "Command console" (v4.8.0) ───────────────────────────────
+   A dark amber command-console look for an alert-heavy tool: condensed
+   uppercase labels, monospace readouts, square panels with corner brackets,
+   a light glow and scanlines, hazard stripes and a slow pulse only on real
+   alerts.
+
+   The look is adapted from Evangelion UI (https://www.ff.bio/ui/evangelion,
+   MIT licensed): its "Original" palette and its 500 ms alert beat. No code
+   or assets were copied from it.
+
+   Every rule is scoped to html[data-skin="console"], so this file is inert
+   for everyone else, and the fonts below download only once it applies.
+   Fonts: Barlow Condensed, League Gothic and Share Tech Mono, under the SIL
+   Open Font License 1.1 (fonts/OFL-*.txt). Animations stop under
+   prefers-reduced-motion (base.css). */
+
+@font-face { font-family: "UVT Console Sans"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/barlow-condensed-400.woff2") format("woff2"); }
+@font-face { font-family: "UVT Console Sans"; font-weight: 500; font-style: normal; font-display: swap;
+  src: url("fonts/barlow-condensed-500.woff2") format("woff2"); }
+@font-face { font-family: "UVT Console Sans"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("fonts/barlow-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: "UVT Console Sans"; font-weight: 700; font-style: normal; font-display: swap;
+  src: url("fonts/barlow-condensed-700.woff2") format("woff2"); }
+@font-face { font-family: "UVT Console Display"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/league-gothic-400.woff2") format("woff2"); }
+@font-face { font-family: "UVT Console Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/share-tech-mono-400.woff2") format("woff2"); }
+
+/* ── Tokens ──────────────────────────────────────────────────────────────── */
+html[data-skin="console"] {
+  color-scheme: dark;
+
+  /* Console palette */
+  --console-bg: #060405;
+  --console-surface: #0b0607;
+  --console-surface-2: #12090a;
+  --console-amber: #f08724;
+  --console-amber-hi: #ffb15c;
+  --console-ink: #f4e8dc;
+  --console-mint: #5ee39b;
+  --console-red: #ff4a3d;
+  --console-red-deep: #e31c18;
+  --console-blue: #6aa8ff;
+  --console-violet: #b996ff;
+  --console-grey: #a89b8f;
+  --console-line: rgba(240, 135, 36, 0.24);
+  --console-line-strong: rgba(240, 135, 36, 0.5);
+  --console-glow: 0 0 12px rgba(240, 135, 36, 0.42);
+  --console-beat: 500ms;
+  --console-hazard: repeating-linear-gradient(-45deg, var(--console-amber) 0 7px, transparent 7px 14px);
+  --console-hazard-red: repeating-linear-gradient(-45deg, var(--console-red-deep) 0 7px, transparent 7px 14px);
+
+  --font-sans: "UVT Console Sans", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --font-display: "UVT Console Display", "UVT Console Sans", Impact, "Arial Narrow", sans-serif;
+  --font-mono: "UVT Console Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  /* The app's own tokens, re-pointed */
+  --color-bg: var(--console-bg);
+  --color-surface: var(--console-surface);
+  --color-surface-raised: var(--console-surface);
+  --color-border: var(--console-line);
+  --color-border-subtle: rgba(240, 135, 36, 0.32);
+  --color-text: var(--console-ink);
+  --color-text-muted: rgba(244, 232, 220, 0.7);
+  --color-text-subtle: rgba(244, 232, 220, 0.86);
+  --color-text-label: #d39a66;
+  --color-accent: var(--console-amber);
+  --color-accent-subtle: rgba(240, 135, 36, 0.16);
+  --color-focus: var(--console-amber-hi);
+
+  --severity-critical: var(--console-red);
+  --severity-high: #ff9a2e;
+  --severity-medium: #f2d24b;
+  --severity-low: var(--console-mint);
+  --severity-none: var(--console-grey);
+
+  --color-widget-bg: var(--console-surface);
+  --color-widget-surface: var(--console-surface-2);
+  --color-widget-subtle: rgba(240, 135, 36, 0.12);
+  --color-widget-border: var(--console-line);
+  --color-widget-border-highlight: var(--console-amber);
+
+  --color-interactive: transparent;
+  --color-interactive-hover: rgba(240, 135, 36, 0.14);
+  --color-interactive-border: var(--console-line-strong);
+  --color-card-hover-border: rgba(240, 135, 36, 0.42);
+
+  --color-sidebar-bg: #080506;
+  --color-modal-bg: var(--console-surface);
+  --color-modal-border: var(--console-amber);
+  --color-modal-shadow: rgba(240, 135, 36, 0.18);
+  --color-backdrop: rgba(3, 2, 2, 0.78);
+  --color-toast-bg: var(--console-surface);
+  --color-toast-msg: rgba(244, 232, 220, 0.86);
+
+  --color-nav-text: rgba(244, 232, 220, 0.86);
+  --color-nav-active-border: var(--console-line-strong);
+  --color-primary-border: var(--console-amber);
+
+  --color-table-header-bg: rgba(240, 135, 36, 0.09);
+  --color-table-divider: rgba(240, 135, 36, 0.1);
+  --color-row-stripe: rgba(240, 135, 36, 0.025);
+  --color-row-hover: rgba(240, 135, 36, 0.09);
+
+  --color-shimmer-highlight: rgba(240, 135, 36, 0.1);
+  --color-tag-border: var(--console-line-strong);
+  --color-inbox-bg: rgba(240, 135, 36, 0.04);
+  --color-code-bg: #040203;
+  --color-detail-border: var(--console-line);
+  --color-danger: var(--console-red);
+  --color-error: var(--console-red);
+
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 19px;
+  --text-xl: 24px;
+  --text-2xl: 30px;
+
+  scrollbar-color: rgba(240, 135, 36, 0.45) var(--console-bg);
+}
+
+/* ── Base ────────────────────────────────────────────────────────────────── */
+html[data-skin="console"] body {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(240, 135, 36, 0.07), transparent 60%),
+    var(--console-bg);
+  background-attachment: fixed;
+}
+/* Scanlines over everything; never in the way of a click. */
+html[data-skin="console"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10000;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.16) 2px 3px);
+}
+html[data-skin="console"] ::selection { background: var(--console-amber); color: var(--console-bg); }
+html[data-skin="console"] :focus { outline-color: var(--console-amber-hi); }
+
+html[data-skin="console"] h1,
+html[data-skin="console"] .page-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--console-amber);
+  text-shadow: var(--console-glow);
+}
+html[data-skin="console"] h2,
+html[data-skin="console"] h3,
+html[data-skin="console"] h4,
+html[data-skin="console"] .widget-title,
+html[data-skin="console"] summary {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+html[data-skin="console"] h2,
+html[data-skin="console"] h3 { color: var(--console-amber-hi); }
+
+html[data-skin="console"] code,
+html[data-skin="console"] pre,
+html[data-skin="console"] .text-mono,
+html[data-skin="console"] .code-block,
+html[data-skin="console"] .shortcut-key,
+html[data-skin="console"] .vuln-cell-value,
+html[data-skin="console"] .mfa-secret,
+html[data-skin="console"] .recovery-codes {
+  font-family: var(--font-mono);
+}
+
+html[data-skin="console"] #app-main a:not(.btn):not(.badge):not(.pill):hover { color: var(--console-amber-hi); }
+
+/* ── Shell ───────────────────────────────────────────────────────────────── */
+html[data-skin="console"] #app-header {
+  background:
+    var(--console-hazard) bottom left / 100% 4px no-repeat,
+    linear-gradient(to bottom, #120a07, var(--console-surface));
+  border-bottom: 1px solid var(--console-amber);
+  padding-bottom: calc(var(--spacing-md) + 4px);
+}
+html[data-skin="console"] .brand {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: var(--console-amber);
+  text-shadow: var(--console-glow);
+}
+html[data-skin="console"] .brand::after {
+  content: "VULN COMMAND" / "";
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--console-ink);
+  opacity: 0.7;
+  text-shadow: none;
+  border-left: 1px solid var(--console-line-strong);
+  padding-left: var(--spacing-sm);
+  align-self: center;
+}
+/* Always dark: the light/dark switch does nothing here. */
+html[data-skin="console"] .theme-toggle { display: none; }
+
+html[data-skin="console"] #app-sidebar {
+  border-right: 1px solid var(--console-line-strong);
+}
+html[data-skin="console"] .nav a {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  border-left: 3px solid transparent;
+}
+html[data-skin="console"] .nav a:hover { color: var(--console-amber-hi); }
+html[data-skin="console"] .nav a.active {
+  color: var(--console-amber);
+  border-color: var(--console-line);
+  border-left: 3px solid var(--console-amber);
+  text-shadow: var(--console-glow);
+}
+html[data-skin="console"] .nav-heading {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  color: #d39a66;
+}
+
+/* ── Panels ──────────────────────────────────────────────────────────────── */
+/* Corner brackets are background layers, not pseudo-elements, so .card keeps
+   its own positioning (dropdowns are cards positioned absolutely). */
+html[data-skin="console"] .card,
+html[data-skin="console"] .widget-card,
+html[data-skin="console"] .modal-panel {
+  background:
+    linear-gradient(var(--console-amber), var(--console-amber)) top left / 12px 2px no-repeat,
+    linear-gradient(var(--console-amber), var(--console-amber)) top left / 2px 12px no-repeat,
+    linear-gradient(var(--console-amber), var(--console-amber)) bottom right / 12px 2px no-repeat,
+    linear-gradient(var(--console-amber), var(--console-amber)) bottom right / 2px 12px no-repeat,
+    var(--console-surface);
+}
+html[data-skin="console"] .modal-panel {
+  border-top: 3px solid var(--console-amber);
+  box-shadow: 0 0 0 1px rgba(240, 135, 36, 0.2), 0 0 40px var(--color-modal-shadow);
+}
+html[data-skin="console"] .data-table-wrap { background: var(--console-surface); }
+html[data-skin="console"] .divider { background: var(--console-line); }
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+html[data-skin="console"] .btn {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+html[data-skin="console"] .btn:hover:not(:disabled) {
+  border-color: var(--console-amber);
+  color: var(--console-amber-hi);
+}
+html[data-skin="console"] .btn.primary {
+  background: var(--console-amber);
+  border-color: var(--console-amber);
+  color: var(--console-bg);
+  box-shadow: var(--console-glow);
+}
+html[data-skin="console"] .btn.primary:hover:not(:disabled) {
+  background: var(--console-amber-hi);
+  color: var(--console-bg);
+}
+html[data-skin="console"] .btn.text-danger,
+html[data-skin="console"] .text-danger { color: var(--console-red); }
+
+html[data-skin="console"] .input {
+  background: #040203;
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+html[data-skin="console"] .input:focus {
+  border-color: var(--console-amber);
+  box-shadow: 0 0 0 1px var(--console-amber), var(--console-glow);
+}
+/* Selects and textareas do not inherit the page font by default. */
+html[data-skin="console"] select,
+html[data-skin="console"] textarea { font-family: inherit; font-size: inherit; }
+html[data-skin="console"] .input::placeholder { color: rgba(244, 232, 220, 0.45); }
+html[data-skin="console"] select.input option { background: var(--console-surface); color: var(--console-ink); }
+
+html[data-skin="console"] .filter-label,
+html[data-skin="console"] .vuln-cell-label,
+html[data-skin="console"] .text-label {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: 0.12em;
+}
+html[data-skin="console"] .density-toggle button.active { color: var(--console-amber); }
+
+/* ── Tables ──────────────────────────────────────────────────────────────── */
+html[data-skin="console"] .data-table th {
+  color: var(--console-amber);
+  letter-spacing: 0.1em;
+  border-bottom: 1px solid var(--console-line-strong);
+}
+html[data-skin="console"] .data-table td { font-variant-numeric: tabular-nums; }
+html[data-skin="console"] .data-table tbody tr:hover td {
+  box-shadow: inset 0 1px 0 var(--console-line), inset 0 -1px 0 var(--console-line);
+}
+
+/* ── Badges, pills ───────────────────────────────────────────────────────── */
+/* Square tags. Severity is a solid block (darkest text on the colour);
+   everything else is an outline, so severity stands out in a busy row. */
+html[data-skin="console"] .badge,
+html[data-skin="console"] .pill,
+html[data-skin="console"] .tag-pill {
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  padding: 3px 7px;
+  background: transparent;
+  color: var(--console-ink);
+  border-color: var(--console-line-strong);
+}
+html[data-skin="console"] .badge-critical { background: var(--console-red); color: #0a0303; border-color: var(--console-red); box-shadow: 0 0 10px rgba(255, 74, 61, 0.45); }
+html[data-skin="console"] .badge-high     { background: var(--severity-high); color: #0a0503; border-color: var(--severity-high); }
+html[data-skin="console"] .badge-medium   { background: var(--severity-medium); color: #0a0803; border-color: var(--severity-medium); }
+html[data-skin="console"] .badge-low      { color: var(--console-mint); border-color: rgba(94, 227, 155, 0.6); }
+html[data-skin="console"] .badge-none     { color: var(--console-grey); border-color: rgba(168, 155, 143, 0.55); }
+
+html[data-skin="console"] .pill-open        { color: var(--console-amber); border-color: var(--console-amber); }
+html[data-skin="console"] .pill-in-progress { color: var(--console-blue); border-color: rgba(106, 168, 255, 0.7); }
+html[data-skin="console"] .pill-resolved    { color: var(--console-mint); border-color: rgba(94, 227, 155, 0.6); }
+html[data-skin="console"] .pill-closed      { color: var(--console-grey); border-color: rgba(168, 155, 143, 0.55); }
+
+html[data-skin="console"] .badge-sla-breached { color: var(--console-red); border-color: var(--console-red); background: rgba(255, 74, 61, 0.12); }
+html[data-skin="console"] .badge-sla-due-soon { color: var(--severity-medium); border-color: rgba(242, 210, 75, 0.7); }
+html[data-skin="console"] .badge-sla-on-track { color: var(--console-blue); border-color: rgba(106, 168, 255, 0.7); }
+html[data-skin="console"] .badge-sla-accepted { color: var(--console-violet); border-color: rgba(185, 150, 255, 0.7); }
+html[data-skin="console"] .badge-sla-met      { color: var(--console-mint); border-color: rgba(94, 227, 155, 0.6); }
+html[data-skin="console"] .badge-owner        { color: var(--console-blue); border-color: rgba(106, 168, 255, 0.7); }
+
+/* Known exploited: the one tag that is always an alarm. */
+html[data-skin="console"] .badge-kev {
+  background: var(--console-red-deep);
+  color: #fff;
+  border-color: var(--console-red);
+  box-shadow: 0 0 12px rgba(227, 28, 24, 0.6);
+}
+
+html[data-skin="console"] .pill-tone-neutral { color: var(--console-grey); border-color: rgba(168, 155, 143, 0.55); background: transparent; }
+html[data-skin="console"] .pill-tone-info    { color: var(--console-blue); border-color: rgba(106, 168, 255, 0.7); background: transparent; }
+html[data-skin="console"] .pill-tone-success { color: var(--console-mint); border-color: rgba(94, 227, 155, 0.6); background: transparent; }
+html[data-skin="console"] .pill-tone-warning { color: var(--console-amber); border-color: var(--console-amber); background: transparent; }
+html[data-skin="console"] .pill-tone-danger  { color: var(--console-red); border-color: var(--console-red); background: rgba(255, 74, 61, 0.1); }
+
+/* ── Readouts ────────────────────────────────────────────────────────────── */
+html[data-skin="console"] .kpi-value,
+html[data-skin="console"] .kpi-value-lg,
+html[data-skin="console"] .kpi-value-critical,
+html[data-skin="console"] .kpi-value-high {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--console-amber);
+  text-shadow: var(--console-glow);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="console"] .kpi-value-critical { color: var(--console-red); text-shadow: 0 0 12px rgba(255, 74, 61, 0.5); }
+html[data-skin="console"] .kpi-value-high { color: var(--severity-high); }
+
+/* Level bars: the fill reads as segments. */
+html[data-skin="console"] .progress-track { height: 8px; background: rgba(240, 135, 36, 0.1); }
+html[data-skin="console"] .progress-fill {
+  background: repeating-linear-gradient(90deg, var(--console-amber) 0 6px, transparent 6px 8px);
+  filter: drop-shadow(0 0 4px rgba(240, 135, 36, 0.6));
+}
+html[data-skin="console"] .sparkline-line {
+  stroke: var(--console-amber);
+  filter: drop-shadow(0 0 3px rgba(240, 135, 36, 0.7));
+}
+
+html[data-skin="console"] .timeline { border-left-color: var(--console-line-strong); }
+html[data-skin="console"] .timeline-item::before { border-radius: 0; background: var(--console-amber); box-shadow: var(--console-glow); }
+html[data-skin="console"] .loading-spinner { border-radius: 0; }
+
+/* Dependency graph (products): square nodes on the console surface; the
+   severity outline from the page stays. */
+html[data-skin="console"] .dep-graph line { stroke: rgba(240, 135, 36, 0.45); }
+html[data-skin="console"] .dep-graph rect { fill: var(--console-surface-2); rx: 0; ry: 0; }
+html[data-skin="console"] .dep-graph text { fill: var(--console-ink); font-family: var(--font-mono); }
+html[data-skin="console"] .dep-graph text.dep-graph-sub { fill: rgba(244, 232, 220, 0.65); }
+
+/* ── Alerts ──────────────────────────────────────────────────────────────── */
+/* One beat for everything that pulses: 500 ms out, 500 ms back (one flash a
+   second, well under the three-per-second limit). */
+@keyframes uvt-console-alert {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 74, 61, 0); }
+  50%      { box-shadow: 0 0 16px 1px rgba(255, 74, 61, 0.7); }
+}
+
+html[data-skin="console"] .toast {
+  border-left-width: 4px;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.6);
+}
+html[data-skin="console"] .toast .title {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--console-amber);
+}
+html[data-skin="console"] .toast-success { border-left-color: var(--console-mint); }
+html[data-skin="console"] .toast-success .title { color: var(--console-mint); }
+html[data-skin="console"] .toast-error {
+  border-left-color: var(--console-red);
+  background: var(--console-hazard-red) top left / 100% 3px no-repeat, var(--console-surface);
+  animation: uvt-console-alert calc(var(--console-beat) * 2) ease-in-out 3;
+}
+html[data-skin="console"] .toast-error .title { color: var(--console-red); }
+
+/* Risk acceptance banners: hazard stripes down the edge; an expired one
+   keeps pulsing until it is dealt with. */
+html[data-skin="console"] .risk-banner {
+  border-left: 0;
+  padding-left: 22px;
+  background: var(--console-hazard) left top / 10px 100% no-repeat, var(--console-surface);
+}
+html[data-skin="console"] .risk-banner-expired {
+  background: var(--console-hazard-red) left top / 10px 100% no-repeat, rgba(255, 74, 61, 0.07);
+  border-color: var(--console-red);
+  animation: uvt-console-alert calc(var(--console-beat) * 2) ease-in-out infinite;
+}
+
+html[data-skin="console"] .notification-item-unread { border-left-color: var(--console-amber); }
+html[data-skin="console"] .empty-state,
+html[data-skin="console"] .data-table-empty { font-family: var(--font-mono); letter-spacing: 0.08em; }

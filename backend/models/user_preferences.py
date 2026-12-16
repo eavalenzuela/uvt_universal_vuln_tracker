@@ -23,6 +23,10 @@ class UserPreferences(db.Model):
 
     timezone = db.Column(db.String(64), default="UTC", nullable=False)
     theme = db.Column(db.String(16), default="auto", nullable=False)  # auto / light / dark
+    # The UI skin (v4.8.0): "standard", or an optional skin pack such as
+    # "console". Validated by the API (SKINS), not the database, so adding a
+    # skin needs no migration.
+    skin = db.Column(db.String(16), default="standard", server_default="standard", nullable=False)
     language = db.Column(db.String(8), default="en", nullable=False)
 
     default_vuln_filter_id = db.Column(

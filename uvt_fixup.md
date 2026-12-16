@@ -606,3 +606,15 @@ _(updated as items land)_
   (SQLite 625 plus the 0011 test run on its own); frontend 66; 0011 applied
   on the dev stack and a browser walkthrough with two Analysts in different
   teams on one shared CVE was clean.
+- **2026-12-16 — v4.8.0** (requested between v4 steps 6 and 7: an optional
+  UI skin pack). "Command console", a dark amber console look adapted from
+  Evangelion UI (MIT; no code copied), chosen per account in Settings → Skin
+  (`user_preferences.skin`, migration 0012, cached in the browser). Packs
+  live in `frontend/assets/skins/<name>/`, every rule scoped to
+  `html[data-skin]`, fonts bundled under OFL (CSP allows same-origin fonts
+  only). Fixed along the way: dashboard sparklines never drew (HTML instead
+  of SVG elements) and every navigation scrolled the header out of view
+  (`main.focus()` without `preventScroll`). Before/after screenshots in
+  docs/CHANGELOG.md. Backend 628 passed on SQLite and on PostgreSQL;
+  frontend 70; 0012 applied on the dev stack, every main page checked in
+  both skins in a browser.
