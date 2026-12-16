@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 # Plugin execution
 # ---------------------------------------------------------------------------
 
+
 @celery.task(bind=True, name="uvt.run_plugin", max_retries=0)
 def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any] | None = None):
     """Execute a single plugin run in the background."""
@@ -38,10 +39,13 @@ def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any]
         db.session.commit()
 
     from flask import current_app
+
     registry = current_app.extensions.get("plugin_registry")
     if not registry:
         logger.error("Plugin registry not available")
-        save_plugin_run_result(run, status="failed", finished_at=datetime.now(timezone.utc), error="Plugin registry not available")
+        save_plugin_run_result(
+            run, status="failed", finished_at=datetime.now(timezone.utc), error="Plugin registry not available"
+        )
         return {"status": "failed", "detail": "Plugin registry not available"}
 
     try:
@@ -63,16 +67,19 @@ def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any]
             artifacts = [vars(item) for item in plugin.artifact_descriptors]
 
         save_plugin_run_result(
-            run, status="success",
+            run,
+            status="success",
             finished_at=datetime.now(timezone.utc),
-            stats=stats, artifact_descriptors=artifacts,
+            stats=stats,
+            artifact_descriptors=artifacts,
         )
         return {"status": "success", "run_id": run.id}
 
     except Exception as exc:
         logger.exception("Plugin run failed for %s", plugin_id)
         save_plugin_run_result(
-            run, status="failed",
+            run,
+            status="failed",
             finished_at=datetime.now(timezone.utc),
             error=str(exc),
         )
@@ -82,6 +89,7 @@ def run_plugin_task(self, *, run_id: int, plugin_id: str, config: dict[str, Any]
 # ---------------------------------------------------------------------------
 # Notification scan
 # ---------------------------------------------------------------------------
+
 
 @celery.task(bind=True, name="uvt.run_due_plugins", max_retries=0)
 def run_due_plugins_task(self):
@@ -124,6 +132,7 @@ def notification_scan_task(self, *, dry_run: bool = False):
 # Report generation
 # ---------------------------------------------------------------------------
 
+
 @celery.task(bind=True, name="uvt.generate_report", max_retries=0)
 def generate_report_task(self, *, artifact_id: int):
     """Finalize a pending ReportArtifact: a PDF, or (v4.14.0) a findings or
@@ -135,6 +144,7 @@ def generate_report_task(self, *, artifact_id: int):
     flips status to `ready` (or `failed` with an `error` message).
     """
     from .api.report_exports import _finalize_artifact
+
     try:
         artifact = _finalize_artifact(artifact_id)
         if artifact is None:
@@ -177,6 +187,7 @@ def sync_deployment_findings_task(self):
 # ---------------------------------------------------------------------------
 # Data retention
 # ---------------------------------------------------------------------------
+
 
 @celery.task(bind=True, name="uvt.purge_old_data", max_retries=0)
 def purge_old_data_task(self):

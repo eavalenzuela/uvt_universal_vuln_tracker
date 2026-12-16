@@ -4,6 +4,7 @@ KEV says what *is* exploited; EPSS (FIRST.org) says what is *likely* to be.
 (Until v4.6.1 this module also held v3 risk acceptance and attachments on
 vulnerabilities; both live on findings now.)
 """
+
 from __future__ import annotations
 
 from flask import Blueprint, current_app, jsonify

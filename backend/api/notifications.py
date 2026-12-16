@@ -24,7 +24,9 @@ def _notification_json(row: Notification):
             "system_id": row.finding.system_id,
             "system_name": row.finding.system.name if row.finding.system else None,
             "status": row.finding.status,
-        } if row.finding_id and row.finding else None,
+        }
+        if row.finding_id and row.finding
+        else None,
         "message": row.message,
         "is_read": bool(row.is_read),
         "created_at": row.created_at.isoformat() if row.created_at else None,
@@ -33,7 +35,9 @@ def _notification_json(row: Notification):
             "title": vulnerability.title,
             "cve_id": vulnerability.cve_id,
             "severity": vulnerability.severity,
-        } if vulnerability else None,
+        }
+        if vulnerability
+        else None,
     }
 
 
@@ -106,7 +110,9 @@ def list_notifications():
     """
     try:
         page = parse_int(request.args.get("page", 1), field="page", minimum=1, required=True)
-        page_size = parse_int(request.args.get("page_size", 20), field="page_size", minimum=1, maximum=MAX_PAGE_SIZE, required=True)
+        page_size = parse_int(
+            request.args.get("page_size", 20), field="page_size", minimum=1, maximum=MAX_PAGE_SIZE, required=True
+        )
         unread_only = request.args.get("unread_only")
         unread_only = parse_bool(unread_only, field="unread_only") if unread_only is not None else False
     except ValidationError as exc:
@@ -120,21 +126,23 @@ def list_notifications():
     page_obj = ordered_query.paginate(page=page, per_page=page_size, error_out=False)
     unread_count = Notification.query.filter_by(user_id=request.user.id, is_read=False).count()
 
-    return jsonify({
-        "ok": True,
-        "data": {
-            "items": [_notification_json(row) for row in page_obj.items],
-            "pagination": {
-                "page": page_obj.page,
-                "page_size": page_obj.per_page,
-                "pages": page_obj.pages,
-                "total": page_obj.total,
-                "has_next": page_obj.has_next,
-                "has_prev": page_obj.has_prev,
+    return jsonify(
+        {
+            "ok": True,
+            "data": {
+                "items": [_notification_json(row) for row in page_obj.items],
+                "pagination": {
+                    "page": page_obj.page,
+                    "page_size": page_obj.per_page,
+                    "pages": page_obj.pages,
+                    "total": page_obj.total,
+                    "has_next": page_obj.has_next,
+                    "has_prev": page_obj.has_prev,
+                },
+                "unread_count": unread_count,
             },
-            "unread_count": unread_count,
-        },
-    })
+        }
+    )
 
 
 @bp.patch("/<int:notification_id>")
@@ -307,10 +315,17 @@ def archive_or_delete_notification(notification_id: int):
 
     mode = (request.args.get("mode") or "delete").strip().lower()
     if mode not in {"delete", "archive"}:
-        return error_response("mode must be delete or archive", field="mode", details={"allowed": ["delete", "archive"]})
+        return error_response(
+            "mode must be delete or archive", field="mode", details={"allowed": ["delete", "archive"]}
+        )
 
     db.session.delete(row)
     db.session.commit()
 
     unread_count = Notification.query.filter_by(user_id=request.user.id, is_read=False).count()
-    return jsonify({"ok": True, "data": {"deleted": True, "mode": mode, "notification_id": notification_id, "unread_count": unread_count}})
+    return jsonify(
+        {
+            "ok": True,
+            "data": {"deleted": True, "mode": mode, "notification_id": notification_id, "unread_count": unread_count},
+        }
+    )

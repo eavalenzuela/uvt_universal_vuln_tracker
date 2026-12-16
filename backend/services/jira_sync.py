@@ -84,16 +84,20 @@ class JiraClient:
         )
 
     def add_comment(self, *, issue_key: str, body: str) -> None:
-        self._request("POST", f"/rest/api/{self.api_version}/issue/{issue_key}/comment",
-                      payload={"body": self.text(body)})
+        self._request(
+            "POST", f"/rest/api/{self.api_version}/issue/{issue_key}/comment", payload={"body": self.text(body)}
+        )
 
     def transitions(self, *, issue_key: str) -> list[dict[str, Any]]:
         response = self._request("GET", f"/rest/api/{self.api_version}/issue/{issue_key}/transitions")
         return list((response.payload or {}).get("transitions") or [])
 
     def transition(self, *, issue_key: str, transition_id: str) -> None:
-        self._request("POST", f"/rest/api/{self.api_version}/issue/{issue_key}/transitions",
-                      payload={"transition": {"id": str(transition_id)}})
+        self._request(
+            "POST",
+            f"/rest/api/{self.api_version}/issue/{issue_key}/transitions",
+            payload={"transition": {"id": str(transition_id)}},
+        )
 
     def move_to(self, *, issue_key: str, name: str | None, categories: tuple[str, ...]) -> str:
         """Apply the transition called ``name`` (case-insensitive) if given,
@@ -108,13 +112,17 @@ class JiraClient:
                 raise JiraApiError(f"{issue_key}: no transition named {name!r} (available: {names}).")
         else:
             for category in categories:
-                chosen = next((t for t in available
-                               if ((t.get("to") or {}).get("statusCategory") or {}).get("key") == category), None)
+                chosen = next(
+                    (t for t in available if ((t.get("to") or {}).get("statusCategory") or {}).get("key") == category),
+                    None,
+                )
                 if chosen:
                     break
             if chosen is None:
-                raise JiraApiError(f"{issue_key}: no transition into a {'/'.join(categories)} status; "
-                                   "set close_transition / reopen_transition.")
+                raise JiraApiError(
+                    f"{issue_key}: no transition into a {'/'.join(categories)} status; "
+                    "set close_transition / reopen_transition."
+                )
         self.transition(issue_key=issue_key, transition_id=chosen["id"])
         return str(chosen.get("name") or chosen["id"])
 

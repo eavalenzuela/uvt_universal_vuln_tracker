@@ -4,6 +4,7 @@ An acceptance has a mandatory expiry so the decision comes back for review —
 but nothing acted on the expiry: the finding stayed flagged as accepted
 indefinitely and nobody was told. This runs from beat.
 """
+
 from __future__ import annotations
 
 import logging
@@ -34,8 +35,7 @@ def _expire_finding_acceptances(now: datetime) -> tuple[int, int]:
     from .findings import clear_risk_acceptance
 
     lapsed = (
-        Finding.query
-        .filter(
+        Finding.query.filter(
             Finding.risk_accepted.is_(True),
             Finding.risk_accepted_until.is_not(None),
             Finding.risk_accepted_until <= now,
@@ -53,21 +53,26 @@ def _expire_finding_acceptances(now: datetime) -> tuple[int, int]:
         }
         recipients = {finding.risk_accepted_by, finding.assigned_to} - {None}
         clear_risk_acceptance(finding)
-        db.session.add(log_audit_event(
-            actor_id=None,
-            action="finding.risk_acceptance_expired",
-            resource="findings",
-            record_id=finding.id,
-            team_id=finding.team_id,
-            old_values=old,
-            new_values={"risk_accepted": False},
-        ))
+        db.session.add(
+            log_audit_event(
+                actor_id=None,
+                action="finding.risk_acceptance_expired",
+                resource="findings",
+                record_id=finding.id,
+                team_id=finding.team_id,
+                old_values=old,
+                new_values={"risk_accepted": False},
+            )
+        )
         vuln = finding.vulnerability
         label = f"{vuln.cve_id or vuln.title} on {finding.system.name}" if vuln and finding.system else f"#{finding.id}"
         for user_id in recipients:
-            if notify_user(user_id, finding,
-                           f"Risk acceptance for finding #{finding.id} ({label}) expired; it is back on the SLA clock.",
-                           "risk_acceptance_expired"):
+            if notify_user(
+                user_id,
+                finding,
+                f"Risk acceptance for finding #{finding.id} ({label}) expired; it is back on the SLA clock.",
+                "risk_acceptance_expired",
+            ):
                 notified += 1
         trigger_finding_event(finding, "risk_acceptance_expired", actor_id=None, old_values=old)
     return len(lapsed), notified

@@ -63,9 +63,7 @@ def send_reset_email(user: User, raw_token: str) -> None:
     """
     from .email_delivery import send_email, EmailDeliveryError
 
-    frontend_base = current_app.config.get(
-        "FRONTEND_URL", "http://127.0.0.1:5173"
-    ).rstrip("/")
+    frontend_base = current_app.config.get("FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/")
     reset_link = f"{frontend_base}/#/reset-password/{raw_token}"
 
     subject = "UVT — Password Reset"

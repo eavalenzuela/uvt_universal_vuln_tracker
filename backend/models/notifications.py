@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 
 from ..database import db, TZDateTime
 
+
 class Notification(db.Model):
     __tablename__ = "notifications"
 
@@ -18,6 +19,7 @@ class Notification(db.Model):
     user = db.relationship("User")
     vulnerability = db.relationship("Vulnerability")
     finding = db.relationship("Finding")
+
 
 class NotificationRule(db.Model):
     __tablename__ = "notification_rules"
@@ -40,7 +42,12 @@ class NotificationRule(db.Model):
 
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     # F15: nullable — existing rules migrate to Default team; new rules inherit
     # the creator's current team. include_shared controls whether shared-pool
@@ -49,6 +56,7 @@ class NotificationRule(db.Model):
     include_shared = db.Column(db.Boolean, default=True, nullable=False)
 
     creator = db.relationship("User", foreign_keys=[created_by])
+
 
 class NotificationDeliveryLog(db.Model):
     __tablename__ = "notification_delivery_logs"
@@ -67,6 +75,7 @@ class NotificationDeliveryLog(db.Model):
     rule = db.relationship("NotificationRule")
     vulnerability = db.relationship("Vulnerability")
 
+
 class FindingNotificationCheckpoint(db.Model):
     """When a rule last alerted about a finding (scheduled scan throttling)."""
 
@@ -76,13 +85,20 @@ class FindingNotificationCheckpoint(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    rule_id = db.Column(db.Integer, db.ForeignKey("notification_rules.id", ondelete="CASCADE"), nullable=False, index=True)
+    rule_id = db.Column(
+        db.Integer, db.ForeignKey("notification_rules.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True)
     last_notified_at = db.Column(TZDateTime)
     last_escalation_step = db.Column(db.Integer, nullable=False, default=0)
     last_event_type = db.Column(db.String(50))
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     rule = db.relationship("NotificationRule")
     finding = db.relationship("Finding")

@@ -63,9 +63,7 @@ def send_verification_email(user: User, raw_token: str) -> None:
     """
     from .email_delivery import send_email, EmailDeliveryError
 
-    frontend_base = current_app.config.get(
-        "FRONTEND_URL", "http://127.0.0.1:5173"
-    ).rstrip("/")
+    frontend_base = current_app.config.get("FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/")
     verify_link = f"{frontend_base}/#/verify-email/{raw_token}"
 
     subject = "UVT — Verify Your Email"

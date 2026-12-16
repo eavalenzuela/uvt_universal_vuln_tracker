@@ -122,6 +122,7 @@ def cache_invalidate(prefix: str) -> None:
 
 def cached(prefix: str, ttl: int = 30):
     """Decorator that caches a function's return value based on its kwargs."""
+
     def decorator(fn):
         @wraps(fn)
         def wrapper(**kwargs):
@@ -131,5 +132,7 @@ def cached(prefix: str, ttl: int = 30):
             result = fn(**kwargs)
             cache_set(prefix, kwargs, result, ttl=ttl)
             return result
+
         return wrapper
+
     return decorator

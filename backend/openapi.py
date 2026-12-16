@@ -35,18 +35,24 @@ def _build_spec():
     )
 
     # --- Security schemes ---
-    spec.components.security_scheme("BearerAuth", {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT",
-        "description": "JWT access token from POST /api/auth/login",
-    })
-    spec.components.security_scheme("CookieAuth", {
-        "type": "apiKey",
-        "in": "cookie",
-        "name": "uvt_auth_token",
-        "description": "HTTP-only auth cookie (set automatically on login)",
-    })
+    spec.components.security_scheme(
+        "BearerAuth",
+        {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT",
+            "description": "JWT access token from POST /api/auth/login",
+        },
+    )
+    spec.components.security_scheme(
+        "CookieAuth",
+        {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "uvt_auth_token",
+            "description": "HTTP-only auth cookie (set automatically on login)",
+        },
+    )
 
     # --- Tags ---
     tags = [
@@ -86,463 +92,565 @@ def _build_spec():
 
 
 def _register_schemas(spec):
-    spec.components.schema("Error", {
-        "type": "object",
-        "properties": {
-            "error": {"type": "string", "description": "Human-readable error message"},
-            "field": {"type": "string", "description": "Field that caused the error", "nullable": True},
-            "details": {"type": "object", "description": "Additional error details", "nullable": True},
+    spec.components.schema(
+        "Error",
+        {
+            "type": "object",
+            "properties": {
+                "error": {"type": "string", "description": "Human-readable error message"},
+                "field": {"type": "string", "description": "Field that caused the error", "nullable": True},
+                "details": {"type": "object", "description": "Additional error details", "nullable": True},
+            },
+            "required": ["error"],
         },
-        "required": ["error"],
-    })
+    )
 
-    spec.components.schema("Ok", {
-        "type": "object",
-        "properties": {
-            "ok": {"type": "boolean", "example": True},
+    spec.components.schema(
+        "Ok",
+        {
+            "type": "object",
+            "properties": {
+                "ok": {"type": "boolean", "example": True},
+            },
         },
-    })
+    )
 
-    spec.components.schema("OkMessage", {
-        "type": "object",
-        "properties": {
-            "ok": {"type": "boolean", "example": True},
-            "message": {"type": "string"},
+    spec.components.schema(
+        "OkMessage",
+        {
+            "type": "object",
+            "properties": {
+                "ok": {"type": "boolean", "example": True},
+                "message": {"type": "string"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("PaginationParams", {
-        "type": "object",
-        "properties": {
-            "page": {"type": "integer", "minimum": 1, "default": 1},
-            "per_page": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+    spec.components.schema(
+        "PaginationParams",
+        {
+            "type": "object",
+            "properties": {
+                "page": {"type": "integer", "minimum": 1, "default": 1},
+                "per_page": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+            },
         },
-    })
+    )
 
-    spec.components.schema("UserSummary", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "username": {"type": "string"},
-            "email": {"type": "string", "format": "email"},
-            "full_name": {"type": "string", "nullable": True},
-            "is_active": {"type": "boolean"},
-            "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
+    spec.components.schema(
+        "UserSummary",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "username": {"type": "string"},
+                "email": {"type": "string", "format": "email"},
+                "full_name": {"type": "string", "nullable": True},
+                "is_active": {"type": "boolean"},
+                "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
+            },
         },
-    })
+    )
 
-    spec.components.schema("User", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "username": {"type": "string"},
-            "email": {"type": "string", "format": "email"},
-            "first_name": {"type": "string", "nullable": True},
-            "last_name": {"type": "string", "nullable": True},
-            "full_name": {"type": "string", "nullable": True},
-            "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
-            "is_active": {"type": "boolean"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "User",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "username": {"type": "string"},
+                "email": {"type": "string", "format": "email"},
+                "first_name": {"type": "string", "nullable": True},
+                "last_name": {"type": "string", "nullable": True},
+                "full_name": {"type": "string", "nullable": True},
+                "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
+                "is_active": {"type": "boolean"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("AuthResponse", {
-        "type": "object",
-        "properties": {
-            "token": {"type": "string", "description": "JWT access token"},
-            "refresh_token": {"type": "string", "description": "Refresh token"},
-            "csrf_token": {"type": "string", "description": "CSRF token"},
-            "user": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "integer"},
-                    "username": {"type": "string"},
-                    "email": {"type": "string", "format": "email"},
-                    "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
+    spec.components.schema(
+        "AuthResponse",
+        {
+            "type": "object",
+            "properties": {
+                "token": {"type": "string", "description": "JWT access token"},
+                "refresh_token": {"type": "string", "description": "Refresh token"},
+                "csrf_token": {"type": "string", "description": "CSRF token"},
+                "user": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "username": {"type": "string"},
+                        "email": {"type": "string", "format": "email"},
+                        "role": {"type": "string", "enum": ["Admin", "Analyst", "Viewer"]},
+                    },
                 },
             },
         },
-    })
+    )
 
-    spec.components.schema("ApiToken", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "owner_id": {"type": "integer"},
-            "scopes": {"type": "array", "items": {"type": "string"}},
-            "expires_at": {"type": "string", "format": "date-time", "nullable": True},
-            "last_used_at": {"type": "string", "format": "date-time", "nullable": True},
-            "revoked_at": {"type": "string", "format": "date-time", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
-        },
-    })
-
-    spec.components.schema("Product", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "description": {"type": "string", "nullable": True},
-            "version_count": {"type": "integer"},
-            "component_count": {"type": "integer"},
-            "open_total": {"type": "integer", "description": "Open/In Progress findings (list only)"},
-            "open_by_severity": {
-                "type": "object",
-                "description": "Open/In Progress findings per severity (list only)",
-                "additionalProperties": {"type": "integer"},
+    spec.components.schema(
+        "ApiToken",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "owner_id": {"type": "integer"},
+                "scopes": {"type": "array", "items": {"type": "string"}},
+                "expires_at": {"type": "string", "format": "date-time", "nullable": True},
+                "last_used_at": {"type": "string", "format": "date-time", "nullable": True},
+                "revoked_at": {"type": "string", "format": "date-time", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
             },
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
         },
-    })
+    )
 
-    spec.components.schema("ProductDetail", {
-        "allOf": [
-            {"$ref": "#/components/schemas/Product"},
-            {
-                "type": "object",
-                "properties": {
-                    "owners": {"type": "array", "items": {"$ref": "#/components/schemas/UserSummary"}},
-                    "owner_ids": {"type": "array", "items": {"type": "integer"}},
-                    "versions": {"type": "array", "items": {"$ref": "#/components/schemas/ProductVersion"}},
-                    "created_by": {"$ref": "#/components/schemas/UserSummary"},
-                    "controls": {"type": "array", "items": {"type": "object"}},
-                    "component_count": {"type": "integer"},
-                    "components": {"type": "array", "items": {"$ref": "#/components/schemas/SoftwareComponent"}},
+    spec.components.schema(
+        "Product",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "description": {"type": "string", "nullable": True},
+                "version_count": {"type": "integer"},
+                "component_count": {"type": "integer"},
+                "open_total": {"type": "integer", "description": "Open/In Progress findings (list only)"},
+                "open_by_severity": {
+                    "type": "object",
+                    "description": "Open/In Progress findings per severity (list only)",
+                    "additionalProperties": {"type": "integer"},
                 },
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
             },
-        ],
-    })
-
-    spec.components.schema("ProductVersion", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "product_id": {"type": "integer"},
-            "version": {"type": "string"},
-            "release_date": {"type": "string", "format": "date", "nullable": True},
-            "is_active": {"type": "boolean"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
         },
-    })
+    )
 
-    spec.components.schema("SoftwareComponent", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "product_version_id": {"type": "integer"},
-            "name": {"type": "string"},
-            "version": {"type": "string", "nullable": True},
-            "ecosystem": {"type": "string", "nullable": True},
-            "purl": {"type": "string", "nullable": True},
-            "cpe": {"type": "string", "nullable": True},
-        },
-    })
-
-    spec.components.schema("Vulnerability", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "cve_id": {"type": "string", "nullable": True, "example": "CVE-2024-1234"},
-            "title": {"type": "string"},
-            "description": {"type": "string", "nullable": True},
-            "severity": {"type": "string", "enum": ["Critical", "High", "Medium", "Low", "None"]},
-            "cvss_score": {"type": "number", "format": "float", "nullable": True, "minimum": 0, "maximum": 10},
-            "cvss_vector": {"type": "string", "nullable": True},
-            "cwe_id": {"type": "string", "nullable": True, "example": "CWE-79"},
-            "epss_score": {"type": "number", "nullable": True, "minimum": 0, "maximum": 1},
-            "known_exploited": {"type": "boolean"},
-            "attack_complexity": {"type": "string", "nullable": True},
-            "team_id": {"type": "integer", "nullable": True,
-                        "description": "Null for CVEs (shared catalog); a team's own advisory otherwise"},
-            "findings": {
-                "type": "object",
-                "description": "Your teams' findings on it: status, assignee and SLA live there",
-                "properties": {
-                    "open_findings": {"type": "integer"},
-                    "total_findings": {"type": "integer"},
-                    "affected_systems": {"type": "integer"},
+    spec.components.schema(
+        "ProductDetail",
+        {
+            "allOf": [
+                {"$ref": "#/components/schemas/Product"},
+                {
+                    "type": "object",
+                    "properties": {
+                        "owners": {"type": "array", "items": {"$ref": "#/components/schemas/UserSummary"}},
+                        "owner_ids": {"type": "array", "items": {"type": "integer"}},
+                        "versions": {"type": "array", "items": {"$ref": "#/components/schemas/ProductVersion"}},
+                        "created_by": {"$ref": "#/components/schemas/UserSummary"},
+                        "controls": {"type": "array", "items": {"type": "object"}},
+                        "component_count": {"type": "integer"},
+                        "components": {"type": "array", "items": {"$ref": "#/components/schemas/SoftwareComponent"}},
+                    },
                 },
-            },
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+            ],
         },
-    })
+    )
 
-    spec.components.schema("VulnerabilityComment", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "vulnerability_id": {"type": "integer"},
-            "author_id": {"type": "integer"},
-            "team_id": {"type": "integer", "nullable": True,
-                        "description": "The team the note belongs to; only its members and Admins see it (v4.7.1)."},
-            "team_name": {"type": "string", "nullable": True},
-            "author": {
-                "type": "object",
-                "nullable": True,
-                "properties": {
-                    "id": {"type": "integer"},
-                    "username": {"type": "string"},
+    spec.components.schema(
+        "ProductVersion",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "product_id": {"type": "integer"},
+                "version": {"type": "string"},
+                "release_date": {"type": "string", "format": "date", "nullable": True},
+                "is_active": {"type": "boolean"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
+        },
+    )
+
+    spec.components.schema(
+        "SoftwareComponent",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "product_version_id": {"type": "integer"},
+                "name": {"type": "string"},
+                "version": {"type": "string", "nullable": True},
+                "ecosystem": {"type": "string", "nullable": True},
+                "purl": {"type": "string", "nullable": True},
+                "cpe": {"type": "string", "nullable": True},
+            },
+        },
+    )
+
+    spec.components.schema(
+        "Vulnerability",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "cve_id": {"type": "string", "nullable": True, "example": "CVE-2024-1234"},
+                "title": {"type": "string"},
+                "description": {"type": "string", "nullable": True},
+                "severity": {"type": "string", "enum": ["Critical", "High", "Medium", "Low", "None"]},
+                "cvss_score": {"type": "number", "format": "float", "nullable": True, "minimum": 0, "maximum": 10},
+                "cvss_vector": {"type": "string", "nullable": True},
+                "cwe_id": {"type": "string", "nullable": True, "example": "CWE-79"},
+                "epss_score": {"type": "number", "nullable": True, "minimum": 0, "maximum": 1},
+                "known_exploited": {"type": "boolean"},
+                "attack_complexity": {"type": "string", "nullable": True},
+                "team_id": {
+                    "type": "integer",
+                    "nullable": True,
+                    "description": "Null for CVEs (shared catalog); a team's own advisory otherwise",
                 },
+                "findings": {
+                    "type": "object",
+                    "description": "Your teams' findings on it: status, assignee and SLA live there",
+                    "properties": {
+                        "open_findings": {"type": "integer"},
+                        "total_findings": {"type": "integer"},
+                        "affected_systems": {"type": "integer"},
+                    },
+                },
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
             },
-            "body": {"type": "string"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
         },
-    })
+    )
 
-    spec.components.schema("VulnerabilityWatcher", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "vulnerability_id": {"type": "integer"},
-            "user_id": {"type": "integer"},
-            "username": {"type": "string"},
-            "added_by": {"type": "integer", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "VulnerabilityComment",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "vulnerability_id": {"type": "integer"},
+                "author_id": {"type": "integer"},
+                "team_id": {
+                    "type": "integer",
+                    "nullable": True,
+                    "description": "The team the note belongs to; only its members and Admins see it (v4.7.1).",
+                },
+                "team_name": {"type": "string", "nullable": True},
+                "author": {
+                    "type": "object",
+                    "nullable": True,
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "username": {"type": "string"},
+                    },
+                },
+                "body": {"type": "string"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("Control", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "framework": {"type": "string", "nullable": True},
-            "description": {"type": "string", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "VulnerabilityWatcher",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "vulnerability_id": {"type": "integer"},
+                "user_id": {"type": "integer"},
+                "username": {"type": "string"},
+                "added_by": {"type": "integer", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("AttackVector", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "description": {"type": "string", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "Control",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "framework": {"type": "string", "nullable": True},
+                "description": {"type": "string", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("TerminalImpact", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "description": {"type": "string", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "AttackVector",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "description": {"type": "string", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("NotificationRule", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "is_enabled": {"type": "boolean"},
-            "delivery_adapter": {"type": "string"},
-            "delivery_config": {"type": "object", "nullable": True},
-            "severity_threshold": {"type": "string", "nullable": True},
-            "notify_on_status_change": {"type": "boolean"},
-            "notify_on_assignment_change": {"type": "boolean"},
-            "product_scope": {"type": "array", "items": {"type": "integer"}, "nullable": True},
-            "frequency_days": {"type": "integer", "nullable": True},
-            "escalation_after_days": {"type": "integer", "nullable": True},
-            "channels": {"type": "array", "items": {"type": "string"}, "nullable": True},
-            "recipients": {"type": "array", "items": {"type": "string"}, "nullable": True},
-            "created_by": {"type": "integer", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "TerminalImpact",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "description": {"type": "string", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("Notification", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "user_id": {"type": "integer"},
-            "title": {"type": "string"},
-            "body": {"type": "string", "nullable": True},
-            "is_read": {"type": "boolean"},
-            "link": {"type": "string", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "NotificationRule",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "is_enabled": {"type": "boolean"},
+                "delivery_adapter": {"type": "string"},
+                "delivery_config": {"type": "object", "nullable": True},
+                "severity_threshold": {"type": "string", "nullable": True},
+                "notify_on_status_change": {"type": "boolean"},
+                "notify_on_assignment_change": {"type": "boolean"},
+                "product_scope": {"type": "array", "items": {"type": "integer"}, "nullable": True},
+                "frequency_days": {"type": "integer", "nullable": True},
+                "escalation_after_days": {"type": "integer", "nullable": True},
+                "channels": {"type": "array", "items": {"type": "string"}, "nullable": True},
+                "recipients": {"type": "array", "items": {"type": "string"}, "nullable": True},
+                "created_by": {"type": "integer", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("AuditLog", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "actor_id": {"type": "integer", "nullable": True},
-            "action": {"type": "string"},
-            "resource": {"type": "string"},
-            "record_id": {"type": "integer", "nullable": True},
-            "old_values": {"type": "object", "nullable": True},
-            "new_values": {"type": "object", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "Notification",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "user_id": {"type": "integer"},
+                "title": {"type": "string"},
+                "body": {"type": "string", "nullable": True},
+                "is_read": {"type": "boolean"},
+                "link": {"type": "string", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("PluginInfo", {
-        "type": "object",
-        "properties": {
-            "plugin_id": {"type": "string"},
-            "display_name": {"type": "string"},
-            "version": {"type": "string"},
-            "capabilities": {"type": "array", "items": {"type": "string"}},
-            "config_schema": {"type": "object", "nullable": True},
-            "config": {"type": "object"},
-            "enabled": {"type": "boolean"},
-            "schedule_cron": {"type": "string", "nullable": True},
-            "interval_minutes": {"type": "integer", "nullable": True},
-            "last_run": {"$ref": "#/components/schemas/PluginRun"},
+    spec.components.schema(
+        "AuditLog",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "actor_id": {"type": "integer", "nullable": True},
+                "action": {"type": "string"},
+                "resource": {"type": "string"},
+                "record_id": {"type": "integer", "nullable": True},
+                "old_values": {"type": "object", "nullable": True},
+                "new_values": {"type": "object", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("PluginRun", {
-        "type": "object",
-        "nullable": True,
-        "properties": {
-            "id": {"type": "integer"},
-            "plugin_id": {"type": "string"},
-            "status": {"type": "string"},
-            "started_at": {"type": "string", "format": "date-time", "nullable": True},
-            "finished_at": {"type": "string", "format": "date-time", "nullable": True},
-            "error": {"type": "string", "nullable": True},
-            "stats": {"type": "object", "nullable": True},
+    spec.components.schema(
+        "PluginInfo",
+        {
+            "type": "object",
+            "properties": {
+                "plugin_id": {"type": "string"},
+                "display_name": {"type": "string"},
+                "version": {"type": "string"},
+                "capabilities": {"type": "array", "items": {"type": "string"}},
+                "config_schema": {"type": "object", "nullable": True},
+                "config": {"type": "object"},
+                "enabled": {"type": "boolean"},
+                "schedule_cron": {"type": "string", "nullable": True},
+                "interval_minutes": {"type": "integer", "nullable": True},
+                "last_run": {"$ref": "#/components/schemas/PluginRun"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("PluginConfig", {
-        "type": "object",
-        "properties": {
-            "plugin_id": {"type": "string"},
-            "enabled": {"type": "boolean"},
-            "schedule_cron": {"type": "string", "nullable": True},
-            "interval_minutes": {"type": "integer", "nullable": True},
-            "config": {"type": "object"},
+    spec.components.schema(
+        "PluginRun",
+        {
+            "type": "object",
+            "nullable": True,
+            "properties": {
+                "id": {"type": "integer"},
+                "plugin_id": {"type": "string"},
+                "status": {"type": "string"},
+                "started_at": {"type": "string", "format": "date-time", "nullable": True},
+                "finished_at": {"type": "string", "format": "date-time", "nullable": True},
+                "error": {"type": "string", "nullable": True},
+                "stats": {"type": "object", "nullable": True},
+            },
         },
-    })
+    )
 
-    spec.components.schema("PluginArtifact", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "plugin_run_id": {"type": "integer"},
-            "artifact_type": {"type": "string"},
-            "storage_path": {"type": "string"},
-            "checksum": {"type": "string", "nullable": True},
-            "size": {"type": "integer", "nullable": True},
-            "content_type": {"type": "string", "nullable": True},
-            "created_at": {"type": "string", "format": "date-time"},
-            "links": {"type": "array", "items": {"type": "object"}},
+    spec.components.schema(
+        "PluginConfig",
+        {
+            "type": "object",
+            "properties": {
+                "plugin_id": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "schedule_cron": {"type": "string", "nullable": True},
+                "interval_minutes": {"type": "integer", "nullable": True},
+                "config": {"type": "object"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("ReportTemplate", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "report_type": {"type": "string"},
-            "fields": {"type": "array", "items": {"type": "string"}, "nullable": True},
-            "filters": {"type": "object", "nullable": True},
-            "format": {"type": "string"},
-            "delivery_channel": {"type": "string", "nullable": True},
-            "recipients": {"type": "array", "items": {"type": "string"}, "nullable": True},
-            "delivery_preferences": {"type": "object", "nullable": True},
-            "visibility": {"type": "string"},
-            "owner": {"$ref": "#/components/schemas/UserSummary"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "PluginArtifact",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "plugin_run_id": {"type": "integer"},
+                "artifact_type": {"type": "string"},
+                "storage_path": {"type": "string"},
+                "checksum": {"type": "string", "nullable": True},
+                "size": {"type": "integer", "nullable": True},
+                "content_type": {"type": "string", "nullable": True},
+                "created_at": {"type": "string", "format": "date-time"},
+                "links": {"type": "array", "items": {"type": "object"}},
+            },
         },
-    })
+    )
 
-    spec.components.schema("ReportSchedule", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "report_type": {"type": "string"},
-            "frequency": {"type": "string"},
-            "delivery_channel": {"type": "string"},
-            "recipients": {"type": "array", "items": {"type": "string"}},
-            "timezone": {"type": "string", "nullable": True},
-            "filters": {"type": "object", "nullable": True},
-            "is_active": {"type": "boolean"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "ReportTemplate",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "report_type": {"type": "string"},
+                "fields": {"type": "array", "items": {"type": "string"}, "nullable": True},
+                "filters": {"type": "object", "nullable": True},
+                "format": {"type": "string"},
+                "delivery_channel": {"type": "string", "nullable": True},
+                "recipients": {"type": "array", "items": {"type": "string"}, "nullable": True},
+                "delivery_preferences": {"type": "object", "nullable": True},
+                "visibility": {"type": "string"},
+                "owner": {"$ref": "#/components/schemas/UserSummary"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("ReportArtifact", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "report_type": {"type": "string"},
-            "format": {"type": "string"},
-            "storage_path": {"type": "string"},
-            "download_url": {"type": "string"},
-            "created_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "ReportSchedule",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "report_type": {"type": "string"},
+                "frequency": {"type": "string"},
+                "delivery_channel": {"type": "string"},
+                "recipients": {"type": "array", "items": {"type": "string"}},
+                "timezone": {"type": "string", "nullable": True},
+                "filters": {"type": "object", "nullable": True},
+                "is_active": {"type": "boolean"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("DashboardSummary", {
-        "type": "object",
-        "properties": {
-            "total": {"type": "integer"},
-            "by_severity": {"type": "object"},
-            "by_status": {"type": "object"},
+    spec.components.schema(
+        "ReportArtifact",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "report_type": {"type": "string"},
+                "format": {"type": "string"},
+                "storage_path": {"type": "string"},
+                "download_url": {"type": "string"},
+                "created_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("DashboardLayoutPreset", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "widget_config_json": {"type": "object"},
-            "visibility": {"type": "string", "enum": ["private", "public"]},
-            "is_default": {"type": "boolean"},
-            "owner_id": {"type": "integer"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "DashboardSummary",
+        {
+            "type": "object",
+            "properties": {
+                "total": {"type": "integer"},
+                "by_severity": {"type": "object"},
+                "by_status": {"type": "object"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("SavedVulnerabilityFilter", {
-        "type": "object",
-        "properties": {
-            "id": {"type": "integer"},
-            "name": {"type": "string"},
-            "filter_json": {"type": "object"},
-            "visibility": {"type": "string", "enum": ["private", "public"]},
-            "is_default": {"type": "boolean"},
-            "owner_id": {"type": "integer"},
-            "created_at": {"type": "string", "format": "date-time"},
-            "updated_at": {"type": "string", "format": "date-time"},
+    spec.components.schema(
+        "DashboardLayoutPreset",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "widget_config_json": {"type": "object"},
+                "visibility": {"type": "string", "enum": ["private", "public"]},
+                "is_default": {"type": "boolean"},
+                "owner_id": {"type": "integer"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
         },
-    })
+    )
 
-    spec.components.schema("SlaPolicy", {
-        "type": "object",
-        "description": (
-            "SLA policy defining remediation deadlines per severity level. "
-            "global: days per severity; overrides: [{product_id, severity, days}], shortest wins; "
-            "due_soon_days; system_factors (v4.10.0): {environment: {<env>: factor}, "
-            "criticality: {<criticality>: factor}}, each 0.1-10 (default 1), multiplying the "
-            "days for findings on systems with that environment and criticality, rounded up."
-        ),
-        "additionalProperties": True,
-    })
+    spec.components.schema(
+        "SavedVulnerabilityFilter",
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"},
+                "filter_json": {"type": "object"},
+                "visibility": {"type": "string", "enum": ["private", "public"]},
+                "is_default": {"type": "boolean"},
+                "owner_id": {"type": "integer"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "updated_at": {"type": "string", "format": "date-time"},
+            },
+        },
+    )
+
+    spec.components.schema(
+        "SlaPolicy",
+        {
+            "type": "object",
+            "description": (
+                "SLA policy defining remediation deadlines per severity level. "
+                "global: days per severity; overrides: [{product_id, severity, days}], shortest wins; "
+                "due_soon_days; system_factors (v4.10.0): {environment: {<env>: factor}, "
+                "criticality: {<criticality>: factor}}, each 0.1-10 (default 1), multiplying the "
+                "days for findings on systems with that environment and criticality, rounded up."
+            ),
+            "additionalProperties": True,
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -625,6 +733,7 @@ def _register_paths(spec, app):
 # ---------------------------------------------------------------------------
 # App integration
 # ---------------------------------------------------------------------------
+
 
 def init_openapi(app):
     """Register OpenAPI JSON endpoint and Swagger UI with the Flask app."""

@@ -46,7 +46,7 @@ MIGRATABLE_STATES = frozenset({"fresh", "behind"})
 @dataclass
 class SchemaStatus:
     ok: bool = True
-    state: str = "ok"          # ok | fresh | unversioned | behind | drifted | error
+    state: str = "ok"  # ok | fresh | unversioned | behind | drifted | error
     detail: str = ""
     pending: list[str] = field(default_factory=list)
 
@@ -94,7 +94,7 @@ def _metadata_drift(connection) -> list[str]:
     described: list[str] = []
     for diff in diffs:
         # Entries are either a tuple or a list of tuples (for multi-part changes).
-        for entry in (diff if isinstance(diff, list) else [diff]):
+        for entry in diff if isinstance(diff, list) else [diff]:
             if not isinstance(entry, tuple) or not entry:
                 continue
             kind = entry[0]
@@ -125,7 +125,8 @@ def verify_schema(app, *, auto_upgrade_fresh: bool = True) -> SchemaStatus:
             # blocking, so `flask db revision --autogenerate` can run.
             if head is None:
                 return SchemaStatus(
-                    ok=False, state="fresh",
+                    ok=False,
+                    state="fresh",
                     detail="No migrations found. Generate one with 'flask db revision --autogenerate'.",
                 )
 
@@ -138,7 +139,8 @@ def verify_schema(app, *, auto_upgrade_fresh: bool = True) -> SchemaStatus:
             if not app_tables:
                 if not auto_upgrade_fresh:
                     return SchemaStatus(
-                        ok=False, state="fresh",
+                        ok=False,
+                        state="fresh",
                         detail="Database is empty. Run 'flask db upgrade' to create the schema.",
                     )
                 logger.info("Empty database detected — applying migrations to %s", head)
@@ -148,7 +150,8 @@ def verify_schema(app, *, auto_upgrade_fresh: bool = True) -> SchemaStatus:
             # --- tables but no alembic_version ---------------------------------
             if current is None:
                 return SchemaStatus(
-                    ok=False, state="unversioned",
+                    ok=False,
+                    state="unversioned",
                     detail=(
                         "Database has tables but no Alembic revision, so its schema version is "
                         "unknown. If it matches the current models, run "
@@ -158,17 +161,12 @@ def verify_schema(app, *, auto_upgrade_fresh: bool = True) -> SchemaStatus:
 
             # --- behind head ----------------------------------------------------
             if current != head:
-                pending = [
-                    rev.revision
-                    for rev in script.iterate_revisions(head, current)
-                    if rev.revision != current
-                ]
+                pending = [rev.revision for rev in script.iterate_revisions(head, current) if rev.revision != current]
                 return SchemaStatus(
-                    ok=False, state="behind", pending=pending,
-                    detail=(
-                        f"Database is at revision {current}, models expect {head}. "
-                        "Run 'flask db upgrade'."
-                    ),
+                    ok=False,
+                    state="behind",
+                    pending=pending,
+                    detail=(f"Database is at revision {current}, models expect {head}. Run 'flask db upgrade'."),
                 )
 
             # --- version matches; verify the actual columns ---------------------
@@ -176,7 +174,9 @@ def verify_schema(app, *, auto_upgrade_fresh: bool = True) -> SchemaStatus:
                 drift = _metadata_drift(connection)
             if drift:
                 return SchemaStatus(
-                    ok=False, state="drifted", pending=drift,
+                    ok=False,
+                    state="drifted",
+                    pending=drift,
                     detail=(
                         "Database is at the expected revision but does not match the models. "
                         "A model change probably shipped without a migration."
@@ -213,11 +213,13 @@ def install_schema_guard(app, status: SchemaStatus) -> None:
             return None
         if not request.path.startswith("/api/"):
             return None
-        response = jsonify({
-            "error": "Database schema is out of date",
-            "detail": status.detail,
-            "state": status.state,
-        })
+        response = jsonify(
+            {
+                "error": "Database schema is out of date",
+                "detail": status.detail,
+                "state": status.state,
+            }
+        )
         response.status_code = 503
         response.headers["Retry-After"] = "30"
         return response

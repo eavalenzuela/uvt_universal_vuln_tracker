@@ -6,7 +6,12 @@ from backend.services.team_scope import add_membership, ensure_default_team
 
 def _make_user(app, role="Admin"):
     with app.app_context():
-        u = User(username=f"u_{role.lower()}", email=f"{role.lower()}@example.com", password_hash=hash_password("pw"), role=role)
+        u = User(
+            username=f"u_{role.lower()}",
+            email=f"{role.lower()}@example.com",
+            password_hash=hash_password("pw"),
+            role=role,
+        )
         db.session.add(u)
         db.session.flush()
         add_membership(u.id, ensure_default_team().id)  # an Admin's assignment
@@ -26,9 +31,11 @@ def test_control_crud(app, client):
     headers = _headers(admin)
 
     # Create
-    resp = client.post("/api/controls", headers=headers, json={
-        "name": "AC-1", "framework": "NIST 800-53", "description": "Access control policy"
-    })
+    resp = client.post(
+        "/api/controls",
+        headers=headers,
+        json={"name": "AC-1", "framework": "NIST 800-53", "description": "Access control policy"},
+    )
     assert resp.status_code == 201
     control = resp.get_json()
     assert control["name"] == "AC-1"

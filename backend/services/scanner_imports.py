@@ -74,12 +74,15 @@ def _float_or_none(value: Any) -> float | None:
 # Nessus (.nessus XML)
 # ---------------------------------------------------------------------------
 
+
 def _nessus_host_asset(host) -> AssetRef:
     props = {tag.attrib.get("name"): (tag.text or "").strip() for tag in host.findall("HostProperties/tag")}
     name = (host.attrib.get("name") or "").strip()
     ip = props.get("host-ip") or (name if _looks_like_ip(name) else None)
     fqdn = props.get("host-fqdn") or None
-    hostname = props.get("hostname") or props.get("netbios-name") or (name if name and not _looks_like_ip(name) else None)
+    hostname = (
+        props.get("hostname") or props.get("netbios-name") or (name if name and not _looks_like_ip(name) else None)
+    )
     return AssetRef(
         system_type="host",
         name=fqdn or hostname or name or ip,
@@ -255,6 +258,7 @@ def parse_qualys_csv(csv_bytes: bytes) -> Iterable[NormalizedVuln]:
 # Trivy JSON (reuses webhook parser so behavior stays identical)
 # ---------------------------------------------------------------------------
 
+
 def parse_trivy_json(json_bytes: bytes) -> Iterable[NormalizedVuln]:
     import json
 
@@ -287,6 +291,7 @@ def _aws_parser(kind: str):
             yield from parse_aws_bytes(kind, file_bytes)
         except AwsPayloadError as exc:
             raise ScannerImportError(str(exc)) from exc
+
     return parse
 
 

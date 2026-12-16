@@ -107,8 +107,7 @@ def compare_product_version_components(from_product_version_id: int, to_product_
 
 def _load_components(product_version_id: int) -> list[_ComparableComponent]:
     rows = (
-        SoftwareComponent.query
-        .filter_by(product_version_id=product_version_id)
+        SoftwareComponent.query.filter_by(product_version_id=product_version_id)
         .order_by(asc(SoftwareComponent.ecosystem), asc(SoftwareComponent.name), asc(SoftwareComponent.version))
         .all()
     )
@@ -128,7 +127,9 @@ def _load_components(product_version_id: int) -> list[_ComparableComponent]:
     ]
 
 
-def _group_by_name_and_ecosystem(components: list[_ComparableComponent]) -> dict[tuple[str, str], list[_ComparableComponent]]:
+def _group_by_name_and_ecosystem(
+    components: list[_ComparableComponent],
+) -> dict[tuple[str, str], list[_ComparableComponent]]:
     grouped: dict[tuple[str, str], list[_ComparableComponent]] = defaultdict(list)
     for component in components:
         grouped[_component_group_key(component)].append(component)
@@ -166,7 +167,9 @@ def _component_json(component: _ComparableComponent) -> dict[str, Any]:
     }
 
 
-def _component_change(old_component: _ComparableComponent, new_component: _ComparableComponent) -> dict[str, Any] | None:
+def _component_change(
+    old_component: _ComparableComponent, new_component: _ComparableComponent
+) -> dict[str, Any] | None:
     changed_fields: dict[str, dict[str, Any]] = {}
     for field in ("version", "purl", "cpe", "bom_ref", "component_type"):
         old_value = getattr(old_component, field)
@@ -188,7 +191,9 @@ def _component_change(old_component: _ComparableComponent, new_component: _Compa
     }
 
 
-def _component_version_delta(old_component: _ComparableComponent, new_component: _ComparableComponent) -> dict[str, Any] | None:
+def _component_version_delta(
+    old_component: _ComparableComponent, new_component: _ComparableComponent
+) -> dict[str, Any] | None:
     if old_component.version == new_component.version:
         return None
 
@@ -274,14 +279,16 @@ def _dependency_delta(
             or old_dep.is_direct != new_dep.is_direct
             or (old_dep.dependency_path or "") != (new_dep.dependency_path or "")
         ):
-            changed.append({
-                "edge": {
-                    "parent": edge_key[0],
-                    "child": edge_key[1],
-                },
-                "from": _dependency_json(old_dep, from_component_index),
-                "to": _dependency_json(new_dep, to_component_index),
-            })
+            changed.append(
+                {
+                    "edge": {
+                        "parent": edge_key[0],
+                        "child": edge_key[1],
+                    },
+                    "from": _dependency_json(old_dep, from_component_index),
+                    "to": _dependency_json(new_dep, to_component_index),
+                }
+            )
 
     return {
         "added": added,

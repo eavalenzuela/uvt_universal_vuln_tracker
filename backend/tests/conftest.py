@@ -118,8 +118,13 @@ def auth_header():
 def sample_product_version(app, admin_user):
     with app.app_context():
         from backend.services.team_scope import ensure_default_team
-        product = Product(name="Widget", description="Representative test product", created_by=admin_user.id,
-                          team_id=ensure_default_team().id)
+
+        product = Product(
+            name="Widget",
+            description="Representative test product",
+            created_by=admin_user.id,
+            team_id=ensure_default_team().id,
+        )
         db.session.add(product)
         db.session.flush()
 
@@ -189,9 +194,13 @@ def sample_findings(app, admin_user, sample_vulnerabilities, sample_product_vers
         statuses = ("Open", "In Progress", "Resolved")
         findings = [
             Finding(
-                vulnerability_id=v.id, system_id=system.id, team_id=team.id, status=status,
+                vulnerability_id=v.id,
+                system_id=system.id,
+                team_id=team.id,
+                status=status,
                 assigned_to=admin_user.id if i == 0 else None,
-                first_seen_at=now - timedelta(days=3), updated_at=now - timedelta(days=i + 1),
+                first_seen_at=now - timedelta(days=3),
+                updated_at=now - timedelta(days=i + 1),
                 resolved_at=now - timedelta(days=1) if status == "Resolved" else None,
             )
             for i, (v, status) in enumerate(zip(sample_vulnerabilities, statuses))

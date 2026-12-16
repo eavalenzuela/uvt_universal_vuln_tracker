@@ -23,6 +23,7 @@ from backend.services.team_scope import ensure_default_team
 
 # ── pure helpers ──────────────────────────────────────────────────────────
 
+
 def test_escape_like_escapes_sql_wildcards():
     assert escape_like("a_b") == r"a\_b"
     assert escape_like("100%") == r"100\%"
@@ -66,6 +67,7 @@ def test_live_notification_sent_at_is_valid_iso():
 
 # ── component filter (DISTINCT-on-json regression) ────────────────────────
 
+
 def _make_component_vuln(app, admin_user):
     with app.app_context():
         product = Product(name="CompProduct", created_by=admin_user.id, team_id=ensure_default_team().id)
@@ -75,7 +77,10 @@ def _make_component_vuln(app, admin_user):
         db.session.add(pv)
         db.session.flush()
         vuln = Vulnerability(
-            cve_id="CVE-2026-9001", title="Component vuln", severity="High", created_by=admin_user.id,
+            cve_id="CVE-2026-9001",
+            title="Component vuln",
+            severity="High",
+            created_by=admin_user.id,
         )
         db.session.add(vuln)
         db.session.flush()
@@ -85,10 +90,14 @@ def _make_component_vuln(app, admin_user):
             comp = SoftwareComponent(product_version_id=pv.id, name="leftpad", version=ver, ecosystem="npm")
             db.session.add(comp)
             db.session.flush()
-            db.session.add(VulnerabilityComponent(
-                vulnerability_id=vuln.id, component_id=comp.id,
-                source=f"src{idx}", match_type="purl",
-            ))
+            db.session.add(
+                VulnerabilityComponent(
+                    vulnerability_id=vuln.id,
+                    component_id=comp.id,
+                    source=f"src{idx}",
+                    match_type="purl",
+                )
+            )
         db.session.commit()
         return vuln.id
 
@@ -108,6 +117,7 @@ def test_component_filter_returns_vuln_once(app, client, admin_user, auth_header
 
 # ── global search route + LIKE escaping ───────────────────────────────────
 
+
 def test_global_search_route_and_wildcard_escaping(app, client, admin_user, auth_header, sample_vulnerabilities):
     # The route resolves at /api/search (not the old doubled /api/api/search).
     resp = client.get("/api/search?q=Critical", headers=auth_header(admin_user))
@@ -123,6 +133,7 @@ def test_global_search_route_and_wildcard_escaping(app, client, admin_user, auth
 
 
 # ── last-admin lockout guard ──────────────────────────────────────────────
+
 
 def test_cannot_demote_or_deactivate_last_admin(app, client, admin_user, auth_header):
     headers = auth_header(admin_user)

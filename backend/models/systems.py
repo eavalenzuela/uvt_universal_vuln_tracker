@@ -6,6 +6,7 @@ vulnerabilities in their code; systems are where software is deployed and
 where a vulnerability becomes a *finding*. See
 docs/plans/v4-vulnerabilities-findings-systems.md.
 """
+
 from datetime import datetime, timezone
 
 from ..database import db, TZDateTime
@@ -58,7 +59,12 @@ class System(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     team = db.relationship("Team", foreign_keys=[team_id])
     owner = db.relationship("User", foreign_keys=[owner_id])
@@ -77,7 +83,9 @@ class SystemDeployment(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     system_id = db.Column(db.Integer, db.ForeignKey("systems.id", ondelete="CASCADE"), nullable=False, index=True)
-    product_version_id = db.Column(db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    product_version_id = db.Column(
+        db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     notes = db.Column(db.Text)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

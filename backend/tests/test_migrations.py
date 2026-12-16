@@ -72,7 +72,7 @@ def test_migrations_match_models(migrated_app):
     assert diff == [], (
         "Database schema built from migrations does not match the models.\n"
         "Generate a revision with:\n"
-        "  flask db revision --autogenerate -m \"<describe the change>\"\n\n"
+        '  flask db revision --autogenerate -m "<describe the change>"\n\n'
         f"Differences: {diff}"
     )
 
@@ -88,8 +88,16 @@ def test_migrated_schema_has_expected_tables(migrated_app):
     with migrated_app.app_context():
         tables = set(inspect(db.engine).get_table_names())
 
-    for expected in ("users", "vulnerabilities", "products", "teams", "systems", "findings",
-                     "webhook_endpoints", "alembic_version"):
+    for expected in (
+        "users",
+        "vulnerabilities",
+        "products",
+        "teams",
+        "systems",
+        "findings",
+        "webhook_endpoints",
+        "alembic_version",
+    ):
         assert expected in tables, f"migrations did not create {expected!r}"
 
 
@@ -118,9 +126,20 @@ def test_v3_workflow_is_gone_from_vulnerabilities(migrated_app):
         checks = {c["name"] for c in insp.get_check_constraints("vulnerabilities")}
         fk_cols = {tuple(fk["constrained_columns"]) for fk in insp.get_foreign_keys("vulnerabilities")}
 
-    gone = {"status", "sla_due_at", "resolved_at", "risk_accepted", "risk_accepted_at", "risk_accepted_until",
-            "risk_accepted_by", "risk_acceptance_reason", "is_merged", "merged_into_id", "merge_metadata_json",
-            "assigned_to"}
+    gone = {
+        "status",
+        "sla_due_at",
+        "resolved_at",
+        "risk_accepted",
+        "risk_accepted_at",
+        "risk_accepted_until",
+        "risk_accepted_by",
+        "risk_acceptance_reason",
+        "is_merged",
+        "merged_into_id",
+        "merge_metadata_json",
+        "assigned_to",
+    }
     assert not (gone & vuln_cols), sorted(gone & vuln_cols)
     assert {"team_id", "created_by", "severity", "epss_score"} <= vuln_cols
     assert "ck_vulnerabilities_status" not in checks
@@ -148,23 +167,33 @@ def test_0010_gives_teamless_products_a_team_and_shares_cves(migrated_app):
         downgrade(revision="0009")
         with db.engine.begin() as conn:
             conn.execute(text("DELETE FROM teams WHERE slug = 'default'"))
-            conn.execute(text(
-                "INSERT INTO teams (name, slug, is_default, created_at, updated_at) "
-                "VALUES ('Alpha', 'alpha', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+            conn.execute(
+                text(
+                    "INSERT INTO teams (name, slug, is_default, created_at, updated_at) "
+                    "VALUES ('Alpha', 'alpha', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
             alpha = conn.execute(text("SELECT id FROM teams WHERE slug = 'alpha'")).scalar()
             # Through the model tables, so their Python-side defaults fill in.
             from backend.models import Product, Vulnerability
+
             conn.execute(Product.__table__.insert().values(name="Orphan", team_id=None))
-            conn.execute(Vulnerability.__table__.insert(), [
-                {"title": "Lib bug", "cve_id": "CVE-2026-0010", "team_id": alpha},
-                {"title": "Our check", "cve_id": None, "team_id": alpha},
-            ])
+            conn.execute(
+                Vulnerability.__table__.insert(),
+                [
+                    {"title": "Lib bug", "cve_id": "CVE-2026-0010", "team_id": alpha},
+                    {"title": "Our check", "cve_id": None, "team_id": alpha},
+                ],
+            )
         upgrade(revision="0010")
         with db.engine.connect() as conn:
             default_id = conn.execute(text("SELECT id FROM teams WHERE slug = 'default'")).scalar()
             assert default_id is not None
             assert conn.execute(text("SELECT team_id FROM products WHERE name = 'Orphan'")).scalar() == default_id
-            assert conn.execute(text("SELECT team_id FROM vulnerabilities WHERE cve_id = 'CVE-2026-0010'")).scalar() is None
+            assert (
+                conn.execute(text("SELECT team_id FROM vulnerabilities WHERE cve_id = 'CVE-2026-0010'")).scalar()
+                is None
+            )
             assert conn.execute(text("SELECT team_id FROM vulnerabilities WHERE title = 'Our check'")).scalar() == alpha
         cols = {c["name"]: c for c in inspect(db.engine).get_columns("products")}
         assert cols["team_id"]["nullable"] is False
@@ -179,40 +208,62 @@ def test_0011_gives_existing_notes_a_team(migrated_app):
         downgrade(revision="0010")
         with db.engine.begin() as conn:
             for slug in ("alpha", "bravo"):
-                conn.execute(text(
-                    "INSERT INTO teams (name, slug, is_default, created_at, updated_at) "
-                    f"VALUES ('{slug}', '{slug}', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+                conn.execute(
+                    text(
+                        "INSERT INTO teams (name, slug, is_default, created_at, updated_at) "
+                        f"VALUES ('{slug}', '{slug}', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    )
+                )
             alpha = conn.execute(text("SELECT id FROM teams WHERE slug = 'alpha'")).scalar()
             bravo = conn.execute(text("SELECT id FROM teams WHERE slug = 'bravo'")).scalar()
             from backend.models import User, UserTeam, Vulnerability
-            conn.execute(User.__table__.insert(), [
-                {"username": "member", "email": "m@example.com", "password_hash": "x", "role": "Analyst"},
-                {"username": "loner", "email": "l@example.com", "password_hash": "x", "role": "Analyst"},
-            ])
+
+            conn.execute(
+                User.__table__.insert(),
+                [
+                    {"username": "member", "email": "m@example.com", "password_hash": "x", "role": "Analyst"},
+                    {"username": "loner", "email": "l@example.com", "password_hash": "x", "role": "Analyst"},
+                ],
+            )
             member = conn.execute(text("SELECT id FROM users WHERE username = 'member'")).scalar()
             loner = conn.execute(text("SELECT id FROM users WHERE username = 'loner'")).scalar()
-            conn.execute(UserTeam.__table__.insert(), [
-                {"user_id": member, "team_id": alpha, "is_default": False},
-                {"user_id": member, "team_id": bravo, "is_default": True},
-            ])
-            conn.execute(Vulnerability.__table__.insert(), [
-                {"title": "Lib bug", "cve_id": "CVE-2026-0011", "team_id": None},
-                {"title": "Our check", "cve_id": None, "team_id": alpha},
-            ])
+            conn.execute(
+                UserTeam.__table__.insert(),
+                [
+                    {"user_id": member, "team_id": alpha, "is_default": False},
+                    {"user_id": member, "team_id": bravo, "is_default": True},
+                ],
+            )
+            conn.execute(
+                Vulnerability.__table__.insert(),
+                [
+                    {"title": "Lib bug", "cve_id": "CVE-2026-0011", "team_id": None},
+                    {"title": "Our check", "cve_id": None, "team_id": alpha},
+                ],
+            )
             cve = conn.execute(text("SELECT id FROM vulnerabilities WHERE cve_id = 'CVE-2026-0011'")).scalar()
             advisory = conn.execute(text("SELECT id FROM vulnerabilities WHERE title = 'Our check'")).scalar()
-            for author, vuln, body in ((member, cve, "on cve"), (member, advisory, "on advisory"), (loner, cve, "loner")):
-                conn.execute(text(
-                    "INSERT INTO vulnerability_comments (vulnerability_id, author_id, body, created_at, updated_at) "
-                    "VALUES (:v, :a, :b, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"), {"v": vuln, "a": author, "b": body})
+            for author, vuln, body in (
+                (member, cve, "on cve"),
+                (member, advisory, "on advisory"),
+                (loner, cve, "loner"),
+            ):
+                conn.execute(
+                    text(
+                        "INSERT INTO vulnerability_comments (vulnerability_id, author_id, body, created_at, updated_at) "
+                        "VALUES (:v, :a, :b, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"v": vuln, "a": author, "b": body},
+                )
         upgrade(revision="0011")
         with db.engine.connect() as conn:
             teams = dict(conn.execute(text("SELECT body, team_id FROM vulnerability_comments")).all())
         assert teams == {"on cve": bravo, "on advisory": alpha, "loner": None}
 
 
-@pytest.mark.skipif(not (os.getenv("UVT_TEST_DATABASE_URL") or "").startswith("postgresql"),
-                    reason="the migration lock is PostgreSQL's")
+@pytest.mark.skipif(
+    not (os.getenv("UVT_TEST_DATABASE_URL") or "").startswith("postgresql"), reason="the migration lock is PostgreSQL's"
+)
 def test_concurrent_upgrades_take_turns(monkeypatch):
     """v4.15.0: every Kubernetes pod migrates in an init container, so several
     `flask db upgrade` processes can start on an empty database at once. The
@@ -230,13 +281,26 @@ def test_concurrent_upgrades_take_turns(monkeypatch):
     with admin.connect() as conn:
         conn.execute(text(f'CREATE DATABASE "{name}"'))
     url = base.set(database=name).render_as_string(hide_password=False)
-    env = {**os.environ, "DATABASE_URL": url, "FLASK_APP": "backend.uvt_app", "FLASK_ENV": "testing",
-           "DB_AUTO_UPGRADE_FRESH": "false"}  # only the explicit upgrades migrate
+    env = {
+        **os.environ,
+        "DATABASE_URL": url,
+        "FLASK_APP": "backend.uvt_app",
+        "FLASK_ENV": "testing",
+        "DB_AUTO_UPGRADE_FRESH": "false",
+    }  # only the explicit upgrades migrate
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     try:
-        procs = [subprocess.Popen([sys.executable, "-m", "flask", "db", "upgrade"], cwd=root, env=env,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                 for _ in range(3)]
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-m", "flask", "db", "upgrade"],
+                cwd=root,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            for _ in range(3)
+        ]
         outputs = [p.communicate(timeout=180)[0] for p in procs]
         assert [p.returncode for p in procs] == [0, 0, 0], outputs
         # Exactly one of them ran the revisions; the others found head.
@@ -268,9 +332,7 @@ def test_concurrent_upgrades_take_turns(monkeypatch):
         ("unversioned", True, "ERROR"),
     ],
 )
-def test_schema_guard_quiet_only_for_what_a_migration_run_fixes(
-    monkeypatch, caplog, state, migration_run, level
-):
+def test_schema_guard_quiet_only_for_what_a_migration_run_fixes(monkeypatch, caplog, state, migration_run, level):
     from flask import Flask
 
     from backend.schema_guard import SchemaStatus, install_schema_guard
@@ -299,7 +361,8 @@ def test_migrating_leaves_app_logging_alone(migrated_app):
     import logging
 
     names = [
-        name for name, obj in logging.Logger.manager.loggerDict.items()
+        name
+        for name, obj in logging.Logger.manager.loggerDict.items()
         if name.startswith("backend") and isinstance(obj, logging.Logger)
     ]
     assert names

@@ -6,6 +6,7 @@ versions it affects. These helpers add those numbers to the catalog list and
 detail, scoped to the caller's teams, so one team never learns how many
 systems another team has.
 """
+
 from __future__ import annotations
 
 from sqlalchemy import func
@@ -49,13 +50,21 @@ def finding_stats_for(vuln_ids, user) -> dict[int, dict]:
             entry["open_findings"] += count
     # Distinct systems across both open statuses needs its own count (a system
     # can have one Open and one In Progress finding for the same CVE).
-    systems = team_scope(
-        db.session.query(Finding.vulnerability_id, func.count(func.distinct(Finding.system_id)))
-        .filter(Finding.vulnerability_id.in_(ids), Finding.status.in_(OPEN_FINDING_STATUSES)),
-        Finding, user,
-    ).group_by(Finding.vulnerability_id).all()
+    systems = (
+        team_scope(
+            db.session.query(Finding.vulnerability_id, func.count(func.distinct(Finding.system_id))).filter(
+                Finding.vulnerability_id.in_(ids), Finding.status.in_(OPEN_FINDING_STATUSES)
+            ),
+            Finding,
+            user,
+        )
+        .group_by(Finding.vulnerability_id)
+        .all()
+    )
     for vuln_id, n in systems:
-        out.setdefault(vuln_id, {"open_findings": 0, "total_findings": 0, "affected_systems": 0})["affected_systems"] = n
+        out.setdefault(vuln_id, {"open_findings": 0, "total_findings": 0, "affected_systems": 0})[
+            "affected_systems"
+        ] = n
     return out
 
 

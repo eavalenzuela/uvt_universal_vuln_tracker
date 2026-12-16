@@ -513,41 +513,54 @@ def list_product_vulnerabilities(product_id: int):
             db.session.query(SystemDeployment.product_version_id, func.count(SystemDeployment.id))
             .join(System, System.id == SystemDeployment.system_id)
             .filter(SystemDeployment.product_version_id.in_(version_ids) if version_ids else False),
-            System, getattr(request, "user", None),
-        ).group_by(SystemDeployment.product_version_id).all()
+            System,
+            getattr(request, "user", None),
+        )
+        .group_by(SystemDeployment.product_version_id)
+        .all()
     )
     policy = get_sla_policy()
     by_version: dict[int, list] = {vid: [] for vid in version_ids}
     for link, vuln in links:
-        by_version[link.product_version_id].append({
-            "id": link.id,
-            "affected": bool(link.affected),
-            "fixed_in_version": link.fixed_in_version,
-            "mitigation_status": link.mitigation_status,
-            "notes": link.notes,
-            **app_link_json(link, policy),
-            "vulnerability": {
-                "id": vuln.id,
-                "cve_id": vuln.cve_id,
-                "title": vuln.title,
-                "severity": vuln.severity,
-                "cvss_score": float(vuln.cvss_score) if vuln.cvss_score is not None else None,
-                "epss_score": float(vuln.epss_score) if vuln.epss_score is not None else None,
-                "known_exploited": bool(vuln.known_exploited),
-            },
-        })
+        by_version[link.product_version_id].append(
+            {
+                "id": link.id,
+                "affected": bool(link.affected),
+                "fixed_in_version": link.fixed_in_version,
+                "mitigation_status": link.mitigation_status,
+                "notes": link.notes,
+                **app_link_json(link, policy),
+                "vulnerability": {
+                    "id": vuln.id,
+                    "cve_id": vuln.cve_id,
+                    "title": vuln.title,
+                    "severity": vuln.severity,
+                    "cvss_score": float(vuln.cvss_score) if vuln.cvss_score is not None else None,
+                    "epss_score": float(vuln.epss_score) if vuln.epss_score is not None else None,
+                    "known_exploited": bool(vuln.known_exploited),
+                },
+            }
+        )
     rank = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1}
     out = []
     for v in versions:
-        rows = sorted(by_version[v.id], key=lambda r: (not r["affected"], -rank.get(r["vulnerability"]["severity"], 0),
-                                                         r["vulnerability"]["cve_id"] or ""))
-        out.append({
-            "product_version_id": v.id,
-            "version": v.version,
-            "release_date": v.release_date.isoformat() if v.release_date else None,
-            "is_active": bool(v.is_active),
-            "deployed_systems": deployed.get(v.id, 0),
-            "affected_count": sum(1 for r in rows if r["affected"]),
-            "items": rows,
-        })
+        rows = sorted(
+            by_version[v.id],
+            key=lambda r: (
+                not r["affected"],
+                -rank.get(r["vulnerability"]["severity"], 0),
+                r["vulnerability"]["cve_id"] or "",
+            ),
+        )
+        out.append(
+            {
+                "product_version_id": v.id,
+                "version": v.version,
+                "release_date": v.release_date.isoformat() if v.release_date else None,
+                "is_active": bool(v.is_active),
+                "deployed_systems": deployed.get(v.id, 0),
+                "affected_count": sum(1 for r in rows if r["affected"]),
+                "items": rows,
+            }
+        )
     return jsonify({"product_id": product.id, "versions": out})

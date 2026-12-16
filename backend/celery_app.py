@@ -30,17 +30,19 @@ from celery.schedules import crontab
 celery = Celery("uvt", include=["backend.tasks"])
 
 # Sensible defaults — overridden by init_celery() when the Flask app boots.
-celery.config_from_object({
-    "broker_url": "redis://localhost:6379/1",
-    "result_backend": "redis://localhost:6379/2",
-    "task_serializer": "json",
-    "result_serializer": "json",
-    "accept_content": ["json"],
-    "task_track_started": True,
-    "result_expires": 86400,
-    "task_acks_late": True,
-    "worker_prefetch_multiplier": 1,
-})
+celery.config_from_object(
+    {
+        "broker_url": "redis://localhost:6379/1",
+        "result_backend": "redis://localhost:6379/2",
+        "task_serializer": "json",
+        "result_serializer": "json",
+        "accept_content": ["json"],
+        "task_track_started": True,
+        "result_expires": 86400,
+        "task_acks_late": True,
+        "worker_prefetch_multiplier": 1,
+    }
+)
 
 # Recurring work. celery-beat previously ran with no schedule at all, so the
 # service was a no-op: nothing was ever scheduled, and the documented

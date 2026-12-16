@@ -29,6 +29,7 @@ from backend.models import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture()
 def default_team(app):
     with app.app_context():
@@ -85,6 +86,7 @@ def _seed_vuln(app, *, team_id: int | None, title: str, cve_id: str | None) -> i
 # 1. Default-team posture: existing behavior unchanged.
 # ---------------------------------------------------------------------------
 
+
 def test_every_user_lands_in_default_team(app, user_factory, default_team):
     user = user_factory(role="Analyst")
     with app.app_context():
@@ -93,7 +95,9 @@ def test_every_user_lands_in_default_team(app, user_factory, default_team):
         assert memberships[0].team_id == default_team.id
 
 
-def test_listing_products_returns_default_team_products(app, client, user_factory, auth_header, admin_user, default_team):
+def test_listing_products_returns_default_team_products(
+    app, client, user_factory, auth_header, admin_user, default_team
+):
     user = user_factory(role="Analyst")
     _seed_product(app, team_id=default_team.id, name="Widget", admin_user=admin_user)
     resp = client.get("/api/products", headers=auth_header(user))
@@ -106,8 +110,14 @@ def test_listing_products_returns_default_team_products(app, client, user_factor
 # 2. Cross-team deny.
 # ---------------------------------------------------------------------------
 
+
 def test_user_in_team_a_cannot_see_team_b_products(
-    app, client, user_factory, auth_header, admin_user, two_teams,
+    app,
+    client,
+    user_factory,
+    auth_header,
+    admin_user,
+    two_teams,
 ):
     team_a, team_b = two_teams
     user = user_factory(role="Analyst")
@@ -149,6 +159,7 @@ def test_user_in_team_a_cannot_see_team_b_vulns(app, client, user_factory, auth_
 # 3. Admin bypass.
 # ---------------------------------------------------------------------------
 
+
 def test_admin_sees_every_team(app, client, admin_user, auth_header, two_teams):
     team_a, team_b = two_teams
     _seed_product(app, team_id=team_a.id, name="AlphaProduct", admin_user=admin_user)
@@ -165,8 +176,13 @@ def test_admin_sees_every_team(app, client, admin_user, auth_header, two_teams):
 # 4. X-UVT-Team-Id for writes.
 # ---------------------------------------------------------------------------
 
+
 def test_create_product_stamps_active_team_from_header(
-    app, client, user_factory, auth_header, two_teams,
+    app,
+    client,
+    user_factory,
+    auth_header,
+    two_teams,
 ):
     team_a, _team_b = two_teams
     user = user_factory(role="Analyst")
@@ -183,7 +199,11 @@ def test_create_product_stamps_active_team_from_header(
 
 
 def test_non_admin_cannot_stamp_product_to_team_they_dont_belong_to(
-    app, client, user_factory, auth_header, two_teams,
+    app,
+    client,
+    user_factory,
+    auth_header,
+    two_teams,
 ):
     team_a, team_b = two_teams
     user = user_factory(role="Analyst")
@@ -202,6 +222,7 @@ def test_non_admin_cannot_stamp_product_to_team_they_dont_belong_to(
 # 5. Shared-pool vulns (team_id IS NULL) are visible to everyone.
 # ---------------------------------------------------------------------------
 
+
 def test_shared_vulns_visible_to_everyone(app, client, user_factory, auth_header, two_teams):
     team_a, _team_b = two_teams
     user = user_factory(role="Analyst")
@@ -218,6 +239,7 @@ def test_shared_vulns_visible_to_everyone(app, client, user_factory, auth_header
 # ---------------------------------------------------------------------------
 # Teams CRUD smoke
 # ---------------------------------------------------------------------------
+
 
 def test_admin_can_create_and_list_teams(client, admin_user, auth_header):
     resp = client.post(
@@ -261,19 +283,28 @@ def test_me_teams_reports_current_team(client, user_factory, auth_header, defaul
 # Per-resource isolation: each retrofitted endpoint proves cross-team deny.
 # ---------------------------------------------------------------------------
 
+
 def test_notification_rules_cross_team_invisible(app, client, user_factory, auth_header, admin_user, two_teams):
     team_a, team_b = two_teams
     with app.app_context():
-        db.session.add_all([
-            NotificationRule(
-                name="a-rule", delivery_adapter="slack", severity_threshold="Medium",
-                created_by=admin_user.id, team_id=team_a.id,
-            ),
-            NotificationRule(
-                name="b-rule", delivery_adapter="slack", severity_threshold="Medium",
-                created_by=admin_user.id, team_id=team_b.id,
-            ),
-        ])
+        db.session.add_all(
+            [
+                NotificationRule(
+                    name="a-rule",
+                    delivery_adapter="slack",
+                    severity_threshold="Medium",
+                    created_by=admin_user.id,
+                    team_id=team_a.id,
+                ),
+                NotificationRule(
+                    name="b-rule",
+                    delivery_adapter="slack",
+                    severity_threshold="Medium",
+                    created_by=admin_user.id,
+                    team_id=team_b.id,
+                ),
+            ]
+        )
         db.session.commit()
 
     admin_in_a = user_factory(role="Admin", username="admin_in_a")
@@ -297,16 +328,24 @@ def test_notification_rules_non_admin_deny(app, client, user_factory, auth_heade
 def test_webhooks_cross_team_invisible(app, client, user_factory, auth_header, admin_user, two_teams):
     team_a, team_b = two_teams
     with app.app_context():
-        db.session.add_all([
-            WebhookEndpoint(
-                name="a-hook", source_type="generic",
-                secret_hash="a" * 64, owner_id=admin_user.id, team_id=team_a.id,
-            ),
-            WebhookEndpoint(
-                name="b-hook", source_type="generic",
-                secret_hash="b" * 64, owner_id=admin_user.id, team_id=team_b.id,
-            ),
-        ])
+        db.session.add_all(
+            [
+                WebhookEndpoint(
+                    name="a-hook",
+                    source_type="generic",
+                    secret_hash="a" * 64,
+                    owner_id=admin_user.id,
+                    team_id=team_a.id,
+                ),
+                WebhookEndpoint(
+                    name="b-hook",
+                    source_type="generic",
+                    secret_hash="b" * 64,
+                    owner_id=admin_user.id,
+                    team_id=team_b.id,
+                ),
+            ]
+        )
         db.session.commit()
 
     # Build a team-A admin so team_scope applies (Admins bypass, so a team-A
@@ -395,10 +434,12 @@ def test_product_versions_list_scoped_by_parent_team(app, client, user_factory, 
     pid_a = _seed_product(app, team_id=team_a.id, name="A-Prod", admin_user=admin_user)
     pid_b = _seed_product(app, team_id=team_b.id, name="B-Prod", admin_user=admin_user)
     with app.app_context():
-        db.session.add_all([
-            ProductVersion(product_id=pid_a, version="1.0.0"),
-            ProductVersion(product_id=pid_b, version="2.0.0"),
-        ])
+        db.session.add_all(
+            [
+                ProductVersion(product_id=pid_a, version="1.0.0"),
+                ProductVersion(product_id=pid_b, version="2.0.0"),
+            ]
+        )
         db.session.commit()
 
     user = user_factory(role="Analyst")
@@ -457,9 +498,13 @@ def test_attach_cross_team_product_version_is_blocked(app, client, user_factory,
     assert resp.status_code == 200
     assert resp.get_json()["added"] == 0  # cross-team version silently skipped
     with app.app_context():
-        assert VulnerabilityVersion.query.filter_by(
-            vulnerability_id=vid, product_version_id=pv_id,
-        ).first() is None
+        assert (
+            VulnerabilityVersion.query.filter_by(
+                vulnerability_id=vid,
+                product_version_id=pv_id,
+            ).first()
+            is None
+        )
 
     # Admins bypass team scoping and can still attach it.
     resp_admin = client.post(

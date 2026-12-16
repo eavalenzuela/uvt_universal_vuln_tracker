@@ -77,7 +77,12 @@ def update_branding():
         row.footer_text = text
 
     db.session.flush()  # a first save creates the row
-    record_audit("branding.update", "organization_branding", row.id, new_values={"primary_color": row.primary_color, "footer_text": row.footer_text})
+    record_audit(
+        "branding.update",
+        "organization_branding",
+        row.id,
+        new_values={"primary_color": row.primary_color, "footer_text": row.footer_text},
+    )
     db.session.commit()
     return jsonify(_serialize(row))
 
@@ -127,7 +132,12 @@ def upload_logo():
     target.write_bytes(data)
     row.logo_path = str(target)
     db.session.flush()  # a first save creates the row
-    record_audit("branding.logo_upload", "organization_branding", row.id, new_values={"logo": os.path.basename(row.logo_path or "")})
+    record_audit(
+        "branding.logo_upload",
+        "organization_branding",
+        row.id,
+        new_values={"logo": os.path.basename(row.logo_path or "")},
+    )
     db.session.commit()
     return jsonify(_serialize(row))
 

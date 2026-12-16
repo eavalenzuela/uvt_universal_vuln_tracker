@@ -73,14 +73,16 @@ def update_policy():
         row.policy_json = normalized
         row.updated_by = request.user.id
 
-    db.session.add(log_audit_event(
-        actor_id=request.user.id,
-        action="UPDATE",
-        resource="sla_policies",
-        record_id=row.id,
-        old_values=old_values,
-        new_values=normalized,
-    ))
+    db.session.add(
+        log_audit_event(
+            actor_id=request.user.id,
+            action="UPDATE",
+            resource="sla_policies",
+            record_id=row.id,
+            old_values=old_values,
+            new_values=normalized,
+        )
+    )
     recomputed = None
     if recompute_open:
         # A policy change used to apply to new findings only, so open ones

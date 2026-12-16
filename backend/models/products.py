@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 
 from ..database import db, TZDateTime
 
+
 class Product(db.Model):
     __tablename__ = "products"
 
@@ -13,7 +14,12 @@ class Product(db.Model):
     team = db.relationship("Team", foreign_keys=[team_id])
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"))
     creator = db.relationship("User", foreign_keys=[created_by])
@@ -22,6 +28,7 @@ class Product(db.Model):
     versions = db.relationship("ProductVersion", back_populates="product", cascade="all, delete-orphan")
     control_links = db.relationship("ProductControl", back_populates="product", cascade="all, delete-orphan")
     controls = db.relationship("Control", secondary="product_controls", viewonly=True)
+
 
 class ProductOwner(db.Model):
     __tablename__ = "product_owners"
@@ -35,9 +42,8 @@ class ProductOwner(db.Model):
     product = db.relationship("Product", back_populates="owners")
     user = db.relationship("User")
 
-    __table_args__ = (
-        db.UniqueConstraint("product_id", "user_id", name="unique_product_owner"),
-    )
+    __table_args__ = (db.UniqueConstraint("product_id", "user_id", name="unique_product_owner"),)
+
 
 class ProductVersion(db.Model):
     __tablename__ = "product_versions"
@@ -49,14 +55,18 @@ class ProductVersion(db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     product = db.relationship("Product", back_populates="versions")
     components = db.relationship("SoftwareComponent", back_populates="product_version", cascade="all, delete-orphan")
 
-    __table_args__ = (
-        db.UniqueConstraint("product_id", "version", name="unique_product_version"),
-    )
+    __table_args__ = (db.UniqueConstraint("product_id", "version", name="unique_product_version"),)
+
 
 class Control(db.Model):
     __tablename__ = "controls"
@@ -67,11 +77,17 @@ class Control(db.Model):
     description = db.Column(db.Text)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     product_links = db.relationship("ProductControl", back_populates="control", cascade="all, delete-orphan")
     products = db.relationship("Product", secondary="product_controls", viewonly=True)
     sources = db.relationship("ControlSource", back_populates="control", cascade="all, delete-orphan")
+
 
 class ControlSource(db.Model):
     __tablename__ = "control_sources"
@@ -85,7 +101,12 @@ class ControlSource(db.Model):
     raw_json = db.Column(db.JSON)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     control = db.relationship("Control", back_populates="sources")
 
@@ -99,6 +120,7 @@ class ControlSource(db.Model):
         ),
     )
 
+
 class ProductControl(db.Model):
     __tablename__ = "product_controls"
 
@@ -109,20 +131,26 @@ class ProductControl(db.Model):
     notes = db.Column(db.Text)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     product = db.relationship("Product", back_populates="control_links")
     control = db.relationship("Control", back_populates="product_links")
 
-    __table_args__ = (
-        db.UniqueConstraint("product_id", "control_id", name="unique_product_control"),
-    )
+    __table_args__ = (db.UniqueConstraint("product_id", "control_id", name="unique_product_control"),)
+
 
 class SoftwareComponent(db.Model):
     __tablename__ = "software_components"
 
     id = db.Column(db.Integer, primary_key=True)
-    product_version_id = db.Column(db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), nullable=False, index=True)
+    product_version_id = db.Column(
+        db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     name = db.Column(db.String(255), nullable=False, index=True)
     version = db.Column(db.String(120), index=True)
     ecosystem = db.Column(db.String(80), index=True)
@@ -133,7 +161,12 @@ class SoftwareComponent(db.Model):
     metadata_json = db.Column(db.JSON)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     product_version = db.relationship("ProductVersion", back_populates="components")
     parent_edges = db.relationship(
@@ -148,30 +181,45 @@ class SoftwareComponent(db.Model):
         back_populates="child_component",
         cascade="all, delete-orphan",
     )
-    vulnerability_links = db.relationship("VulnerabilityComponent", back_populates="component", cascade="all, delete-orphan")
+    vulnerability_links = db.relationship(
+        "VulnerabilityComponent", back_populates="component", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         db.UniqueConstraint("product_version_id", "bom_ref", name="unique_component_bom_ref"),
         db.Index("ix_software_components_version_name", "product_version_id", "name"),
     )
 
+
 class ComponentDependency(db.Model):
     __tablename__ = "component_dependencies"
 
     id = db.Column(db.Integer, primary_key=True)
-    product_version_id = db.Column(db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), nullable=False, index=True)
-    parent_component_id = db.Column(db.Integer, db.ForeignKey("software_components.id", ondelete="CASCADE"), nullable=False, index=True)
-    child_component_id = db.Column(db.Integer, db.ForeignKey("software_components.id", ondelete="CASCADE"), nullable=False, index=True)
+    product_version_id = db.Column(
+        db.Integer, db.ForeignKey("product_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_component_id = db.Column(
+        db.Integer, db.ForeignKey("software_components.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    child_component_id = db.Column(
+        db.Integer, db.ForeignKey("software_components.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     dependency_path = db.Column(db.Text)
     depth = db.Column(db.Integer, default=1, nullable=False)
     is_direct = db.Column(db.Boolean, default=True, nullable=False)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
-    parent_component = db.relationship("SoftwareComponent", foreign_keys=[parent_component_id], back_populates="parent_edges")
-    child_component = db.relationship("SoftwareComponent", foreign_keys=[child_component_id], back_populates="child_edges")
+    parent_component = db.relationship(
+        "SoftwareComponent", foreign_keys=[parent_component_id], back_populates="parent_edges"
+    )
+    child_component = db.relationship(
+        "SoftwareComponent", foreign_keys=[child_component_id], back_populates="child_edges"
+    )
     product_version = db.relationship("ProductVersion")
 
     __table_args__ = (
-        db.UniqueConstraint("product_version_id", "parent_component_id", "child_component_id", name="unique_component_dependency"),
+        db.UniqueConstraint(
+            "product_version_id", "parent_component_id", "child_component_id", name="unique_component_dependency"
+        ),
     )

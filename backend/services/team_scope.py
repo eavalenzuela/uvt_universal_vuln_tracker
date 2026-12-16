@@ -187,9 +187,13 @@ def get_vulnerability_or_404(vuln_id: int):
     """
     from flask import abort
     from backend.models import Vulnerability
+
     user = getattr(request, "user", None) if request else None
     scoped = team_scope(
-        Vulnerability.query, Vulnerability, user, allow_null_team=True,
+        Vulnerability.query,
+        Vulnerability,
+        user,
+        allow_null_team=True,
     ).filter(Vulnerability.id == vuln_id)
     vuln = scoped.first()
     if vuln is None:
@@ -217,7 +221,9 @@ def team_for_new_record(requested, user: User | None = None) -> int:
             team_id = ensure_default_team().id
     if team_id is None:
         raise ValidationError(
-            "You are not in any team yet; ask an Admin to add you to one.", field="team_id", status_code=400,
+            "You are not in any team yet; ask an Admin to add you to one.",
+            field="team_id",
+            status_code=400,
         )
     if not is_admin(user) and team_id not in team_ids_for_user(user):
         raise ValidationError("you are not a member of this team", field="team_id", status_code=403)
@@ -261,6 +267,7 @@ def product_version_visible(product_version_id: int | None, user: User | None = 
 # ---------------------------------------------------------------------------
 # v4.7.1 scope review: shared CVE rows, notes, watchers, people
 # ---------------------------------------------------------------------------
+
 
 def can_edit_vulnerability(user: User | None, vuln) -> bool:
     """Who may change a vulnerability's facts or delete it.
@@ -323,6 +330,7 @@ def note_visible(user: User | None, note) -> bool:
 def scope_notes(query, user: User | None):
     """Restrict a VulnerabilityComment query to the notes ``user`` may read."""
     from backend.models import VulnerabilityComment
+
     if is_admin(user):
         return query
     ids = team_ids_for_user(user)

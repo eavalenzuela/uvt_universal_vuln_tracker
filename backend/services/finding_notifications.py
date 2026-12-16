@@ -6,6 +6,7 @@ that team's findings; a rule with no team (made by an Admin) covers all.
 Severity thresholds compare against the finding's *effective* severity, and a
 rule's product scope matches the app versions a finding's system runs.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -40,7 +41,13 @@ from .slack_alerts import SlackWebhookError
 from .sla import _aware, risk_acceptance_active
 from .ticketing import TRACKER_ERRORS, TRACKERS, sync_finding_ticket, tracker_for
 
-FINDING_EVENT_TYPES = ("finding_created", "status_change", "assignment_change", "risk_acceptance_expired", "scheduled_scan")
+FINDING_EVENT_TYPES = (
+    "finding_created",
+    "status_change",
+    "assignment_change",
+    "risk_acceptance_expired",
+    "scheduled_scan",
+)
 
 
 def _label(finding: Finding) -> str:
@@ -98,8 +105,9 @@ def _message(finding: Finding, event_type: str) -> str:
     return " | ".join(parts)
 
 
-def deliver(rule: NotificationRule, finding: Finding, event_type: str, context: dict | None = None,
-            *, dry_run: bool = False) -> tuple[bool, dict | None, str | None]:
+def deliver(
+    rule: NotificationRule, finding: Finding, event_type: str, context: dict | None = None, *, dry_run: bool = False
+) -> tuple[bool, dict | None, str | None]:
     text = _message(finding, event_type)
     if dry_run:
         return True, {"dry_run": True, "message": text, "event_context": context or {}}, None
@@ -141,33 +149,55 @@ def notify_user(user_id: int, finding: Finding, message: str, event_type: str) -
     user = db.session.get(User, user_id)
     if user is None or not user.is_active:
         return None
-    row = Notification(user_id=user.id, vulnerability_id=finding.vulnerability_id, finding_id=finding.id, message=message)
+    row = Notification(
+        user_id=user.id, vulnerability_id=finding.vulnerability_id, finding_id=finding.id, message=message
+    )
     db.session.add(row)
     db.session.flush()
-    publish_user_event(user_id=user.id, event_type=event_type, payload={"notification": {
-        "id": row.id,
-        "user_id": user.id,
-        "vulnerability_id": finding.vulnerability_id,
-        "finding_id": finding.id,
-        "message": row.message,
-        "is_read": False,
-        "created_at": row.created_at.isoformat() if row.created_at else None,
-    }})
+    publish_user_event(
+        user_id=user.id,
+        event_type=event_type,
+        payload={
+            "notification": {
+                "id": row.id,
+                "user_id": user.id,
+                "vulnerability_id": finding.vulnerability_id,
+                "finding_id": finding.id,
+                "message": row.message,
+                "is_read": False,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+        },
+    )
     return row
 
 
-def trigger_finding_event(finding: Finding, event_type: str, *, actor_id: int | None,
-                          old_values: dict | None = None, new_values: dict | None = None) -> list[NotificationDeliveryLog]:
+def trigger_finding_event(
+    finding: Finding,
+    event_type: str,
+    *,
+    actor_id: int | None,
+    old_values: dict | None = None,
+    new_values: dict | None = None,
+) -> list[NotificationDeliveryLog]:
     """Deliver an event about one finding to matching rules, tell a newly
     assigned user, and push a live update to the people involved. The caller
     commits."""
     if event_type == "assignment_change" and finding.assigned_to and finding.assigned_to != actor_id:
-        notify_user(finding.assigned_to, finding,
-                    f"You were assigned finding #{finding.id}: {_label(finding)} ({finding.effective_severity}).",
-                    "finding_assigned")
+        notify_user(
+            finding.assigned_to,
+            finding,
+            f"You were assigned finding #{finding.id}: {_label(finding)} ({finding.effective_severity}).",
+            "finding_assigned",
+        )
 
-    live = {"event_type": event_type, "finding_id": finding.id, "vulnerability_id": finding.vulnerability_id,
-            "status": finding.status, "severity": finding.effective_severity}
+    live = {
+        "event_type": event_type,
+        "finding_id": finding.id,
+        "vulnerability_id": finding.vulnerability_id,
+        "status": finding.status,
+        "severity": finding.effective_severity,
+    }
     for user_id in {finding.created_by, finding.assigned_to, actor_id} - {None}:
         publish_user_event(user_id=user_id, event_type="finding_event", payload=live)
 
@@ -178,25 +208,36 @@ def trigger_finding_event(finding: Finding, event_type: str, *, actor_id: int | 
             continue
         success, response, error = deliver(rule, finding, event_type, context)
         log = NotificationDeliveryLog(
-            rule_id=rule.id, vulnerability_id=finding.vulnerability_id, finding_id=finding.id,
-            event_type=event_type, delivery_adapter=rule.delivery_adapter,
-            success=success, response_payload=response, error_message=error,
+            rule_id=rule.id,
+            vulnerability_id=finding.vulnerability_id,
+            finding_id=finding.id,
+            event_type=event_type,
+            delivery_adapter=rule.delivery_adapter,
+            success=success,
+            response_payload=response,
+            error_message=error,
         )
         db.session.add(log)
         logs.append(log)
     return logs
 
 
-def deliver_once(rule: NotificationRule, finding: Finding, event_type: str, context: dict | None = None,
-                 *, dry_run: bool = False) -> NotificationDeliveryLog:
+def deliver_once(
+    rule: NotificationRule, finding: Finding, event_type: str, context: dict | None = None, *, dry_run: bool = False
+) -> NotificationDeliveryLog:
     """Deliver one event for one finding through one rule, ignoring the
     rule's filters (test sends, operator retries), and log it. The caller
     commits."""
     success, response, error = deliver(rule, finding, event_type, context, dry_run=dry_run)
     log = NotificationDeliveryLog(
-        rule_id=rule.id, vulnerability_id=finding.vulnerability_id, finding_id=finding.id,
-        event_type=event_type, delivery_adapter=rule.delivery_adapter,
-        success=success, response_payload=response, error_message=error,
+        rule_id=rule.id,
+        vulnerability_id=finding.vulnerability_id,
+        finding_id=finding.id,
+        event_type=event_type,
+        delivery_adapter=rule.delivery_adapter,
+        success=success,
+        response_payload=response,
+        error_message=error,
     )
     db.session.add(log)
     db.session.flush()
@@ -214,7 +255,9 @@ def _escalation_step(rule: NotificationRule, finding: Finding, now: datetime) ->
     return 0 if overdue_days < every else (overdue_days // every) + 1
 
 
-def run_finding_notification_scan(now: datetime | None = None, *, dry_run: bool = False) -> list[NotificationDeliveryLog]:
+def run_finding_notification_scan(
+    now: datetime | None = None, *, dry_run: bool = False
+) -> list[NotificationDeliveryLog]:
     """Remind rules about open findings that are overdue (and not risk-accepted)
     or High/Critical, at most once per rule per finding every
     ``frequency_days``, escalating to the rule's escalation targets as the
@@ -228,10 +271,12 @@ def run_finding_notification_scan(now: datetime | None = None, *, dry_run: bool 
     candidates = (
         Finding.query.join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
         .filter(Finding.status.in_(OPEN_FINDING_STATUSES))
-        .filter(or_(
-            and_(Finding.sla_due_at.isnot(None), Finding.sla_due_at <= now, ~accepted),
-            severity.in_(("High", "Critical")),
-        ))
+        .filter(
+            or_(
+                and_(Finding.sla_due_at.isnot(None), Finding.sla_due_at <= now, ~accepted),
+                severity.in_(("High", "Critical")),
+            )
+        )
         .order_by(Finding.id)
         .all()
     )
@@ -256,13 +301,22 @@ def run_finding_notification_scan(now: datetime | None = None, *, dry_run: bool 
             overdue = due is not None and due <= now and not risk_acceptance_active(finding, now)
             step = _escalation_step(rule, finding, now) if overdue else 0
             channels, recipients = _resolve_targets(rule, step)
-            context: dict[str, Any] = {"overdue": overdue, "escalation_step": step,
-                                       "channels": channels, "recipients": recipients}
+            context: dict[str, Any] = {
+                "overdue": overdue,
+                "escalation_step": step,
+                "channels": channels,
+                "recipients": recipients,
+            }
             success, response, error = deliver(rule, finding, "scheduled_scan", context, dry_run=dry_run)
             log = NotificationDeliveryLog(
-                rule_id=rule.id, vulnerability_id=finding.vulnerability_id, finding_id=finding.id,
-                event_type="scheduled_scan", delivery_adapter=rule.delivery_adapter,
-                success=success, response_payload=response, error_message=error,
+                rule_id=rule.id,
+                vulnerability_id=finding.vulnerability_id,
+                finding_id=finding.id,
+                event_type="scheduled_scan",
+                delivery_adapter=rule.delivery_adapter,
+                success=success,
+                response_payload=response,
+                error_message=error,
             )
             db.session.add(log)
             logs.append(log)
@@ -270,10 +324,17 @@ def run_finding_notification_scan(now: datetime | None = None, *, dry_run: bool 
                 continue  # leave the checkpoint so the next scan retries
             if step > 0:
                 for user_id in {finding.assigned_to, finding.created_by} - {None}:
-                    publish_user_event(user_id=user_id, event_type="scheduled_scan_escalation_logged", payload={
-                        "finding_id": finding.id, "vulnerability_id": finding.vulnerability_id,
-                        "severity": finding.effective_severity, "escalation_step": step, "rule_id": rule.id,
-                    })
+                    publish_user_event(
+                        user_id=user_id,
+                        event_type="scheduled_scan_escalation_logged",
+                        payload={
+                            "finding_id": finding.id,
+                            "vulnerability_id": finding.vulnerability_id,
+                            "severity": finding.effective_severity,
+                            "escalation_step": step,
+                            "rule_id": rule.id,
+                        },
+                    )
             if checkpoint is None:
                 checkpoint = FindingNotificationCheckpoint(rule_id=rule.id, finding_id=finding.id)
                 db.session.add(checkpoint)

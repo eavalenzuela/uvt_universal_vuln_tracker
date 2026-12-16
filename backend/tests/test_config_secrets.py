@@ -4,6 +4,7 @@ The old check rejected only the literal dev defaults, so the .env.example
 placeholder passed and a straight copy of the template signed every JWT with
 a publicly known key.
 """
+
 import pytest
 
 from backend.config import load_config
@@ -24,12 +25,15 @@ def test_strong_secrets_boot(prod_env):
     assert cfg.is_production
 
 
-@pytest.mark.parametrize("value, reason", [
-    ("dev-secret", "development default"),
-    ("CHANGE-ME-to-a-random-string", "placeholder"),
-    ("changeme-changeme-changeme-changeme", "placeholder"),
-    ("too-short-but-random-ish", "shorter than 32"),
-])
+@pytest.mark.parametrize(
+    "value, reason",
+    [
+        ("dev-secret", "development default"),
+        ("CHANGE-ME-to-a-random-string", "placeholder"),
+        ("changeme-changeme-changeme-changeme", "placeholder"),
+        ("too-short-but-random-ish", "shorter than 32"),
+    ],
+)
 def test_weak_secret_key_refused(prod_env, value, reason):
     prod_env.setenv("SECRET_KEY", value)
     with pytest.raises(RuntimeError, match=reason):

@@ -42,14 +42,11 @@ def _query_visible_presets(user):
     team_clause = DashboardLayoutPreset.visibility == "team"
     if my_team_ids:
         team_clause = team_clause & (
-            DashboardLayoutPreset.team_id.is_(None)
-            | DashboardLayoutPreset.team_id.in_(my_team_ids)
+            DashboardLayoutPreset.team_id.is_(None) | DashboardLayoutPreset.team_id.in_(my_team_ids)
         )
     else:
         team_clause = team_clause & DashboardLayoutPreset.team_id.is_(None)
-    return DashboardLayoutPreset.query.filter(
-        or_(DashboardLayoutPreset.owner_id == user.id, team_clause)
-    )
+    return DashboardLayoutPreset.query.filter(or_(DashboardLayoutPreset.owner_id == user.id, team_clause))
 
 
 def _can_manage(user, item):
@@ -76,10 +73,14 @@ def list_layout_presets():
                   $ref: '#/components/schemas/DashboardLayoutPreset'
     """
     user = request.user
-    items = _query_visible_presets(user).order_by(
-        asc(DashboardLayoutPreset.name),
-        asc(DashboardLayoutPreset.id),
-    ).all()
+    items = (
+        _query_visible_presets(user)
+        .order_by(
+            asc(DashboardLayoutPreset.name),
+            asc(DashboardLayoutPreset.id),
+        )
+        .all()
+    )
     return jsonify([_serialize(item) for item in items])
 
 
@@ -168,7 +169,9 @@ def create_layout_preset():
         return error_response("widget_config_json must be an object", field="widget_config_json")
 
     try:
-        visibility = enum_value((data.get("visibility") or "private").strip().lower(), field="visibility", options=VISIBILITY_OPTIONS)
+        visibility = enum_value(
+            (data.get("visibility") or "private").strip().lower(), field="visibility", options=VISIBILITY_OPTIONS
+        )
     except ValidationError as exc:
         return error_response(exc.error, field=exc.field, details=exc.details)
 

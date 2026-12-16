@@ -60,14 +60,16 @@ def correlate_vulnerability_to_components(
             existing.transitive_depth = depth
             continue
 
-        db.session.add(VulnerabilityComponent(
-            vulnerability_id=vulnerability.id,
-            component_id=component.id,
-            source=source,
-            match_type=match_type,
-            dependency_path=dependency_path,
-            transitive_depth=depth,
-        ))
+        db.session.add(
+            VulnerabilityComponent(
+                vulnerability_id=vulnerability.id,
+                component_id=component.id,
+                source=source,
+                match_type=match_type,
+                dependency_path=dependency_path,
+                transitive_depth=depth,
+            )
+        )
         linked += 1
     return linked
 

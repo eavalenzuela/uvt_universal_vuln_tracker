@@ -2,11 +2,10 @@ from datetime import date, datetime, timezone
 
 from ..database import db, TZDateTime
 
+
 class User(db.Model):
     __tablename__ = "users"
-    __table_args__ = (
-        db.UniqueConstraint("oidc_issuer", "oidc_subject", name="uq_users_oidc_identity"),
-    )
+    __table_args__ = (db.UniqueConstraint("oidc_issuer", "oidc_subject", name="uq_users_oidc_identity"),)
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(100), unique=True, nullable=False, index=True)
@@ -21,7 +20,12 @@ class User(db.Model):
     email_verified = db.Column(db.Boolean, default=True, nullable=False)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     token_version = db.Column(db.Integer, default=1, nullable=False)
     last_revoked_at = db.Column(TZDateTime)
@@ -50,6 +54,7 @@ class User(db.Model):
     refresh_tokens = db.relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
     api_tokens = db.relationship("ApiToken", back_populates="owner", cascade="all, delete-orphan")
 
+
 class ApiToken(db.Model):
     __tablename__ = "api_tokens"
 
@@ -65,7 +70,13 @@ class ApiToken(db.Model):
     owner = db.relationship("User", back_populates="api_tokens")
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
 
 class RefreshToken(db.Model):
     __tablename__ = "refresh_tokens"
@@ -78,9 +89,15 @@ class RefreshToken(db.Model):
     revoked_at = db.Column(TZDateTime)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     user = db.relationship("User", back_populates="refresh_tokens")
+
 
 class AuditLog(db.Model):
     __tablename__ = "audit_logs"

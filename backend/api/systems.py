@@ -3,6 +3,7 @@
 Team-owned inventory of deployed things. Findings (a vulnerability in a
 system) hang off systems; app versions a system runs are its deployments.
 """
+
 from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
@@ -32,8 +33,13 @@ from .validation import ValidationError, error_response, escape_like
 
 bp = Blueprint("systems_api", __name__, url_prefix="/api")
 
-_SORTS = {"name": System.name, "updated_at": System.updated_at, "created_at": System.created_at,
-          "last_seen_at": System.last_seen_at, "system_type": System.system_type}
+_SORTS = {
+    "name": System.name,
+    "updated_at": System.updated_at,
+    "created_at": System.created_at,
+    "last_seen_at": System.last_seen_at,
+    "system_type": System.system_type,
+}
 
 
 def _check_owner(owner_id):
@@ -43,7 +49,9 @@ def _check_owner(owner_id):
 
 def _duplicate_error():
     return error_response(
-        "A system with this identifier already exists in the team.", field="identifier", status_code=409,
+        "A system with this identifier already exists in the team.",
+        field="identifier",
+        status_code=409,
     )
 
 
@@ -78,18 +86,23 @@ def list_systems():
     search = (args.get("search") or "").strip()
     if search:
         like = f"%{escape_like(search)}%"
-        q = q.filter(or_(
-            System.name.ilike(like, escape="\\"),
-            System.identifier.ilike(like, escape="\\"),
-            System.hostname.ilike(like, escape="\\"),
-            System.image_ref.ilike(like, escape="\\"),
-            System.cloud_resource_id.ilike(like, escape="\\"),
-        ))
+        q = q.filter(
+            or_(
+                System.name.ilike(like, escape="\\"),
+                System.identifier.ilike(like, escape="\\"),
+                System.hostname.ilike(like, escape="\\"),
+                System.image_ref.ilike(like, escape="\\"),
+                System.cloud_resource_id.ilike(like, escape="\\"),
+            )
+        )
     for key, column in (("cloud_provider", System.cloud_provider), ("cloud_account_id", System.cloud_account_id)):
         values = [v.strip() for v in (args.get(key) or "").split(",") if v.strip()]
         if values:
             q = q.filter(column.in_(values))
-    for key, column, options in (("system_type", System.system_type, SYSTEM_TYPES), ("environment", System.environment, ENVIRONMENTS)):
+    for key, column, options in (
+        ("system_type", System.system_type, SYSTEM_TYPES),
+        ("environment", System.environment, ENVIRONMENTS),
+    ):
         values = [v.strip() for v in (args.get(key) or "").split(",") if v.strip()]
         if any(v not in options for v in values):
             raise ValidationError(f"{key} must be among {list(options)}", field=key)
@@ -171,8 +184,11 @@ def create_system():
     _check_owner(fields.get("owner_id"))
     team_id = team_for_new_record(data.get("team_id"))
     identifier = system_identifier(
-        fields["system_type"], hostname=fields.get("hostname"), fqdn=fields.get("fqdn"),
-        image_ref=fields.get("image_ref"), identifier=data.get("identifier"),
+        fields["system_type"],
+        hostname=fields.get("hostname"),
+        fqdn=fields.get("fqdn"),
+        image_ref=fields.get("image_ref"),
+        identifier=data.get("identifier"),
     )
     system = System(**fields, identifier=identifier, team_id=team_id, created_by=request.user.id)
     db.session.add(system)
@@ -181,8 +197,13 @@ def create_system():
     except IntegrityError:
         db.session.rollback()
         return _duplicate_error()
-    record_audit("system.create", "systems", system.id, team_id=team_id,
-                 new_values={"name": system.name, "system_type": system.system_type, "identifier": identifier})
+    record_audit(
+        "system.create",
+        "systems",
+        system.id,
+        team_id=team_id,
+        new_values={"name": system.name, "system_type": system.system_type, "identifier": identifier},
+    )
     db.session.commit()
     return jsonify(system_json(system, detail=True)), 201
 
@@ -231,8 +252,11 @@ def update_system(system_id: int):
         setattr(system, key, value)
     if "identifier" in data or {"hostname", "fqdn", "image_ref", "system_type"} & set(fields):
         system.identifier = system_identifier(
-            system.system_type, hostname=system.hostname, fqdn=system.fqdn,
-            image_ref=system.image_ref, identifier=data.get("identifier") if "identifier" in data else None,
+            system.system_type,
+            hostname=system.hostname,
+            fqdn=system.fqdn,
+            image_ref=system.image_ref,
+            identifier=data.get("identifier") if "identifier" in data else None,
         )
     if "team_id" in data and data.get("team_id") != system.team_id:
         set_system_team(system, team_for_new_record(data.get("team_id")))
@@ -244,8 +268,14 @@ def update_system(system_id: int):
 
     new = system_json(system)
     changed = {k: new[k] for k in new if old.get(k) != new[k] and k != "updated_at"}
-    record_audit("system.update", "systems", system.id, team_id=system.team_id,
-                 old_values={k: old.get(k) for k in changed}, new_values=changed)
+    record_audit(
+        "system.update",
+        "systems",
+        system.id,
+        team_id=system.team_id,
+        old_values={k: old.get(k) for k in changed},
+        new_values=changed,
+    )
     if {"environment", "criticality"} & set(changed):
         # The SLA policy scales days to fix by both (v4.10.0).
         recompute_system_finding_slas(system.id)
@@ -269,8 +299,13 @@ def delete_system(system_id: int):
     """
     system = get_system_or_404(system_id)
     finding_count = len(system.findings)
-    record_audit("system.delete", "systems", system.id, team_id=system.team_id,
-                 old_values={"name": system.name, "identifier": system.identifier, "findings": finding_count})
+    record_audit(
+        "system.delete",
+        "systems",
+        system.id,
+        team_id=system.team_id,
+        old_values={"name": system.name, "identifier": system.identifier, "findings": finding_count},
+    )
     db.session.delete(system)
     db.session.commit()
     return "", 204
@@ -279,6 +314,7 @@ def delete_system(system_id: int):
 # ---------------------------------------------------------------------------
 # Deployments: which app versions a system runs
 # ---------------------------------------------------------------------------
+
 
 @bp.post("/systems/<int:system_id>/deployments")
 @role_required("Admin", "Analyst")
@@ -318,13 +354,21 @@ def add_deployment(system_id: int):
     if SystemDeployment.query.filter_by(system_id=system.id, product_version_id=pv_id).first():
         return error_response("This system already runs that version.", field="product_version_id", status_code=409)
     notes = data.get("notes")
-    dep = SystemDeployment(system_id=system.id, product_version_id=pv_id,
-                           notes=notes.strip() if isinstance(notes, str) and notes.strip() else None,
-                           created_by=request.user.id)
+    dep = SystemDeployment(
+        system_id=system.id,
+        product_version_id=pv_id,
+        notes=notes.strip() if isinstance(notes, str) and notes.strip() else None,
+        created_by=request.user.id,
+    )
     db.session.add(dep)
     db.session.flush()
-    record_audit("system.deployment_add", "system_deployments", dep.id, team_id=system.team_id,
-                 new_values={"system_id": system.id, "product_version_id": pv_id})
+    record_audit(
+        "system.deployment_add",
+        "system_deployments",
+        dep.id,
+        team_id=system.team_id,
+        new_values={"system_id": system.id, "product_version_id": pv_id},
+    )
     # Running an affected version puts its vulnerabilities on this system (v4.9.0).
     synced = sync_deployment_findings([system.id], actor_id=request.user.id)
     db.session.commit()
@@ -351,11 +395,15 @@ def remove_deployment(system_id: int, deployment_id: int):
     dep = SystemDeployment.query.filter_by(id=deployment_id, system_id=system.id).first()
     if dep is None:
         return error_response("Deployment not found", status_code=404)
-    record_audit("system.deployment_remove", "system_deployments", dep.id, team_id=system.team_id,
-                 old_values={"system_id": system.id, "product_version_id": dep.product_version_id})
+    record_audit(
+        "system.deployment_remove",
+        "system_deployments",
+        dep.id,
+        team_id=system.team_id,
+        old_values={"system_id": system.id, "product_version_id": dep.product_version_id},
+    )
     db.session.delete(dep)
     # Moving off an affected version resolves what it brought (v4.9.0).
     synced = sync_deployment_findings([system.id], actor_id=request.user.id)
     db.session.commit()
     return jsonify(synced.as_dict()), 200
-

@@ -97,24 +97,26 @@ def list_audit_logs():
             return None
         return {"id": log.user.id, "username": log.user.username, "email": log.user.email}
 
-    return jsonify({
-        "items": [
-            {
-                "id": log.id,
-                "action": log.action,
-                "table_name": log.table_name,
-                "record_id": log.record_id,
-                "old_values": log.old_values,
-                "new_values": log.new_values,
-                "created_at": log.created_at.isoformat() if log.created_at else None,
-                "user": _user_payload(log),
-            }
-            for log in logs
-        ],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    })
+    return jsonify(
+        {
+            "items": [
+                {
+                    "id": log.id,
+                    "action": log.action,
+                    "table_name": log.table_name,
+                    "record_id": log.record_id,
+                    "old_values": log.old_values,
+                    "new_values": log.new_values,
+                    "created_at": log.created_at.isoformat() if log.created_at else None,
+                    "user": _user_payload(log),
+                }
+                for log in logs
+            ],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+    )
 
 
 @bp.get("/audit-logs/export.csv")
@@ -177,21 +179,33 @@ def export_audit_logs_csv():
     output = io.StringIO()
     writer = csv.DictWriter(
         output,
-        fieldnames=["id", "created_at", "action", "table_name", "record_id", "username", "user_email", "old_values", "new_values"],
+        fieldnames=[
+            "id",
+            "created_at",
+            "action",
+            "table_name",
+            "record_id",
+            "username",
+            "user_email",
+            "old_values",
+            "new_values",
+        ],
     )
     writer.writeheader()
     for log in logs:
-        writer.writerow({
-            "id": log.id,
-            "created_at": log.created_at.isoformat() if log.created_at else "",
-            "action": log.action,
-            "table_name": log.table_name,
-            "record_id": log.record_id if log.record_id is not None else "",
-            "username": log.user.username if log.user else "",
-            "user_email": log.user.email if log.user else "",
-            "old_values": _json_cell(log.old_values),
-            "new_values": _json_cell(log.new_values),
-        })
+        writer.writerow(
+            {
+                "id": log.id,
+                "created_at": log.created_at.isoformat() if log.created_at else "",
+                "action": log.action,
+                "table_name": log.table_name,
+                "record_id": log.record_id if log.record_id is not None else "",
+                "username": log.user.username if log.user else "",
+                "user_email": log.user.email if log.user else "",
+                "old_values": _json_cell(log.old_values),
+                "new_values": _json_cell(log.new_values),
+            }
+        )
 
     return Response(
         output.getvalue(),

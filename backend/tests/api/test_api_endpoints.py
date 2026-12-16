@@ -75,7 +75,9 @@ def create_user_direct(app, username, email, role="Analyst", is_active=True):
 
 def create_product_with_version(app, owner_id=None, version="1.0.0"):
     with app.app_context():
-        product = Product(name="Widget", description="Test product", created_by=owner_id, team_id=ensure_default_team().id)
+        product = Product(
+            name="Widget", description="Test product", created_by=owner_id, team_id=ensure_default_team().id
+        )
         db.session.add(product)
         db.session.commit()
 
@@ -89,15 +91,11 @@ def create_product_with_version(app, owner_id=None, version="1.0.0"):
         return product, pv
 
 
-
-
 def _latest_audit(app, *, action, table_name):
     with app.app_context():
-        return (
-            AuditLog.query.filter_by(action=action, table_name=table_name)
-            .order_by(AuditLog.id.desc())
-            .first()
-        )
+        return AuditLog.query.filter_by(action=action, table_name=table_name).order_by(AuditLog.id.desc()).first()
+
+
 def test_health_endpoint(client):
     resp = client.get("/api/health")
     assert resp.status_code == 200
@@ -324,7 +322,9 @@ def test_user_management_endpoints(app, client):
     assert patch_resp.get_json()["role"] == "Viewer"
     assert patch_resp.get_json()["is_active"] is False
 
-    reset_resp = client.post(f"/api/users/{analyst_id}/reset-password", headers=headers, json={"password": "newpass-secure-12"})
+    reset_resp = client.post(
+        f"/api/users/{analyst_id}/reset-password", headers=headers, json={"password": "newpass-secure-12"}
+    )
     assert reset_resp.status_code == 200
 
     reset_log = _latest_audit(app, action="RESET_PASSWORD", table_name="users")
@@ -524,9 +524,6 @@ def test_vulnerability_endpoints(app, client):
     assert delete_resp.status_code == 200
 
 
-
-
-
 def test_vulnerability_history_requires_authentication(app, client):
     admin = create_admin(app)
 
@@ -575,6 +572,7 @@ def test_vulnerability_history_payload_format(app, client):
     assert isinstance(update_event["field_diff"], dict)
     assert "severity" in update_event["field_diff"]
     assert update_event["field_diff"]["severity"] == {"before": "Low", "after": "High"}
+
 
 def test_vulnerability_rejects_invalid_cve_id(app, client):
     admin = create_admin(app)
@@ -731,8 +729,7 @@ def test_vulnerability_refuses_finding_workflow_fields(app, client):
     admin = create_admin(app)
     headers = auth_header(admin)
 
-    for field, value in (("assigned_to", admin.id), ("sla_due_at", "2027-01-01T00:00:00Z"),
-                         ("risk_accepted", True)):
+    for field, value in (("assigned_to", admin.id), ("sla_due_at", "2027-01-01T00:00:00Z"), ("risk_accepted", True)):
         created = client.post("/api/vulnerabilities", headers=headers, json={"title": "Fields", field: value})
         assert created.status_code == 400, field
         assert created.get_json()["field"] == field
@@ -792,6 +789,7 @@ def test_vulnerability_cvss_validation_accepts_edge_values(app, client):
     )
     assert update_ten.status_code == 200
 
+
 def test_vulnerability_list_validation_errors(app, client):
     admin = create_admin(app)
     headers = auth_header(admin)
@@ -811,8 +809,6 @@ def test_vulnerability_list_validation_errors(app, client):
     invalid_order = client.get("/api/vulnerabilities?order=sideways", headers=headers)
     assert invalid_order.status_code == 400
     assert "order" in invalid_order.get_json()["error"]
-
-
 
 
 def test_uniform_validation_error_shape(app, client):
@@ -849,6 +845,7 @@ def test_uniform_validation_error_shape(app, client):
     assert schedule_payload["field"] == "report_type"
     assert sorted(schedule_payload["details"]["allowed"]) == ["dashboard_summary", "findings", "vulnerabilities"]
     assert "status" not in schedule_payload
+
 
 def test_controls_endpoints(app, client):
     admin = create_admin(app)
@@ -1087,8 +1084,6 @@ def test_plugin_endpoints(app, client, monkeypatch):
     assert missing_resp.status_code == 404
 
 
-
-
 def test_plugin_import_sources_and_validation(app, client):
     admin = create_admin(app)
     headers = auth_header(admin)
@@ -1151,6 +1146,7 @@ def test_plugin_import_rejects_disallowed_module_path(app, client):
     )
     assert validate_resp.status_code == 400
     assert "PLUGIN_IMPORT_PATHS" in validate_resp.get_json()["error"]
+
 
 def test_plugin_run_enqueue_behavior(app, client, monkeypatch):
     admin = create_admin(app)
@@ -1469,8 +1465,10 @@ def test_notification_trigger_on_finding_status_change(app, client):
     logs_resp = client.get("/api/notification-delivery-logs", headers=headers)
     assert logs_resp.status_code == 200
     logs = logs_resp.get_json()
-    assert any(log["finding_id"] == finding_id and log["vulnerability_id"] == vuln_id
-               and log["event_type"] == "status_change" for log in logs)
+    assert any(
+        log["finding_id"] == finding_id and log["vulnerability_id"] == vuln_id and log["event_type"] == "status_change"
+        for log in logs
+    )
 
 
 def test_notification_delivery_attempts_list_retry_and_replay(app, client):
@@ -1662,10 +1660,12 @@ def test_validation_error_payload_shape_consistent(app, client):
     headers = auth_header(admin)
 
     responses = [
-        client.post('/api/attack_vectors', headers=headers, json={}),
-        client.post('/api/notification-rules', headers=headers, json={"name": "rule", "delivery_adapter": "invalid"}),
-        client.post('/api/vulnerabilities/filters', headers=headers, json={"name": "x", "filter_json": {}, "visibility": "bad"}),
-        client.get('/api/users?role=Unknown', headers=headers),
+        client.post("/api/attack_vectors", headers=headers, json={}),
+        client.post("/api/notification-rules", headers=headers, json={"name": "rule", "delivery_adapter": "invalid"}),
+        client.post(
+            "/api/vulnerabilities/filters", headers=headers, json={"name": "x", "filter_json": {}, "visibility": "bad"}
+        ),
+        client.get("/api/users?role=Unknown", headers=headers),
     ]
 
     for resp in responses:
@@ -1674,6 +1674,7 @@ def test_validation_error_payload_shape_consistent(app, client):
         assert isinstance(payload, dict)
         assert set(["error", "details", "field"]).issubset(payload.keys())
         assert payload["error"]
+
 
 def test_reports_export_endpoints_apply_filters_and_schema(app, client):
     admin = create_admin(app)
@@ -1774,7 +1775,6 @@ def test_report_schedule_permissions_and_run(app, client, monkeypatch):
     admin_list = client.get("/api/reports/schedules", headers=headers_admin)
     assert admin_list.status_code == 200
     assert any(item["id"] == schedule_id for item in admin_list.get_json()["items"])
-
 
     update_resp = client.patch(
         f"/api/reports/schedules/{schedule_id}",
@@ -1960,13 +1960,15 @@ def test_dependency_graph_endpoint_returns_nodes_edges_and_vulnerabilities(app, 
         vuln = Vulnerability(title="Lodash issue", severity="High")
         db.session.add_all([dep, vuln])
         db.session.flush()
-        db.session.add(VulnerabilityComponent(
-            vulnerability_id=vuln.id,
-            component_id=child.id,
-            source="sbom",
-            match_type="purl",
-            transitive_depth=1,
-        ))
+        db.session.add(
+            VulnerabilityComponent(
+                vulnerability_id=vuln.id,
+                component_id=child.id,
+                source="sbom",
+                match_type="purl",
+                transitive_depth=1,
+            )
+        )
         db.session.commit()
 
     resp = client.get(f"/api/product_versions/{pv.id}/dependency_graph", headers=auth_header(admin))
@@ -2055,12 +2057,11 @@ def test_vulnerability_comment_mentions_create_notifications(app, client):
 
     with app.app_context():
         from backend.models import Notification
+
         notifications = Notification.query.filter_by(vulnerability_id=vuln_id).all()
         assert len(notifications) == 1
         assert notifications[0].user_id == mentioned.id
         assert "mentioned" in notifications[0].message.lower()
-
-
 
 
 def test_notifications_list_and_update_flow(app, client):
@@ -2128,6 +2129,7 @@ def test_notifications_mark_all_and_archive_modes(app, client):
 
     bad_mode = client.delete(f"/api/notifications/{second_id}?mode=nope", headers=auth_header(admin))
     assert bad_mode.status_code == 400
+
 
 def test_vulnerability_comment_permissions_author_or_admin(app, client):
     admin = create_admin(app)
@@ -2313,7 +2315,9 @@ def test_compare_product_version_components_diff(app, client):
     admin = create_admin(app)
 
     with app.app_context():
-        product = Product(name="Widget Diff", description="Diff target", created_by=admin.id, team_id=ensure_default_team().id)
+        product = Product(
+            name="Widget Diff", description="Diff target", created_by=admin.id, team_id=ensure_default_team().id
+        )
         db.session.add(product)
         db.session.flush()
 
@@ -2347,24 +2351,26 @@ def test_compare_product_version_components_diff(app, client):
         db.session.add_all([from_root, from_lodash, from_axios])
         db.session.flush()
 
-        db.session.add_all([
-            ComponentDependency(
-                product_version_id=from_pv.id,
-                parent_component_id=from_root.id,
-                child_component_id=from_lodash.id,
-                dependency_path="app-core > lodash",
-                depth=1,
-                is_direct=True,
-            ),
-            ComponentDependency(
-                product_version_id=from_pv.id,
-                parent_component_id=from_root.id,
-                child_component_id=from_axios.id,
-                dependency_path="app-core > axios",
-                depth=1,
-                is_direct=True,
-            ),
-        ])
+        db.session.add_all(
+            [
+                ComponentDependency(
+                    product_version_id=from_pv.id,
+                    parent_component_id=from_root.id,
+                    child_component_id=from_lodash.id,
+                    dependency_path="app-core > lodash",
+                    depth=1,
+                    is_direct=True,
+                ),
+                ComponentDependency(
+                    product_version_id=from_pv.id,
+                    parent_component_id=from_root.id,
+                    child_component_id=from_axios.id,
+                    dependency_path="app-core > axios",
+                    depth=1,
+                    is_direct=True,
+                ),
+            ]
+        )
 
         to_root = SoftwareComponent(
             product_version_id=to_pv.id,
@@ -2398,32 +2404,34 @@ def test_compare_product_version_components_diff(app, client):
         db.session.add_all([to_root, to_lodash, to_axios, to_dayjs])
         db.session.flush()
 
-        db.session.add_all([
-            ComponentDependency(
-                product_version_id=to_pv.id,
-                parent_component_id=to_root.id,
-                child_component_id=to_lodash.id,
-                dependency_path="app-core > lodash",
-                depth=1,
-                is_direct=True,
-            ),
-            ComponentDependency(
-                product_version_id=to_pv.id,
-                parent_component_id=to_root.id,
-                child_component_id=to_axios.id,
-                dependency_path="app-core > transitive > axios",
-                depth=2,
-                is_direct=False,
-            ),
-            ComponentDependency(
-                product_version_id=to_pv.id,
-                parent_component_id=to_root.id,
-                child_component_id=to_dayjs.id,
-                dependency_path="app-core > dayjs",
-                depth=1,
-                is_direct=True,
-            ),
-        ])
+        db.session.add_all(
+            [
+                ComponentDependency(
+                    product_version_id=to_pv.id,
+                    parent_component_id=to_root.id,
+                    child_component_id=to_lodash.id,
+                    dependency_path="app-core > lodash",
+                    depth=1,
+                    is_direct=True,
+                ),
+                ComponentDependency(
+                    product_version_id=to_pv.id,
+                    parent_component_id=to_root.id,
+                    child_component_id=to_axios.id,
+                    dependency_path="app-core > transitive > axios",
+                    depth=2,
+                    is_direct=False,
+                ),
+                ComponentDependency(
+                    product_version_id=to_pv.id,
+                    parent_component_id=to_root.id,
+                    child_component_id=to_dayjs.id,
+                    dependency_path="app-core > dayjs",
+                    depth=1,
+                    is_direct=True,
+                ),
+            ]
+        )
 
         db.session.commit()
         from_id = from_pv.id
@@ -2452,7 +2460,9 @@ def test_compare_product_version_components_diff(app, client):
     assert ("app-core", "1.0.0", "2.0.0") in upgrades
     assert ("lodash", "4.17.20", "4.17.21") in upgrades
 
-    downgrades = {(row["name"], row["from_version"], row["to_version"]) for row in payload["version_deltas"]["downgrades"]}
+    downgrades = {
+        (row["name"], row["from_version"], row["to_version"]) for row in payload["version_deltas"]["downgrades"]
+    }
     assert ("axios", "0.24.0", "0.22.0") in downgrades
 
     assert payload["summary"]["dependency_edges_added"] == 1
@@ -2562,7 +2572,9 @@ def test_report_templates_crud_visibility_and_schedule_inheritance(app, client, 
     assert payload["status"] == "sent"
     assert payload["schedule"]["report_template"]["id"] == template_id
 
-    export_resp = client.get(f"/api/reports/vulnerabilities/export?report_template_id={template_id}", headers=headers_admin)
+    export_resp = client.get(
+        f"/api/reports/vulnerabilities/export?report_template_id={template_id}", headers=headers_admin
+    )
     assert export_resp.status_code == 200
 
     delete_resp = client.delete(f"/api/reports/templates/{template_id}", headers=headers_analyst)

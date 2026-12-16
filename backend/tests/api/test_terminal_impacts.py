@@ -6,7 +6,12 @@ from backend.services.team_scope import add_membership, ensure_default_team
 
 def _make_user(app, role="Admin"):
     with app.app_context():
-        u = User(username=f"u_{role.lower()}", email=f"{role.lower()}@example.com", password_hash=hash_password("pw"), role=role)
+        u = User(
+            username=f"u_{role.lower()}",
+            email=f"{role.lower()}@example.com",
+            password_hash=hash_password("pw"),
+            role=role,
+        )
         db.session.add(u)
         db.session.flush()
         add_membership(u.id, ensure_default_team().id)  # an Admin's assignment
@@ -26,7 +31,11 @@ def test_terminal_impact_crud(app, client):
     headers = _headers(admin)
 
     # Create
-    resp = client.post("/api/terminal_impacts", headers=headers, json={"name": "Data Loss", "description": "Permanent data destruction"})
+    resp = client.post(
+        "/api/terminal_impacts",
+        headers=headers,
+        json={"name": "Data Loss", "description": "Permanent data destruction"},
+    )
     assert resp.status_code == 201
     impact = resp.get_json()
     assert impact["name"] == "Data Loss"
@@ -93,16 +102,16 @@ def test_vulnerability_terminal_impact_mapping(app, client):
         vuln_id, impact_id = vuln.id, impact.id
 
     # Attach
-    resp = client.post(f"/api/vulnerabilities/{vuln_id}/terminal_impacts", headers=headers, json={
-        "terminal_impact_ids": [impact_id]
-    })
+    resp = client.post(
+        f"/api/vulnerabilities/{vuln_id}/terminal_impacts", headers=headers, json={"terminal_impact_ids": [impact_id]}
+    )
     assert resp.status_code == 200
     assert resp.get_json()["added"] == 1
 
     # Duplicate attach
-    resp = client.post(f"/api/vulnerabilities/{vuln_id}/terminal_impacts", headers=headers, json={
-        "terminal_impact_ids": [impact_id]
-    })
+    resp = client.post(
+        f"/api/vulnerabilities/{vuln_id}/terminal_impacts", headers=headers, json={"terminal_impact_ids": [impact_id]}
+    )
     assert resp.get_json()["added"] == 0
 
     # List
@@ -127,7 +136,7 @@ def test_attach_invalid_terminal_impact(app, client):
         db.session.commit()
         vuln_id = vuln.id
 
-    resp = client.post(f"/api/vulnerabilities/{vuln_id}/terminal_impacts", headers=headers, json={
-        "terminal_impact_ids": [99999]
-    })
+    resp = client.post(
+        f"/api/vulnerabilities/{vuln_id}/terminal_impacts", headers=headers, json={"terminal_impact_ids": [99999]}
+    )
     assert resp.status_code == 400

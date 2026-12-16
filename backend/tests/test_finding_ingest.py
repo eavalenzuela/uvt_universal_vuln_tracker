@@ -6,6 +6,7 @@ is created, refreshed, or reopened. AWS resources (ECR images, ECS services,
 EC2 instances, ...) and AWS security findings (Security Hub, GuardDuty,
 Inspector, ECR scans) are first-class.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -23,12 +24,12 @@ from backend.services.scanner_imports import parse_nessus, parse_qualys_csv
 from backend.services.webhook_ingest import _parse_trivy
 
 
-
 def _signed_headers(secret: str, body: bytes) -> dict:
     ts = str(int(time.time()))
     key = hashlib.sha256(secret.encode()).hexdigest().encode()
     sig = hmac.new(key, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
     return {"Content-Type": "application/json", "X-UVT-Timestamp": ts, "X-UVT-Signature": f"sha256={sig}"}
+
 
 ACCOUNT = "123456789012"
 REGION = "us-east-1"
@@ -70,7 +71,7 @@ NESSUS_RESCAN = b"""<?xml version="1.0"?>
 
 QUALYS = (
     "IP,DNS,NetBIOS,OS,QID,Title,Severity,CVE ID,Port,Protocol,Vuln Status\n"
-    "10.1.1.1,app-01.corp.example,APP01,Windows,9001,Thing broken,5,\"CVE-2099-0101, CVE-2099-0102\",3389,tcp,Active\n"
+    '10.1.1.1,app-01.corp.example,APP01,Windows,9001,Thing broken,5,"CVE-2099-0101, CVE-2099-0102",3389,tcp,Active\n'
     "10.1.1.1,app-01.corp.example,APP01,Windows,9002,Old bug,3,CVE-2099-0103,445,tcp,Fixed\n"
 ).encode()
 
@@ -78,13 +79,21 @@ TRIVY_ECR = {
     "ArtifactName": f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/payments:1.4.2",
     "ArtifactType": "container_image",
     "Metadata": {"RepoDigests": [f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/payments@{DIGEST}"]},
-    "Results": [{
-        "Target": "app/requirements.txt",
-        "Vulnerabilities": [{
-            "VulnerabilityID": "CVE-2099-0201", "PkgName": "requests", "InstalledVersion": "2.0.0",
-            "FixedVersion": "2.31.0", "Severity": "HIGH", "Title": "requests leaks headers",
-        }],
-    }],
+    "Results": [
+        {
+            "Target": "app/requirements.txt",
+            "Vulnerabilities": [
+                {
+                    "VulnerabilityID": "CVE-2099-0201",
+                    "PkgName": "requests",
+                    "InstalledVersion": "2.0.0",
+                    "FixedVersion": "2.31.0",
+                    "Severity": "HIGH",
+                    "Title": "requests leaks headers",
+                }
+            ],
+        }
+    ],
 }
 
 
@@ -94,24 +103,37 @@ def _asff_inspector_ecr():
         "Id": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/abc",
         "ProductArn": f"arn:aws:securityhub:{REGION}::product/aws/inspector",
         "ProductName": "Inspector",
-        "AwsAccountId": ACCOUNT, "Region": REGION,
+        "AwsAccountId": ACCOUNT,
+        "Region": REGION,
         "Title": "CVE-2099-0201 - requests",
         "Description": "requests leaks headers",
         "Severity": {"Label": "HIGH"},
-        "RecordState": "ACTIVE", "Workflow": {"Status": "NEW"},
-        "Resources": [{
-            "Type": "AwsEcrContainerImage",
-            "Id": f"arn:aws:ecr:{REGION}:{ACCOUNT}:repository/payments/{DIGEST}",
-            "Region": REGION,
-            "Details": {"AwsEcrContainerImage": {
-                "RegistryId": ACCOUNT, "RepositoryName": "payments", "ImageDigest": DIGEST, "ImageTags": ["1.4.2"],
-            }},
-        }],
-        "Vulnerabilities": [{
-            "Id": "CVE-2099-0201",
-            "VulnerablePackages": [{"Name": "requests", "Version": "2.0.0", "FixedInVersion": "2.31.0"}],
-            "Cvss": [{"Version": "3.1", "BaseScore": 7.5, "BaseVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}],
-        }],
+        "RecordState": "ACTIVE",
+        "Workflow": {"Status": "NEW"},
+        "Resources": [
+            {
+                "Type": "AwsEcrContainerImage",
+                "Id": f"arn:aws:ecr:{REGION}:{ACCOUNT}:repository/payments/{DIGEST}",
+                "Region": REGION,
+                "Details": {
+                    "AwsEcrContainerImage": {
+                        "RegistryId": ACCOUNT,
+                        "RepositoryName": "payments",
+                        "ImageDigest": DIGEST,
+                        "ImageTags": ["1.4.2"],
+                    }
+                },
+            }
+        ],
+        "Vulnerabilities": [
+            {
+                "Id": "CVE-2099-0201",
+                "VulnerablePackages": [{"Name": "requests", "Version": "2.0.0", "FixedInVersion": "2.31.0"}],
+                "Cvss": [
+                    {"Version": "3.1", "BaseScore": 7.5, "BaseVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}
+                ],
+            }
+        ],
     }
 
 
@@ -120,11 +142,13 @@ def _asff_control_on_ecs_service(compliance="FAILED"):
         "SchemaVersion": "2018-10-08",
         "Id": f"arn:aws:securityhub:{REGION}:{ACCOUNT}:security-control/ECS.2/finding/xyz",
         "ProductName": "Security Hub",
-        "AwsAccountId": ACCOUNT, "Region": REGION,
+        "AwsAccountId": ACCOUNT,
+        "Region": REGION,
         "Title": "ECS services should not have public IP addresses assigned to them automatically",
         "Severity": {"Label": "HIGH"},
         "Compliance": {"Status": compliance, "SecurityControlId": "ECS.2"},
-        "RecordState": "ACTIVE", "Workflow": {"Status": "NEW"},
+        "RecordState": "ACTIVE",
+        "Workflow": {"Status": "NEW"},
         "Resources": [{"Type": "AwsEcsService", "Id": f"arn:aws:ecs:{REGION}:{ACCOUNT}:service/prod/payments-api"}],
     }
 
@@ -132,18 +156,28 @@ def _asff_control_on_ecs_service(compliance="FAILED"):
 def _guardduty_ecs(archived=False):
     """EventBridge 'GuardDuty Finding' event (camelCase detail)."""
     return {
-        "version": "0", "source": "aws.guardduty", "detail-type": "GuardDuty Finding",
+        "version": "0",
+        "source": "aws.guardduty",
+        "detail-type": "GuardDuty Finding",
         "detail": {
-            "schemaVersion": "2.0", "accountId": ACCOUNT, "region": REGION,
-            "id": "gd-1", "arn": f"arn:aws:guardduty:{REGION}:{ACCOUNT}:detector/d/finding/gd-1",
-            "type": "CryptoCurrency:Runtime/BitcoinTool.B", "severity": 8,
+            "schemaVersion": "2.0",
+            "accountId": ACCOUNT,
+            "region": REGION,
+            "id": "gd-1",
+            "arn": f"arn:aws:guardduty:{REGION}:{ACCOUNT}:detector/d/finding/gd-1",
+            "type": "CryptoCurrency:Runtime/BitcoinTool.B",
+            "severity": 8,
             "title": "Bitcoin-related process detected in task",
             "description": "A container in payments-api ran a crypto miner.",
             "resource": {
                 "resourceType": "ECSCluster",
                 "ecsClusterDetails": {
-                    "name": "prod", "arn": f"arn:aws:ecs:{REGION}:{ACCOUNT}:cluster/prod",
-                    "taskDetails": {"arn": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task/prod/0f1", "group": "service:payments-api"},
+                    "name": "prod",
+                    "arn": f"arn:aws:ecs:{REGION}:{ACCOUNT}:cluster/prod",
+                    "taskDetails": {
+                        "arn": f"arn:aws:ecs:{REGION}:{ACCOUNT}:task/prod/0f1",
+                        "group": "service:payments-api",
+                    },
                 },
             },
             "service": {"archived": archived, "count": 3},
@@ -152,30 +186,54 @@ def _guardduty_ecs(archived=False):
 
 
 def _inspector_ec2():
-    return {"findings": [{
-        "findingArn": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/ec2-1",
-        "awsAccountId": ACCOUNT, "type": "PACKAGE_VULNERABILITY", "severity": "CRITICAL", "status": "ACTIVE",
-        "title": "CVE-2099-0301 - openssl", "description": "openssl bug",
-        "resources": [{"type": "AWS_EC2_INSTANCE", "id": "i-0abc", "region": REGION,
-                       "details": {"awsEc2Instance": {"ipV4Addresses": ["172.31.0.10"], "platform": "AMAZON_LINUX_2"}}}],
-        "packageVulnerabilityDetails": {
-            "vulnerabilityId": "CVE-2099-0301",
-            "vulnerablePackages": [{"name": "openssl", "version": "1.0.2k", "fixedInVersion": "1.0.2zk"}],
-            "cvss": [{"baseScore": 9.8, "scoringVector": "CVSS:3.1/AV:N", "version": "3.1"}],
-        },
-    }]}
+    return {
+        "findings": [
+            {
+                "findingArn": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/ec2-1",
+                "awsAccountId": ACCOUNT,
+                "type": "PACKAGE_VULNERABILITY",
+                "severity": "CRITICAL",
+                "status": "ACTIVE",
+                "title": "CVE-2099-0301 - openssl",
+                "description": "openssl bug",
+                "resources": [
+                    {
+                        "type": "AWS_EC2_INSTANCE",
+                        "id": "i-0abc",
+                        "region": REGION,
+                        "details": {"awsEc2Instance": {"ipV4Addresses": ["172.31.0.10"], "platform": "AMAZON_LINUX_2"}},
+                    }
+                ],
+                "packageVulnerabilityDetails": {
+                    "vulnerabilityId": "CVE-2099-0301",
+                    "vulnerablePackages": [{"name": "openssl", "version": "1.0.2k", "fixedInVersion": "1.0.2zk"}],
+                    "cvss": [{"baseScore": 9.8, "scoringVector": "CVSS:3.1/AV:N", "version": "3.1"}],
+                },
+            }
+        ]
+    }
 
 
 def _ecr_basic():
     return {
-        "registryId": ACCOUNT, "repositoryName": "payments",
+        "registryId": ACCOUNT,
+        "repositoryName": "payments",
         "imageId": {"imageDigest": DIGEST, "imageTag": "1.4.2"},
         "imageScanStatus": {"status": "COMPLETE"},
-        "imageScanFindings": {"findings": [{
-            "name": "CVE-2099-0202", "severity": "MEDIUM", "uri": "https://example.invalid/CVE-2099-0202",
-            "attributes": [{"key": "package_name", "value": "zlib"}, {"key": "package_version", "value": "1.2.11"},
-                           {"key": "CVSS3_SCORE", "value": "5.3"}],
-        }]},
+        "imageScanFindings": {
+            "findings": [
+                {
+                    "name": "CVE-2099-0202",
+                    "severity": "MEDIUM",
+                    "uri": "https://example.invalid/CVE-2099-0202",
+                    "attributes": [
+                        {"key": "package_name", "value": "zlib"},
+                        {"key": "package_version", "value": "1.2.11"},
+                        {"key": "CVSS3_SCORE", "value": "5.3"},
+                    ],
+                }
+            ]
+        },
     }
 
 
@@ -210,6 +268,7 @@ def _import(client, headers, scanner, data, name="scan", **form):
 
 
 # --- parsers ---------------------------------------------------------------
+
 
 def test_nessus_parser_reports_hosts_and_expands_cves():
     items = list(parse_nessus(NESSUS))
@@ -269,6 +328,7 @@ def test_inspector_ec2_instance_gets_an_arn_identity():
 
 
 # --- import → systems and findings ----------------------------------------
+
 
 def test_nessus_import_creates_systems_and_findings_in_team(app, client, auth_header, teams):
     body = _import(client, auth_header(teams["analyst_a"]), "nessus", NESSUS, "weekly.nessus")
@@ -350,7 +410,8 @@ def test_import_to_target_system_and_team_check(app, client, auth_header, teams)
     resp = client.post(
         "/api/imports/nessus",
         data={"file": (io.BytesIO(NESSUS), "x"), "system_id": str(other_id)},
-        content_type="multipart/form-data", headers=h,
+        content_type="multipart/form-data",
+        headers=h,
     )
     assert resp.status_code == 404
 
@@ -379,6 +440,7 @@ def test_qualys_fixed_row_resolves_an_existing_finding_only(app, client, auth_he
 
 
 # --- AWS ---------------------------------------------------------------------
+
 
 def test_ecr_image_from_trivy_inspector_and_basic_scan_is_one_system(app, client, auth_header, teams):
     h = auth_header(teams["analyst_a"])
@@ -430,7 +492,9 @@ def test_securityhub_control_and_inspector_ec2(app, client, auth_header, teams):
         assert vm.ip_addresses == ["172.31.0.10"]
         f = Finding.query.filter_by(system_id=vm.id).one()
         assert (f.package_name, f.fixed_version) == ("openssl", "1.0.2zk")
-    body = _import(client, h, "aws_securityhub", json.dumps(_asff_control_on_ecs_service("PASSED")).encode(), "hub.json")
+    body = _import(
+        client, h, "aws_securityhub", json.dumps(_asff_control_on_ecs_service("PASSED")).encode(), "hub.json"
+    )
     assert body["findings_resolved"] == 1
 
 
@@ -438,22 +502,28 @@ def test_bad_aws_payload_is_422(client, auth_header, teams):
     resp = client.post(
         "/api/imports/aws_guardduty",
         data={"file": (io.BytesIO(b'{"nothing": 1}'), "x.json")},
-        content_type="multipart/form-data", headers=auth_header(teams["analyst_a"]),
+        content_type="multipart/form-data",
+        headers=auth_header(teams["analyst_a"]),
     )
     assert resp.status_code == 422
 
 
 # --- webhooks ---------------------------------------------------------------
 
+
 def _endpoint(client, headers, source_type, **extra):
-    resp = client.post("/api/webhooks", json={"name": f"wh-{source_type}", "source_type": source_type, **extra}, headers=headers)
+    resp = client.post(
+        "/api/webhooks", json={"name": f"wh-{source_type}", "source_type": source_type, **extra}, headers=headers
+    )
     assert resp.status_code == 201, resp.get_json()
     return resp.get_json()
 
 
 def _deliver(client, endpoint, payload):
     body = json.dumps(payload).encode()
-    resp = client.post(f"/api/webhooks/ingest/{endpoint['id']}", data=body, headers=_signed_headers(endpoint["secret"], body))
+    resp = client.post(
+        f"/api/webhooks/ingest/{endpoint['id']}", data=body, headers=_signed_headers(endpoint["secret"], body)
+    )
     assert resp.status_code == 202, resp.get_json()
     return resp.get_json()
 
@@ -471,11 +541,23 @@ def test_guardduty_eventbridge_webhook_creates_finding_in_endpoint_team(app, cli
 def test_generic_webhook_with_system_object(app, client, auth_header, teams):
     admin = auth_header(teams["admin"])
     ep = _endpoint(client, admin, "generic", team_id=teams["a"])
-    body = _deliver(client, ep, {
-        "system": {"name": "edge-proxy", "type": "vm", "hostname": "edge-1", "ip": "10.9.9.9"},
-        "vulnerabilities": [{"cve_id": "CVE-2099-0401", "title": "proxy bug", "severity": "High",
-                             "package": "envoy", "installed_version": "1.0", "fixed_version": "1.1"}],
-    })
+    body = _deliver(
+        client,
+        ep,
+        {
+            "system": {"name": "edge-proxy", "type": "vm", "hostname": "edge-1", "ip": "10.9.9.9"},
+            "vulnerabilities": [
+                {
+                    "cve_id": "CVE-2099-0401",
+                    "title": "proxy bug",
+                    "severity": "High",
+                    "package": "envoy",
+                    "installed_version": "1.0",
+                    "fixed_version": "1.1",
+                }
+            ],
+        },
+    )
     assert body["systems_created"] == 1 and body["findings_created"] == 1
     with app.app_context():
         f = Finding.query.one()
@@ -490,13 +572,19 @@ def test_webhook_target_system_must_be_in_endpoint_team(app, client, auth_header
         db.session.add_all([mine, theirs])
         db.session.commit()
         mine_id, theirs_id = mine.id, theirs.id
-    resp = client.post("/api/webhooks", json={"name": "x", "source_type": "github", "team_id": teams["a"],
-                                              "system_id": theirs_id}, headers=admin)
+    resp = client.post(
+        "/api/webhooks",
+        json={"name": "x", "source_type": "github", "team_id": teams["a"], "system_id": theirs_id},
+        headers=admin,
+    )
     assert resp.status_code == 400
     ep = _endpoint(client, admin, "github", team_id=teams["a"], system_id=mine_id)
     assert ep["system_id"] == mine_id
-    body = _deliver(client, ep, {"alert": {"security_advisory": {
-        "cve_id": "CVE-2099-0501", "summary": "dep bug", "severity": "high"}}})
+    body = _deliver(
+        client,
+        ep,
+        {"alert": {"security_advisory": {"cve_id": "CVE-2099-0501", "summary": "dep bug", "severity": "high"}}},
+    )
     assert body["findings_created"] == 1
     with app.app_context():
         assert Finding.query.one().system_id == mine_id
@@ -505,7 +593,9 @@ def test_webhook_target_system_must_be_in_endpoint_team(app, client, auth_header
 
 
 def test_webhooks_no_longer_offer_unparseable_sources(client, auth_header, teams):
-    resp = client.post("/api/webhooks", json={"name": "n", "source_type": "nessus"}, headers=auth_header(teams["admin"]))
+    resp = client.post(
+        "/api/webhooks", json={"name": "n", "source_type": "nessus"}, headers=auth_header(teams["admin"])
+    )
     assert resp.status_code == 400
 
 
@@ -517,15 +607,25 @@ def test_systems_api_exposes_and_filters_cloud_fields(app, client, auth_header, 
     items = resp.get_json()["items"]
     assert len(items) == 1
     assert items[0]["cloud_resource_type"] == "AwsEcsService" and items[0]["cloud_region"] == REGION
-    resp = client.post("/api/systems", json={"name": "bucket", "system_type": "cloud_resource",
-                                             "cloud_provider": "aws", "cloud_resource_id": "arn:aws:s3:::logs"}, headers=h)
+    resp = client.post(
+        "/api/systems",
+        json={
+            "name": "bucket",
+            "system_type": "cloud_resource",
+            "cloud_provider": "aws",
+            "cloud_resource_id": "arn:aws:s3:::logs",
+        },
+        headers=h,
+    )
     assert resp.status_code == 201 and resp.get_json()["cloud_resource_id"] == "arn:aws:s3:::logs"
 
 
 # --- EventBridge-friendly webhook auth (static key) -------------------------
 
+
 def _eventbridge(event, *, hours_old=0):
     from datetime import datetime, timedelta, timezone
+
     event = dict(event)
     event["time"] = (datetime.now(timezone.utc) - timedelta(hours=hours_old)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return event
@@ -540,14 +640,19 @@ def test_api_key_endpoint_accepts_static_key_and_refuses_stale_events(app, clien
 
     # Neither a signature nor a missing/wrong key gets in.
     assert client.post(url, data=fresh, headers=_signed_headers(ep["secret"], fresh)).status_code == 401
-    assert client.post(url, data=fresh, headers={"Content-Type": "application/json",
-                                                 "X-UVT-Webhook-Key": ep["secret"] + "x"}).status_code == 401
+    assert (
+        client.post(
+            url, data=fresh, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"] + "x"}
+        ).status_code
+        == 401
+    )
 
     resp = client.post(url, data=fresh, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
     assert resp.status_code == 202, resp.get_json()
     assert resp.get_json()["findings_created"] == 1
-    resp = client.post(url, data=fresh, headers={"Content-Type": "application/json",
-                                                 "Authorization": f"Bearer {ep['secret']}"})
+    resp = client.post(
+        url, data=fresh, headers={"Content-Type": "application/json", "Authorization": f"Bearer {ep['secret']}"}
+    )
     assert resp.status_code == 202 and resp.get_json()["findings_updated"] == 1
 
     stale = json.dumps(_eventbridge(_guardduty_ecs(), hours_old=25)).encode()
@@ -564,7 +669,10 @@ def test_hmac_endpoint_ignores_static_key_and_mode_is_editable(client, auth_head
     resp = client.post(url, data=body, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
     assert resp.status_code == 401
     assert client.patch(f"/api/webhooks/{ep['id']}", json={"auth_mode": "nope"}, headers=admin).status_code == 400
-    assert client.patch(f"/api/webhooks/{ep['id']}", json={"auth_mode": "api_key"}, headers=admin).get_json()["auth_mode"] == "api_key"
+    assert (
+        client.patch(f"/api/webhooks/{ep['id']}", json={"auth_mode": "api_key"}, headers=admin).get_json()["auth_mode"]
+        == "api_key"
+    )
     resp = client.post(url, data=body, headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
     assert resp.status_code == 202
 
@@ -572,10 +680,14 @@ def test_hmac_endpoint_ignores_static_key_and_mode_is_editable(client, auth_head
 def test_ecr_scan_event_explains_itself(client, auth_header, teams):
     admin = auth_header(teams["admin"])
     ep = _endpoint(client, admin, "aws_ecr", team_id=teams["a"], auth_mode="api_key")
-    event = _eventbridge({"detail-type": "ECR Image Scan", "source": "aws.ecr",
-                          "detail": {"finding-severity-counts": {"HIGH": 2}}})
-    resp = client.post(f"/api/webhooks/ingest/{ep['id']}", data=json.dumps(event).encode(),
-                       headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]})
+    event = _eventbridge(
+        {"detail-type": "ECR Image Scan", "source": "aws.ecr", "detail": {"finding-severity-counts": {"HIGH": 2}}}
+    )
+    resp = client.post(
+        f"/api/webhooks/ingest/{ep['id']}",
+        data=json.dumps(event).encode(),
+        headers={"Content-Type": "application/json", "X-UVT-Webhook-Key": ep["secret"]},
+    )
     assert resp.status_code == 422 and "severity counts" in resp.get_json()["error"]
 
 

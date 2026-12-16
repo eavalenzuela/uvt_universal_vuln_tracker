@@ -128,12 +128,14 @@ def record_audit(
     actor = getattr(request, "user", None)
     if team_id is None:
         team_id = getattr(request, "current_team_id", None)
-    db.session.add(log_audit_event(
-        actor_id=actor.id if actor else None,
-        action=action,
-        resource=resource,
-        record_id=record_id,
-        team_id=team_id,
-        old_values=old_values,
-        new_values=new_values,
-    ))
+    db.session.add(
+        log_audit_event(
+            actor_id=actor.id if actor else None,
+            action=action,
+            resource=resource,
+            record_id=record_id,
+            team_id=team_id,
+            old_values=old_values,
+            new_values=new_values,
+        )
+    )

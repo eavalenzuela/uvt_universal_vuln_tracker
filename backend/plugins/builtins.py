@@ -85,12 +85,26 @@ class SlackAlertsPlugin(BasePlugin):
 
 # Shared by the issue-tracker plugins (Jira, and Linear from v4.13.0).
 TRACKER_SYNC_FIELDS = [
-    {"name": "min_severity", "label": "Minimum severity", "type": "string", "default": "High",
-     "help": "Low, Medium, High or Critical. Open findings at or above it get an issue."},
-    {"name": "team_id", "label": "Only this team's findings (ID)", "type": "integer",
-     "help": "Optional. Empty: findings of every team."},
-    {"name": "max_issues_per_run", "label": "Most new issues per run", "type": "integer", "default": 50,
-     "help": "Issues already made are always closed and reopened as their findings change."},
+    {
+        "name": "min_severity",
+        "label": "Minimum severity",
+        "type": "string",
+        "default": "High",
+        "help": "Low, Medium, High or Critical. Open findings at or above it get an issue.",
+    },
+    {
+        "name": "team_id",
+        "label": "Only this team's findings (ID)",
+        "type": "integer",
+        "help": "Optional. Empty: findings of every team.",
+    },
+    {
+        "name": "max_issues_per_run",
+        "label": "Most new issues per run",
+        "type": "integer",
+        "default": 50,
+        "help": "Issues already made are always closed and reopened as their findings change.",
+    },
 ]
 
 
@@ -110,8 +124,9 @@ def _run_tracker_sync(tracker_name: str, config: dict[str, Any]) -> dict[str, An
         limit = max(int(config.get("max_issues_per_run") or 50), 0)
     except (TypeError, ValueError) as exc:
         raise TicketError(f"Invalid team_id or max_issues_per_run: {exc}") from exc
-    stats = reconcile_tickets(tracker, min_severity=str(config.get("min_severity") or "High"),
-                              team_id=team_id, limit=limit)
+    stats = reconcile_tickets(
+        tracker, min_severity=str(config.get("min_severity") or "High"), team_id=team_id, limit=limit
+    )
     done = stats["created"] + stats["closed"] + stats["reopened"] + stats["renamed"]
     if stats["failed"] and not done:
         # Nothing got through (credentials, project, network): fail the run.
@@ -131,22 +146,48 @@ class JiraSyncPlugin(BasePlugin):
     capabilities = ("ticketing", "assignments")
     config_schema = {
         "fields": [
-            {"name": "base_url", "label": "Base URL", "type": "string", "required": True,
-             "help": "e.g. https://yourcompany.atlassian.net"},
+            {
+                "name": "base_url",
+                "label": "Base URL",
+                "type": "string",
+                "required": True,
+                "help": "e.g. https://yourcompany.atlassian.net",
+            },
             {"name": "project_key", "label": "Project key", "type": "string", "required": True},
             {"name": "issue_type", "label": "Issue type", "type": "string", "default": "Task"},
             {"name": "api_token", "label": "API token", "type": "string", "required": True, "secret": True},
-            {"name": "user_email", "label": "User email", "type": "string",
-             "help": "Jira Cloud: the account the API token belongs to. Empty: the token is a Data Center "
-                     "personal access token."},
-            {"name": "api_version", "label": "API version", "type": "string",
-             "help": "Empty: 3 with a user email (Cloud), 2 without (Data Center)."},
-            {"name": "labels", "label": "Labels", "type": "string", "default": "uvt",
-             "help": "Space- or comma-separated labels on every issue."},
-            {"name": "close_transition", "label": "Close transition", "type": "string",
-             "help": "Workflow transition used when a finding is resolved. Empty: the first one into a Done status."},
-            {"name": "reopen_transition", "label": "Reopen transition", "type": "string",
-             "help": "Used when a finding reopens. Empty: the first one into a To Do (or In Progress) status."},
+            {
+                "name": "user_email",
+                "label": "User email",
+                "type": "string",
+                "help": "Jira Cloud: the account the API token belongs to. Empty: the token is a Data Center "
+                "personal access token.",
+            },
+            {
+                "name": "api_version",
+                "label": "API version",
+                "type": "string",
+                "help": "Empty: 3 with a user email (Cloud), 2 without (Data Center).",
+            },
+            {
+                "name": "labels",
+                "label": "Labels",
+                "type": "string",
+                "default": "uvt",
+                "help": "Space- or comma-separated labels on every issue.",
+            },
+            {
+                "name": "close_transition",
+                "label": "Close transition",
+                "type": "string",
+                "help": "Workflow transition used when a finding is resolved. Empty: the first one into a Done status.",
+            },
+            {
+                "name": "reopen_transition",
+                "label": "Reopen transition",
+                "type": "string",
+                "help": "Used when a finding reopens. Empty: the first one into a To Do (or In Progress) status.",
+            },
             *TRACKER_SYNC_FIELDS,
         ],
     }
@@ -168,14 +209,33 @@ class LinearSyncPlugin(BasePlugin):
     capabilities = ("ticketing",)
     config_schema = {
         "fields": [
-            {"name": "api_key", "label": "API key", "type": "string", "required": True, "secret": True,
-             "help": "A Linear personal API key (Settings → Security & access), or an OAuth token."},
-            {"name": "team", "label": "Team", "type": "string", "required": True,
-             "help": "The team's key (the ENG in ENG-123) or its id."},
-            {"name": "done_state", "label": "Done state", "type": "string",
-             "help": "Workflow state for resolved findings. Empty: the team's first Completed state."},
-            {"name": "reopen_state", "label": "Reopen state", "type": "string",
-             "help": "Workflow state when a finding reopens. Empty: the first Unstarted (else Backlog) state."},
+            {
+                "name": "api_key",
+                "label": "API key",
+                "type": "string",
+                "required": True,
+                "secret": True,
+                "help": "A Linear personal API key (Settings → Security & access), or an OAuth token.",
+            },
+            {
+                "name": "team",
+                "label": "Team",
+                "type": "string",
+                "required": True,
+                "help": "The team's key (the ENG in ENG-123) or its id.",
+            },
+            {
+                "name": "done_state",
+                "label": "Done state",
+                "type": "string",
+                "help": "Workflow state for resolved findings. Empty: the team's first Completed state.",
+            },
+            {
+                "name": "reopen_state",
+                "label": "Reopen state",
+                "type": "string",
+                "help": "Workflow state when a finding reopens. Empty: the first Unstarted (else Backlog) state.",
+            },
             *TRACKER_SYNC_FIELDS,
         ],
     }

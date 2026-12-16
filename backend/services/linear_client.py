@@ -6,6 +6,7 @@ Authorization header as is; an OAuth access token is sent as
 200 for partial failures, so the body is always checked; HTTP 429 means rate
 limited (Retry-After gives the seconds to wait).
 """
+
 from __future__ import annotations
 
 import json
@@ -56,9 +57,16 @@ class LinearClient:
         return data
 
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
-        request = Request(self.api_url, data=json.dumps(payload).encode("utf-8"), method="POST", headers={
-            "Content-Type": "application/json", "Accept": "application/json", "Authorization": self.auth,
-        })
+        request = Request(
+            self.api_url,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Authorization": self.auth,
+            },
+        )
         try:
             with safe_urlopen(request, timeout=self.timeout, purpose="Linear API") as response:
                 text = response.read().decode("utf-8")
@@ -91,8 +99,9 @@ class LinearClient:
         cache_key = (hash(self.auth), team.upper())
         if cache_key in _team_ids:
             return _team_ids[cache_key]
-        data = self.query("query($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id key } } }",
-                          {"key": team.upper()})
+        data = self.query(
+            "query($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id key } } }", {"key": team.upper()}
+        )
         nodes = ((data.get("teams") or {}).get("nodes")) or []
         if not nodes:
             raise LinearApiError(f"No Linear team with key {team!r} (or the API key cannot see it).")
@@ -100,20 +109,31 @@ class LinearClient:
         return nodes[0]["id"]
 
     def states(self, team_id: str) -> list[dict[str, Any]]:
-        data = self.query("query($id: String!) { team(id: $id) { states { nodes { id name type position } } } }",
-                          {"id": team_id})
+        data = self.query(
+            "query($id: String!) { team(id: $id) { states { nodes { id name type position } } } }", {"id": team_id}
+        )
         nodes = (((data.get("team") or {}).get("states") or {}).get("nodes")) or []
         return sorted(nodes, key=lambda s: (s.get("position") is None, s.get("position") or 0))
 
-    def create_issue(self, *, team_id: str, title: str, description: str, priority: int | None = None,
-                     label_ids: list[str] | None = None) -> dict[str, Any]:
+    def create_issue(
+        self,
+        *,
+        team_id: str,
+        title: str,
+        description: str,
+        priority: int | None = None,
+        label_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
         issue_input: dict[str, Any] = {"teamId": team_id, "title": title, "description": description}
         if priority is not None:
             issue_input["priority"] = priority
         if label_ids:
             issue_input["labelIds"] = label_ids
-        data = self.query("mutation($input: IssueCreateInput!) { issueCreate(input: $input) "
-                          "{ success issue { id identifier url } } }", {"input": issue_input})
+        data = self.query(
+            "mutation($input: IssueCreateInput!) { issueCreate(input: $input) "
+            "{ success issue { id identifier url } } }",
+            {"input": issue_input},
+        )
         payload = data.get("issueCreate") or {}
         issue = payload.get("issue")
         if not payload.get("success") or not issue or not issue.get("id"):
@@ -121,13 +141,17 @@ class LinearClient:
         return issue
 
     def update_issue(self, issue_id: str, **fields: Any) -> None:
-        data = self.query("mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) "
-                          "{ success } }", {"id": issue_id, "input": fields})
+        data = self.query(
+            "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
+            {"id": issue_id, "input": fields},
+        )
         if not (data.get("issueUpdate") or {}).get("success"):
             raise LinearApiError(f"Linear did not update issue {issue_id}.")
 
     def comment(self, issue_id: str, body: str) -> None:
-        data = self.query("mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }",
-                          {"input": {"issueId": issue_id, "body": body}})
+        data = self.query(
+            "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }",
+            {"input": {"issueId": issue_id, "body": body}},
+        )
         if not (data.get("commentCreate") or {}).get("success"):
             raise LinearApiError(f"Linear did not add the comment to {issue_id}.")

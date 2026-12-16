@@ -1,5 +1,6 @@
 """The background pipeline must be observable: /api/health reports whether a
 worker has executed a beat-scheduled task recently (informational only)."""
+
 from datetime import datetime, timedelta, timezone
 
 from backend.celery_app import BEAT_SCHEDULE
@@ -16,6 +17,7 @@ class FakeRedis:
 
 def _patch_redis(monkeypatch, value):
     import redis
+
     monkeypatch.setattr(redis, "from_url", lambda *a, **k: FakeRedis(value))
 
 

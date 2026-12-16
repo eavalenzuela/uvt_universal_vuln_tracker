@@ -74,8 +74,7 @@ def validate_range(range_value: str | None) -> str:
             return f"Last {days} days"
         raise ValueError("range must span between 1 and 3650 days")
     raise ValueError(
-        f"Unsupported range {range_value!r}. Use 'Last N days', "
-        + ", ".join(repr(n) for n in NAMED_RANGES)
+        f"Unsupported range {range_value!r}. Use 'Last N days', " + ", ".join(repr(n) for n in NAMED_RANGES)
     )
 
 
@@ -164,7 +163,9 @@ def dashboard_aggregate(filters, *, user, group_by="Severity", range_value="Last
         .all()
     )
     assignee_ids = {r[2] for r in rows if r[2] is not None} if group_attr == "assignee" else set()
-    usernames = dict(db.session.query(User.id, User.username).filter(User.id.in_(assignee_ids)).all()) if assignee_ids else {}
+    usernames = (
+        dict(db.session.query(User.id, User.username).filter(User.id.in_(assignee_ids)).all()) if assignee_ids else {}
+    )
     total = 0
     by_severity, by_status, group_totals = {}, {}, {}
     for severity, status, assignee_id, count in rows:
@@ -177,7 +178,9 @@ def dashboard_aggregate(filters, *, user, group_by="Severity", range_value="Last
             "assignee": usernames.get(assignee_id, "Unassigned") if assignee_id is not None else "Unassigned",
         }[group_attr]
         group_totals[group_value] = group_totals.get(group_value, 0) + count
-    for (updated,) in q.with_entities(Finding.updated_at).filter(Finding.updated_at >= start, Finding.updated_at <= end):
+    for (updated,) in q.with_entities(Finding.updated_at).filter(
+        Finding.updated_at >= start, Finding.updated_at <= end
+    ):
         _bucket_add(buckets, start, updated)
 
     get = filters.get if hasattr(filters, "get") else (lambda _k: None)
@@ -226,19 +229,25 @@ def top_affected_packages(findings, limit: int = 10):
 def executive_summary(filters, *, user, period_days: int = 14):
     """KPI + chart data for the executive_summary PDF layout, over findings.
 
-      kpi: {total_open, critical_open, sla_compliance_pct, new_in_period}
-      by_severity: {severity: count} over the filtered findings
-      sla_status: {on_track, at_risk, breached} over open findings (accepted risk excluded)
-      trend_buckets: findings updated per day
-      top_components: most affected packages
-      findings: the Finding objects (for the appendix)
+    kpi: {total_open, critical_open, sla_compliance_pct, new_in_period}
+    by_severity: {severity: count} over the filtered findings
+    sla_status: {on_track, at_risk, breached} over open findings (accepted risk excluded)
+    trend_buckets: findings updated per day
+    top_components: most affected packages
+    findings: the Finding objects (for the appendix)
     """
     from .findings import finding_sla_state
     from .sla import get_sla_policy
 
-    findings = _finding_query(filters, user).options(
-        selectinload(Finding.vulnerability), selectinload(Finding.system), selectinload(Finding.assignee),
-    ).all()
+    findings = (
+        _finding_query(filters, user)
+        .options(
+            selectinload(Finding.vulnerability),
+            selectinload(Finding.system),
+            selectinload(Finding.assignee),
+        )
+        .all()
+    )
     policy = get_sla_policy()
     end = datetime.now(timezone.utc)
     start = end - timedelta(days=period_days)
@@ -294,7 +303,9 @@ def risk_trends(filters, *, user):
     bucket = (filters.get("bucket") or "week").lower()
     if bucket not in {"day", "week", "month"}:
         raise ValueError("bucket must be one of day, week, month")
-    start = parse_iso_datetime(filters.get("start_date"), field="start_date") or range_start(filters.get("range") or "Last 30 days")
+    start = parse_iso_datetime(filters.get("start_date"), field="start_date") or range_start(
+        filters.get("range") or "Last 30 days"
+    )
     end = parse_iso_datetime(filters.get("end_date"), field="end_date") or datetime.now(timezone.utc)
     if start > end:
         raise ValueError("start_date must be <= end_date")
@@ -304,9 +315,18 @@ def risk_trends(filters, *, user):
     findings = _finding_query({}, user).filter(Finding.updated_at >= start, Finding.updated_at <= end).subquery()
     # Columns, not Finding objects: only these are read (v4.14.0).
     q = (
-        db.session.query(Finding.updated_at, Finding.status, severity_sql().label("severity"), Finding.sla_due_at,
-                         Finding.risk_accepted, Finding.risk_accepted_until,
-                         Product.id, Product.name, ProductVersion.id, ProductVersion.version)
+        db.session.query(
+            Finding.updated_at,
+            Finding.status,
+            severity_sql().label("severity"),
+            Finding.sla_due_at,
+            Finding.risk_accepted,
+            Finding.risk_accepted_until,
+            Product.id,
+            Product.name,
+            ProductVersion.id,
+            ProductVersion.version,
+        )
         .join(findings, findings.c.id == Finding.id)
         .join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
         .join(SystemDeployment, SystemDeployment.system_id == Finding.system_id)
@@ -332,11 +352,19 @@ def risk_trends(filters, *, user):
         else:
             bucket_value = updated.strftime("%Y-%m")
         key = (product_id, version_id, bucket_value)
-        entry = grouped.setdefault(key, {
-            "product_id": product_id, "product_name": product_name,
-            "product_version_id": version_id, "product_version": version,
-            "bucket": bucket_value, "open_critical_count": 0, "overdue_sla_count": 0, "weighted_risk_score": 0,
-        })
+        entry = grouped.setdefault(
+            key,
+            {
+                "product_id": product_id,
+                "product_name": product_name,
+                "product_version_id": version_id,
+                "product_version": version,
+                "bucket": bucket_value,
+                "open_critical_count": 0,
+                "overdue_sla_count": 0,
+                "weighted_risk_score": 0,
+            },
+        )
         severity = finding.severity
         is_open = finding.status in OPEN_STATUSES
         if is_open and severity == "Critical":
@@ -348,9 +376,16 @@ def risk_trends(filters, *, user):
             entry["weighted_risk_score"] += SEVERITY_WEIGHTS.get(severity, 0)
 
     rows = sorted(grouped.values(), key=lambda i: (i["product_name"] or "", i["product_version"] or "", i["bucket"]))
-    top = sorted(rows, key=lambda i: (i["weighted_risk_score"], i["open_critical_count"], i["overdue_sla_count"]), reverse=True)[:5]
-    return {"bucket": bucket, "start_date": start.isoformat(), "end_date": end.isoformat(),
-            "items": rows, "top_risk_products": top}
+    top = sorted(
+        rows, key=lambda i: (i["weighted_risk_score"], i["open_critical_count"], i["overdue_sla_count"]), reverse=True
+    )[:5]
+    return {
+        "bucket": bucket,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "items": rows,
+        "top_risk_products": top,
+    }
 
 
 def _mean(values):
@@ -382,7 +417,8 @@ def remediation_metrics(filters, *, user):
 
     resolved_days_all, resolved_by_severity = [], {}
     for first_seen, resolved_at, severity in base.filter(
-        Finding.resolved_at.isnot(None), Finding.resolved_at >= start,
+        Finding.resolved_at.isnot(None),
+        Finding.resolved_at >= start,
     ).with_entities(Finding.first_seen_at, Finding.resolved_at, sev):
         if not first_seen:
             continue

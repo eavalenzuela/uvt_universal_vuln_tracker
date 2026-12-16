@@ -63,7 +63,9 @@ def _load_plugin_config(plugin_id: str = "email_delivery") -> dict[str, Any]:
     return dict(row.config_json)
 
 
-def resolve_email_config(*, overrides: dict[str, Any] | None = None, plugin_id: str = "email_delivery") -> EmailDeliveryConfig:
+def resolve_email_config(
+    *, overrides: dict[str, Any] | None = None, plugin_id: str = "email_delivery"
+) -> EmailDeliveryConfig:
     env_cfg = {
         "provider": os.getenv("EMAIL_DELIVERY_PROVIDER", "smtp"),
         "host": os.getenv("EMAIL_HOST") or os.getenv("SMTP_HOST"),
@@ -83,7 +85,9 @@ def resolve_email_config(*, overrides: dict[str, Any] | None = None, plugin_id: 
 
     provider = str(cfg.get("provider") or "smtp").strip().lower()
     if provider not in {"smtp", "api"}:
-        raise EmailDeliveryError("invalid_provider", "Email provider must be smtp or api", metadata={"provider": provider})
+        raise EmailDeliveryError(
+            "invalid_provider", "Email provider must be smtp or api", metadata={"provider": provider}
+        )
 
     sender = str(cfg.get("sender") or "").strip()
     if not sender:
@@ -98,9 +102,13 @@ def resolve_email_config(*, overrides: dict[str, Any] | None = None, plugin_id: 
         try:
             port = int(cfg.get("port") or 0)
         except (TypeError, ValueError) as exc:
-            raise EmailDeliveryError("invalid_config", "SMTP port must be an integer", metadata={"field": "port"}) from exc
+            raise EmailDeliveryError(
+                "invalid_config", "SMTP port must be an integer", metadata={"field": "port"}
+            ) from exc
         if port <= 0:
-            raise EmailDeliveryError("invalid_config", "SMTP port must be greater than zero", metadata={"field": "port", "value": port})
+            raise EmailDeliveryError(
+                "invalid_config", "SMTP port must be greater than zero", metadata={"field": "port", "value": port}
+            )
 
     api_url = str(cfg.get("api_url") or "").strip() or None
     api_token = str(cfg.get("api_token") or "").strip() or None
@@ -110,9 +118,15 @@ def resolve_email_config(*, overrides: dict[str, Any] | None = None, plugin_id: 
     try:
         timeout_seconds = float(cfg.get("timeout_seconds") or 0)
     except (TypeError, ValueError) as exc:
-        raise EmailDeliveryError("invalid_config", "timeout_seconds must be numeric", metadata={"field": "timeout_seconds"}) from exc
+        raise EmailDeliveryError(
+            "invalid_config", "timeout_seconds must be numeric", metadata={"field": "timeout_seconds"}
+        ) from exc
     if timeout_seconds <= 0:
-        raise EmailDeliveryError("invalid_config", "timeout_seconds must be greater than zero", metadata={"field": "timeout_seconds", "value": timeout_seconds})
+        raise EmailDeliveryError(
+            "invalid_config",
+            "timeout_seconds must be greater than zero",
+            metadata={"field": "timeout_seconds", "value": timeout_seconds},
+        )
 
     return EmailDeliveryConfig(
         provider=provider,
@@ -154,7 +168,14 @@ def _send_via_api(cfg: EmailDeliveryConfig, *, recipient: str, subject: str, bod
         return {"status": resp.status}
 
 
-def send_email(*, recipient: str, subject: str, body_text: str, config_overrides: dict[str, Any] | None = None, plugin_id: str = "email_delivery") -> dict[str, Any]:
+def send_email(
+    *,
+    recipient: str,
+    subject: str,
+    body_text: str,
+    config_overrides: dict[str, Any] | None = None,
+    plugin_id: str = "email_delivery",
+) -> dict[str, Any]:
     recipient_value = str(recipient or "").strip()
     if not recipient_value:
         raise EmailDeliveryError("invalid_recipient", "Email recipient is required", metadata={"field": "recipient"})
@@ -178,7 +199,13 @@ def send_email(*, recipient: str, subject: str, body_text: str, config_overrides
         raise EmailDeliveryError(
             "delivery_failed",
             "Email delivery failed",
-            metadata={"reason": str(exc), "provider": cfg.provider, "host": cfg.host, "port": cfg.port, "api_url": cfg.api_url},
+            metadata={
+                "reason": str(exc),
+                "provider": cfg.provider,
+                "host": cfg.host,
+                "port": cfg.port,
+                "api_url": cfg.api_url,
+            },
         ) from exc
 
     elapsed_ms = round((time.monotonic() - started_at) * 1000, 3)

@@ -3,6 +3,7 @@
 Everything is scoped to a user's teams (the caller's, or a schedule/artifact
 owner's) and filtered with the same parameters as GET /api/findings.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -101,11 +102,17 @@ def iter_finding_rows(filters, user, *, batch: int = 2000):
     def rows():
         ids = [row[0] for row in ids_query.all()]
         for i in range(0, len(ids), batch):
-            chunk = ids[i:i + batch]
-            loaded = {f.id: f for f in Finding.query.filter(Finding.id.in_(chunk)).options(
-                selectinload(Finding.vulnerability), selectinload(Finding.system),
-                selectinload(Finding.assignee), selectinload(Finding.team), selectinload(Finding.risk_signer),
-            )}
+            chunk = ids[i : i + batch]
+            loaded = {
+                f.id: f
+                for f in Finding.query.filter(Finding.id.in_(chunk)).options(
+                    selectinload(Finding.vulnerability),
+                    selectinload(Finding.system),
+                    selectinload(Finding.assignee),
+                    selectinload(Finding.team),
+                    selectinload(Finding.risk_signer),
+                )
+            }
             for fid in chunk:
                 if fid in loaded:
                     yield finding_row(loaded[fid], policy)
@@ -142,17 +149,23 @@ def findings_summary(filters, user) -> dict:
     for severity, count in open_q.with_entities(sev, func.count(Finding.id)).group_by(sev):
         open_by_severity[severity if severity in open_by_severity else "Medium"] += int(count)
 
-    sla = {state: open_q.filter(_sla_state_expr(state, now, due_soon_days)).count()
-           for state in ("breached", "due_soon", "on_track", "accepted")}
+    sla = {
+        state: open_q.filter(_sla_state_expr(state, now, due_soon_days)).count()
+        for state in ("breached", "due_soon", "on_track", "accepted")
+    }
 
     open_by_system_type = {t: 0 for t in SYSTEM_TYPES}
-    for system_type, count in open_q.with_entities(System.system_type, func.count(Finding.id)).group_by(System.system_type):
+    for system_type, count in open_q.with_entities(System.system_type, func.count(Finding.id)).group_by(
+        System.system_type
+    ):
         open_by_system_type[system_type] = int(count)
 
     top_systems = [
         {"system_id": sid, "name": name, "open": int(count)}
         for sid, name, count in open_q.with_entities(System.id, System.name, func.count(Finding.id))
-        .group_by(System.id, System.name).order_by(func.count(Finding.id).desc(), System.name).limit(10)
+        .group_by(System.id, System.name)
+        .order_by(func.count(Finding.id).desc(), System.name)
+        .limit(10)
     ]
 
     accepted = and_(Finding.risk_accepted.is_(True), Finding.risk_accepted_until > now)
@@ -161,7 +174,9 @@ def findings_summary(filters, user) -> dict:
     kev_open = open_q.filter(Vulnerability.known_exploited.is_(True)).count()
     unassigned_open = open_q.filter(Finding.assigned_to.is_(None)).count()
     new_last_7_days = base.filter(Finding.first_seen_at >= now - timedelta(days=7)).count()
-    resolved_last_7_days = base.filter(Finding.resolved_at.isnot(None), Finding.resolved_at >= now - timedelta(days=7)).count()
+    resolved_last_7_days = base.filter(
+        Finding.resolved_at.isnot(None), Finding.resolved_at >= now - timedelta(days=7)
+    ).count()
 
     return {
         "total": sum(by_status.values()),
@@ -177,4 +192,3 @@ def findings_summary(filters, user) -> dict:
         "new_last_7_days": new_last_7_days,
         "resolved_last_7_days": resolved_last_7_days,
     }
-

@@ -25,22 +25,24 @@ def revoke_tokens(user: User):
 MIN_PASSWORD_LENGTH = 12
 
 # Worst offenders long enough to clear the length check (compared lowercased).
-_COMMON_PASSWORDS = frozenset({
-    "password1234",
-    "password12345",
-    "password123456",
-    "administrator",
-    "changemeplease",
-    "letmeinplease",
-    "qwertyuiop12",
-    "1234567890ab",
-    "123456789012",
-    "iloveyou1234",
-    "welcome12345",
-    "adminadmin12",
-    "passw0rd1234",
-    "qwerty123456",
-})
+_COMMON_PASSWORDS = frozenset(
+    {
+        "password1234",
+        "password12345",
+        "password123456",
+        "administrator",
+        "changemeplease",
+        "letmeinplease",
+        "qwertyuiop12",
+        "1234567890ab",
+        "123456789012",
+        "iloveyou1234",
+        "welcome12345",
+        "adminadmin12",
+        "passw0rd1234",
+        "qwerty123456",
+    }
+)
 
 
 class PasswordTooWeakError(ValueError):
@@ -245,8 +247,6 @@ def _get_bearer_token():
     return None
 
 
-
-
 def _is_cookie_authenticated_request() -> bool:
     if not request.cookies.get("uvt_auth_token"):
         return False
@@ -258,16 +258,18 @@ def _is_cookie_authenticated_request() -> bool:
 # been issued yet. Everything else under /api/auth — logout, logout_all, MFA
 # enrolment — is CSRF-protected like any other state-changing route. The
 # previous blanket "/api/auth/" exemption covered those too.
-_CSRF_EXEMPT_PATHS = frozenset({
-    "/api/auth/login",
-    "/api/auth/register",
-    "/api/auth/refresh",          # authenticated by the refresh token in the body
-    "/api/auth/forgot-password",
-    "/api/auth/reset-password",
-    "/api/auth/verify-email",
-    "/api/auth/resend-verification",
-    "/api/auth/mfa/verify",       # completes login; pre-session by definition
-})
+_CSRF_EXEMPT_PATHS = frozenset(
+    {
+        "/api/auth/login",
+        "/api/auth/register",
+        "/api/auth/refresh",  # authenticated by the refresh token in the body
+        "/api/auth/forgot-password",
+        "/api/auth/reset-password",
+        "/api/auth/verify-email",
+        "/api/auth/resend-verification",
+        "/api/auth/mfa/verify",  # completes login; pre-session by definition
+    }
+)
 
 
 def _is_csrf_protected_request() -> bool:
@@ -284,11 +286,15 @@ def _validate_csrf() -> tuple[bool, tuple | None]:
     if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
         logger.warning(
             "CSRF validation failed: method=%s path=%s remote=%s cookie_present=%s header_present=%s",
-            request.method, request.path, request.remote_addr,
-            bool(csrf_cookie), bool(csrf_header),
+            request.method,
+            request.path,
+            request.remote_addr,
+            bool(csrf_cookie),
+            bool(csrf_header),
         )
         return False, (jsonify({"error": "CSRF validation failed"}), 403)
     return True, None
+
 
 def authenticate_request():
     token = _get_bearer_token()
@@ -499,9 +505,7 @@ def _record_failed_login(user: User) -> None:
     user.last_failed_login_at = now
     if user.failed_login_count >= MAX_FAILED_LOGINS:
         user.locked_until = now + datetime.timedelta(minutes=LOCKOUT_MINUTES)
-        logger.warning(
-            "Account locked after %d failed logins: user_id=%s", user.failed_login_count, user.id
-        )
+        logger.warning("Account locked after %d failed logins: user_id=%s", user.failed_login_count, user.id)
     db.session.add(user)
     db.session.commit()
 

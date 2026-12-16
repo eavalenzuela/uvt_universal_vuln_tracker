@@ -54,11 +54,14 @@ def test_non_admin_cannot_manage_webhooks(client, user_factory, auth_header):
     analyst = user_factory(role="Analyst")
     for user in (viewer, analyst):
         assert client.get("/api/webhooks", headers=auth_header(user)).status_code == 403
-        assert client.post(
-            "/api/webhooks",
-            json={"name": "x"},
-            headers=auth_header(user),
-        ).status_code == 403
+        assert (
+            client.post(
+                "/api/webhooks",
+                json={"name": "x"},
+                headers=auth_header(user),
+            ).status_code
+            == 403
+        )
 
 
 def test_ingest_rejects_missing_signature(app, client, admin_user, auth_header):
@@ -129,9 +132,7 @@ def test_raw_secret_is_never_persisted(app, client, admin_user, auth_header):
         endpoint = db.session.get(WebhookEndpoint, created["id"])
         columns = {c.name for c in endpoint.__table__.columns}
         assert "secret" not in columns, "raw webhook secret must not have a column"
-        assert endpoint.secret_hash == hashlib.sha256(
-            created["secret"].encode("utf-8")
-        ).hexdigest()
+        assert endpoint.secret_hash == hashlib.sha256(created["secret"].encode("utf-8")).hexdigest()
 
 
 def test_ingest_requires_timestamp_header(client, admin_user, auth_header):

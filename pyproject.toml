@@ -1,0 +1,23 @@
+# Tool configuration only: UVT is not packaged, and dependencies live in
+# requirements*.txt / requirements.lock.
+
+[tool.ruff]
+target-version = "py312"
+# The code was written to ~120 columns long before a formatter arrived; 88
+# would rewrap most of it for no gain.
+line-length = 120
+# Markdown code samples are prose, not code to reformat.
+extend-exclude = ["frontend", "instance", "screenshots", "*.md"]
+
+[tool.ruff.lint]
+# Pyflakes (real mistakes), pycodestyle's error classes, bugbear's likely bugs,
+# import order, and modern syntax for Python 3.12. Long lines are the
+# formatter's business, not a lint error.
+select = ["E4", "E7", "E9", "F", "B", "I", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures and assertions are allowed their shortcuts.
+"backend/tests/**" = ["B011", "B017"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend"]

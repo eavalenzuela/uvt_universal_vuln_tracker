@@ -43,7 +43,7 @@ def normalize_sla_policy(payload: dict | None) -> dict:
             global_map[severity] = days
 
     overrides = []
-    for raw in (payload.get("overrides") or []):
+    for raw in payload.get("overrides") or []:
         if not isinstance(raw, dict):
             continue
         severity = raw.get("severity")

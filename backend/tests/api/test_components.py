@@ -7,7 +7,12 @@ from backend.services.team_scope import add_membership, ensure_default_team
 
 def _make_user(app, role="Admin"):
     with app.app_context():
-        u = User(username=f"u_{role.lower()}", email=f"{role.lower()}@example.com", password_hash=hash_password("pw"), role=role)
+        u = User(
+            username=f"u_{role.lower()}",
+            email=f"{role.lower()}@example.com",
+            password_hash=hash_password("pw"),
+            role=role,
+        )
         db.session.add(u)
         db.session.flush()
         add_membership(u.id, ensure_default_team().id)  # an Admin's assignment
@@ -35,11 +40,31 @@ def _seed_product_version(app, admin):
 
 def _seed_components(app, pv_id):
     with app.app_context():
-        parent = SoftwareComponent(product_version_id=pv_id, name="flask", version="3.0.0", ecosystem="pypi", component_type="library", bom_ref="flask-3")
-        child = SoftwareComponent(product_version_id=pv_id, name="werkzeug", version="3.0.1", ecosystem="pypi", component_type="library", bom_ref="werkzeug-3")
+        parent = SoftwareComponent(
+            product_version_id=pv_id,
+            name="flask",
+            version="3.0.0",
+            ecosystem="pypi",
+            component_type="library",
+            bom_ref="flask-3",
+        )
+        child = SoftwareComponent(
+            product_version_id=pv_id,
+            name="werkzeug",
+            version="3.0.1",
+            ecosystem="pypi",
+            component_type="library",
+            bom_ref="werkzeug-3",
+        )
         db.session.add_all([parent, child])
         db.session.flush()
-        dep = ComponentDependency(product_version_id=pv_id, parent_component_id=parent.id, child_component_id=child.id, depth=1, is_direct=True)
+        dep = ComponentDependency(
+            product_version_id=pv_id,
+            parent_component_id=parent.id,
+            child_component_id=child.id,
+            depth=1,
+            is_direct=True,
+        )
         db.session.add(dep)
         db.session.commit()
         return parent.id, child.id
@@ -101,17 +126,25 @@ def test_sbom_import_validation(app, client):
     pv_id = _seed_product_version(app, admin)
 
     # Invalid format
-    resp = client.post(f"/api/product_versions/{pv_id}/sbom", headers=headers, json={
-        "format": "invalid",
-        "sbom": {},
-    })
+    resp = client.post(
+        f"/api/product_versions/{pv_id}/sbom",
+        headers=headers,
+        json={
+            "format": "invalid",
+            "sbom": {},
+        },
+    )
     assert resp.status_code == 400
 
     # Missing sbom object
-    resp = client.post(f"/api/product_versions/{pv_id}/sbom", headers=headers, json={
-        "format": "cyclonedx",
-        "sbom": "not-an-object",
-    })
+    resp = client.post(
+        f"/api/product_versions/{pv_id}/sbom",
+        headers=headers,
+        json={
+            "format": "cyclonedx",
+            "sbom": "not-an-object",
+        },
+    )
     assert resp.status_code == 400
 
 

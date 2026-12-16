@@ -28,10 +28,16 @@ class UserTeam(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
-        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True,
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     team_id = db.Column(
-        db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True,
+        db.Integer,
+        db.ForeignKey("teams.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     role_in_team = db.Column(db.String(20))
     is_default = db.Column(db.Boolean, default=False, nullable=False, index=True)
@@ -40,6 +46,4 @@ class UserTeam(db.Model):
     user = db.relationship("User", foreign_keys=[user_id])
     team = db.relationship("Team", back_populates="memberships")
 
-    __table_args__ = (
-        db.UniqueConstraint("user_id", "team_id", name="unique_user_team"),
-    )
+    __table_args__ = (db.UniqueConstraint("user_id", "team_id", name="unique_user_team"),)

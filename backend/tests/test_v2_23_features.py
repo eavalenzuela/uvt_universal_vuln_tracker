@@ -27,23 +27,27 @@ from backend.services.vuln_ingest import NormalizedVuln, upsert_vulnerability
 # URL guard (SSRF)
 # ---------------------------------------------------------------------------
 
+
 def test_url_guard_allows_public_hostnames(app):
     with app.app_context():
         assert validate_outbound_url("https://hooks.slack.com/services/x") == "https://hooks.slack.com/services/x"
         assert validate_outbound_url("http://example.invalid/hook") == "http://example.invalid/hook"
 
 
-@pytest.mark.parametrize("url", [
-    "https://127.0.0.1/hook",
-    "https://10.0.0.5/hook",
-    "https://192.168.1.1:8080/hook",
-    "https://169.254.169.254/latest/meta-data/",
-    "https://[::1]/hook",
-    "https://localhost/hook",
-    "https://foo.localhost/hook",
-    "https://intranet/hook",
-    "https://svc.internal/hook",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://127.0.0.1/hook",
+        "https://10.0.0.5/hook",
+        "https://192.168.1.1:8080/hook",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://[::1]/hook",
+        "https://localhost/hook",
+        "https://foo.localhost/hook",
+        "https://intranet/hook",
+        "https://svc.internal/hook",
+    ],
+)
 def test_url_guard_blocks_private_targets(app, url):
     with app.app_context():
         with pytest.raises(UnsafeOutboundUrlError):
@@ -72,6 +76,7 @@ def test_webhook_send_refuses_private_url(app):
 # ---------------------------------------------------------------------------
 # Plugin file_path confinement
 # ---------------------------------------------------------------------------
+
 
 def test_plugin_file_path_unrestricted_when_unset(app, tmp_path):
     payload = tmp_path / "feed.json"
@@ -103,6 +108,7 @@ def test_plugin_file_path_confined_when_set(app, tmp_path):
 # Impersonation tokens
 # ---------------------------------------------------------------------------
 
+
 def test_impersonation_token_is_short_lived_and_marked(app, client, admin_user, user_factory, auth_header):
     analyst = user_factory(role="Analyst")
     resp = client.post(
@@ -132,6 +138,7 @@ def test_impersonation_token_is_short_lived_and_marked(app, client, admin_user, 
 # Password policy
 # ---------------------------------------------------------------------------
 
+
 def test_password_policy_rejects_identity_and_common_passwords():
     with pytest.raises(PasswordTooWeakError):
         validate_password("short")
@@ -146,11 +153,14 @@ def test_password_policy_rejects_identity_and_common_passwords():
 
 
 def test_register_rejects_password_containing_username(client):
-    resp = client.post("/api/auth/register", json={
-        "username": "brandnewuser",
-        "email": "brandnewuser@example.com",
-        "password": "brandnewuser-99!",
-    })
+    resp = client.post(
+        "/api/auth/register",
+        json={
+            "username": "brandnewuser",
+            "email": "brandnewuser@example.com",
+            "password": "brandnewuser-99!",
+        },
+    )
     assert resp.status_code == 400
     assert "username" in resp.get_json()["error"].lower()
 
@@ -173,14 +183,16 @@ NVD_RECORD = {
         ],
     },
     "metrics": {
-        "cvssMetricV31": [{
-            "cvssData": {
-                "baseSeverity": "High",
-                "baseScore": 8.1,
-                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
-                "version": "3.1",
-            },
-        }],
+        "cvssMetricV31": [
+            {
+                "cvssData": {
+                    "baseSeverity": "High",
+                    "baseScore": 8.1,
+                    "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+                    "version": "3.1",
+                },
+            }
+        ],
     },
     "published": "2026-01-05T00:00:00Z",
 }
@@ -290,13 +302,16 @@ def test_known_exploited_filter(app, client, admin_user, auth_header, sample_vul
 # Watcher notifications
 # ---------------------------------------------------------------------------
 
+
 def _watch(app, vuln_id, user_id):
     with app.app_context():
         db.session.add(VulnerabilityWatcher(vulnerability_id=vuln_id, user_id=user_id, added_by=user_id))
         db.session.commit()
 
 
-def test_watchers_notified_when_the_catalog_entry_changes(app, client, admin_user, user_factory, auth_header, sample_vulnerabilities):
+def test_watchers_notified_when_the_catalog_entry_changes(
+    app, client, admin_user, user_factory, auth_header, sample_vulnerabilities
+):
     watcher = user_factory(role="Viewer")
     vuln = sample_vulnerabilities[0]
     _watch(app, vuln.id, watcher.id)
@@ -353,6 +368,7 @@ def test_watchers_not_notified_for_scheduled_scan_events(app, user_factory, samp
 # Audit log CSV export
 # ---------------------------------------------------------------------------
 
+
 def test_audit_csv_export(client, admin_user, user_factory, auth_header, sample_vulnerabilities):
     vuln = sample_vulnerabilities[0]
     resp = client.put(
@@ -383,6 +399,7 @@ def test_audit_csv_export(client, admin_user, user_factory, auth_header, sample_
 # ---------------------------------------------------------------------------
 # Remediation metrics (resolved_at + endpoint)
 # ---------------------------------------------------------------------------
+
 
 def test_resolved_at_stamped_and_cleared(app, client, admin_user, auth_header, sample_findings):
     """On findings since v4."""
@@ -434,15 +451,18 @@ def test_remediation_metrics_endpoint(app, client, admin_user, auth_header, samp
 # Component search
 # ---------------------------------------------------------------------------
 
+
 def test_global_search_includes_components(app, client, admin_user, auth_header, sample_product_version):
     product, version = sample_product_version
     with app.app_context():
-        db.session.add(SoftwareComponent(
-            product_version_id=version.id,
-            name="log4j-core",
-            version="2.14.1",
-            ecosystem="maven",
-        ))
+        db.session.add(
+            SoftwareComponent(
+                product_version_id=version.id,
+                name="log4j-core",
+                version="2.14.1",
+                ecosystem="maven",
+            )
+        )
         db.session.commit()
 
     resp = client.get("/api/search?q=log4j", headers=auth_header(admin_user))

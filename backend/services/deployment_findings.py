@@ -26,6 +26,7 @@ Like scanner imports, this does not fire per-finding notifications; the
 scheduled scan picks up anything overdue or High/Critical. Nothing here
 commits.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -33,7 +34,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
 from ..database import db
-from ..models import Finding, FindingObservation, ProductVersion, System, SystemDeployment, Vulnerability, VulnerabilityVersion
+from ..models import (
+    Finding,
+    FindingObservation,
+    ProductVersion,
+    System,
+    SystemDeployment,
+    Vulnerability,
+    VulnerabilityVersion,
+)
 from ..models.findings import OPEN_FINDING_STATUSES
 from .audit import log_audit_event
 from .findings import resolve_finding_sla_days
@@ -51,8 +60,11 @@ class DeploymentSyncResult:
     resolved: int = 0
 
     def as_dict(self) -> dict:
-        return {"findings_created": self.created, "findings_reopened": self.reopened,
-                "findings_resolved": self.resolved}
+        return {
+            "findings_created": self.created,
+            "findings_reopened": self.reopened,
+            "findings_resolved": self.resolved,
+        }
 
     def add(self, other: "DeploymentSyncResult") -> None:
         self.created += other.created
@@ -77,8 +89,9 @@ def _exposures(system_ids: list[int]) -> dict[int, dict[int, int]]:
     if not system_ids:
         return {}
     rows = (
-        db.session.query(SystemDeployment.system_id, VulnerabilityVersion.vulnerability_id,
-                         SystemDeployment.product_version_id)
+        db.session.query(
+            SystemDeployment.system_id, VulnerabilityVersion.vulnerability_id, SystemDeployment.product_version_id
+        )
         .join(VulnerabilityVersion, VulnerabilityVersion.product_version_id == SystemDeployment.product_version_id)
         .filter(
             SystemDeployment.system_id.in_(system_ids),
@@ -94,8 +107,9 @@ def _exposures(system_ids: list[int]) -> dict[int, dict[int, int]]:
     return out
 
 
-def sync_deployment_findings(system_ids: Iterable[int], *, actor_id: int | None = None,
-                             now: datetime | None = None) -> DeploymentSyncResult:
+def sync_deployment_findings(
+    system_ids: Iterable[int], *, actor_id: int | None = None, now: datetime | None = None
+) -> DeploymentSyncResult:
     """Bring the deployment findings of these systems in line with what they
     run. Safe to call repeatedly: a second call changes nothing."""
     now = now or datetime.now(timezone.utc)
@@ -133,8 +147,14 @@ def sync_deployment_findings(system_ids: Iterable[int], *, actor_id: int | None 
             finding = existing.get(vuln_id)
             if finding is None:
                 finding = Finding(
-                    vulnerability_id=vuln_id, system_id=system_id, team_id=system.team_id,
-                    status="Open", first_seen_at=now, last_seen_at=now, created_by=actor_id, source=source,
+                    vulnerability_id=vuln_id,
+                    system_id=system_id,
+                    team_id=system.team_id,
+                    status="Open",
+                    first_seen_at=now,
+                    last_seen_at=now,
+                    created_by=actor_id,
+                    source=source,
                 )
                 finding.vulnerability = vuln
                 finding.system = system
@@ -154,15 +174,30 @@ def sync_deployment_findings(system_ids: Iterable[int], *, actor_id: int | None 
             else:
                 continue  # already open, Closed by a person, or owned by another source
             db.session.flush()
-            db.session.add(FindingObservation(
-                finding_id=finding.id, source=source, source_ref=f"product_version:{pv_id}", observed_at=now,
-            ))
-            db.session.add(log_audit_event(
-                actor_id=actor_id, action=action, resource="findings", record_id=finding.id,
-                team_id=finding.team_id,
-                new_values={"vulnerability_id": vuln_id, "cve_id": vuln.cve_id, "system_id": system_id,
-                            "product_version_id": pv_id, "source": source},
-            ))
+            db.session.add(
+                FindingObservation(
+                    finding_id=finding.id,
+                    source=source,
+                    source_ref=f"product_version:{pv_id}",
+                    observed_at=now,
+                )
+            )
+            db.session.add(
+                log_audit_event(
+                    actor_id=actor_id,
+                    action=action,
+                    resource="findings",
+                    record_id=finding.id,
+                    team_id=finding.team_id,
+                    new_values={
+                        "vulnerability_id": vuln_id,
+                        "cve_id": vuln.cve_id,
+                        "system_id": system_id,
+                        "product_version_id": pv_id,
+                        "source": source,
+                    },
+                )
+            )
 
         for vuln_id, finding in existing.items():
             if vuln_id in exposed or finding.status not in OPEN_FINDING_STATUSES:
@@ -173,11 +208,16 @@ def sync_deployment_findings(system_ids: Iterable[int], *, actor_id: int | None 
             # affected any more, so an accepted risk is resolved too.
             finding.status = "Resolved"
             finding.resolved_at = now
-            db.session.add(log_audit_event(
-                actor_id=actor_id, action="finding.auto_resolved", resource="findings", record_id=finding.id,
-                team_id=finding.team_id,
-                new_values={"reason": "the system no longer runs an affected version", "source": finding.source},
-            ))
+            db.session.add(
+                log_audit_event(
+                    actor_id=actor_id,
+                    action="finding.auto_resolved",
+                    resource="findings",
+                    record_id=finding.id,
+                    team_id=finding.team_id,
+                    new_values={"reason": "the system no longer runs an affected version", "source": finding.source},
+                )
+            )
             result.resolved += 1
     return result
 
@@ -195,7 +235,9 @@ def systems_running(product_version_ids: Iterable[int]) -> list[int]:
     return [r[0] for r in rows]
 
 
-def sync_for_product_versions(product_version_ids: Iterable[int], *, actor_id: int | None = None) -> DeploymentSyncResult:
+def sync_for_product_versions(
+    product_version_ids: Iterable[int], *, actor_id: int | None = None
+) -> DeploymentSyncResult:
     """After a version's vulnerability links change: sync every system running it."""
     return sync_deployment_findings(systems_running(product_version_ids), actor_id=actor_id)
 
@@ -206,12 +248,14 @@ def sync_all_deployment_findings(*, actor_id: int | None = None, batch_size: int
     upgrade to v4.9.0)."""
     deployed = {r[0] for r in db.session.query(SystemDeployment.system_id).distinct().all()}
     lingering = {
-        r[0] for r in db.session.query(Finding.system_id)
+        r[0]
+        for r in db.session.query(Finding.system_id)
         .filter(Finding.source.like(f"{DEPLOYMENT_SOURCE_PREFIX}%"), Finding.status.in_(OPEN_FINDING_STATUSES))
-        .distinct().all()
+        .distinct()
+        .all()
     }
     ids = sorted(deployed | lingering)
     total = DeploymentSyncResult()
     for start in range(0, len(ids), batch_size):
-        total.add(sync_deployment_findings(ids[start:start + batch_size], actor_id=actor_id))
+        total.add(sync_deployment_findings(ids[start : start + batch_size], actor_id=actor_id))
     return total

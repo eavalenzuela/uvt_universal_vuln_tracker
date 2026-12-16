@@ -6,6 +6,7 @@ severity override for the system's context, risk acceptance with a separate
 Admin sign-off, comments and evidence. A finding belongs to its system's team.
 See docs/plans/v4-vulnerabilities-findings-systems.md.
 """
+
 from datetime import datetime, timezone
 
 from ..database import db, TZDateTime
@@ -28,7 +29,9 @@ class Finding(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    vulnerability_id = db.Column(db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="CASCADE"), nullable=False, index=True)
+    vulnerability_id = db.Column(
+        db.Integer, db.ForeignKey("vulnerabilities.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     system_id = db.Column(db.Integer, db.ForeignKey("systems.id", ondelete="CASCADE"), nullable=False, index=True)
     # Copied from the system and kept in step with it; scoping filters on it.
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -69,7 +72,12 @@ class Finding(db.Model):
     assigned_to = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     vulnerability = db.relationship("Vulnerability")
     system = db.relationship("System", back_populates="findings")
@@ -79,10 +87,18 @@ class Finding(db.Model):
     risk_accepter = db.relationship("User", foreign_keys=[risk_accepted_by])
     risk_signer = db.relationship("User", foreign_keys=[risk_signoff_by])
     severity_overrider = db.relationship("User", foreign_keys=[severity_override_by])
-    comments = db.relationship("FindingComment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
-    attachments = db.relationship("FindingAttachment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
-    observations = db.relationship("FindingObservation", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
-    tickets = db.relationship("FindingTicket", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True)
+    comments = db.relationship(
+        "FindingComment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True
+    )
+    attachments = db.relationship(
+        "FindingAttachment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True
+    )
+    observations = db.relationship(
+        "FindingObservation", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True
+    )
+    tickets = db.relationship(
+        "FindingTicket", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True
+    )
 
     @property
     def effective_severity(self) -> str:
@@ -100,7 +116,12 @@ class FindingComment(db.Model):
     author_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     body = db.Column(db.Text, nullable=False)
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     finding = db.relationship("Finding", back_populates="comments")
     author = db.relationship("User", foreign_keys=[author_id])
@@ -164,13 +185,18 @@ class FindingTicket(db.Model):
     finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True)
     tracker = db.Column(db.String(16), nullable=False, index=True)
     target = db.Column(db.String(255), nullable=False)
-    issue_id = db.Column(db.String(100), nullable=False)   # Jira key / Linear issue id
-    issue_key = db.Column(db.String(100))                  # what people call it: SEC-12, ENG-123
+    issue_id = db.Column(db.String(100), nullable=False)  # Jira key / Linear issue id
+    issue_key = db.Column(db.String(100))  # what people call it: SEC-12, ENG-123
     url = db.Column(db.String(1000))
     title = db.Column(db.String(500))
     state = db.Column(db.String(16), default="open", server_default="open", nullable=False)  # open | closed
     last_error = db.Column(db.Text)
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     finding = db.relationship("Finding", back_populates="tickets")

@@ -34,14 +34,22 @@ def _check_filters_fit(report_type, filters):
 
 def _audit_schedule(action, schedule, *, team_id=None):
     # Recipients matter most here: a schedule mails data out of the system.
-    record_audit(action, "report_schedules", schedule.id, team_id=team_id or schedule.team_id, new_values={
-        "name": schedule.name,
-        "report_type": schedule.report_type,
-        "frequency": schedule.frequency,
-        "delivery_channel": schedule.delivery_channel,
-        "recipients": schedule.recipients_json or ([schedule.recipient] if schedule.recipient else []),
-        "filters": schedule.filters_json or {},
-    })
+    record_audit(
+        action,
+        "report_schedules",
+        schedule.id,
+        team_id=team_id or schedule.team_id,
+        new_values={
+            "name": schedule.name,
+            "report_type": schedule.report_type,
+            "frequency": schedule.frequency,
+            "delivery_channel": schedule.delivery_channel,
+            "recipients": schedule.recipients_json or ([schedule.recipient] if schedule.recipient else []),
+            "filters": schedule.filters_json or {},
+        },
+    )
+
+
 from .report_exports import (
     ALLOWED_CHANNELS,
     ALLOWED_FREQUENCIES,
@@ -67,6 +75,7 @@ logger = logging.getLogger(__name__)
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _serialize_template(template):
     return serialize_template(template)
 
@@ -74,8 +83,11 @@ def _serialize_template(template):
 def _get_schedule_or_404(schedule_id: int):
     from flask import abort
     from ..services.team_scope import team_scope as _team_scope
+
     scoped = _team_scope(
-        ReportSchedule.query, ReportSchedule, getattr(request, "user", None),
+        ReportSchedule.query,
+        ReportSchedule,
+        getattr(request, "user", None),
     ).filter(ReportSchedule.id == schedule_id)
     row = scoped.first()
     if row is None:
@@ -113,6 +125,7 @@ def _schedule_json(schedule):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+
 
 @bp.post("/reports/schedules")
 @role_required("Admin", "Analyst")
@@ -189,10 +202,22 @@ def create_report_schedule():
 
     try:
         name = required_string(payload, "name")
-        report_type = enum_value(payload.get("report_type") or "vulnerabilities", field="report_type", options=ALLOWED_REPORT_TYPES, required=True)
-        frequency = enum_value((payload.get("frequency") or "daily").lower(), field="frequency", options=ALLOWED_FREQUENCIES, required=True)
+        report_type = enum_value(
+            payload.get("report_type") or "vulnerabilities",
+            field="report_type",
+            options=ALLOWED_REPORT_TYPES,
+            required=True,
+        )
+        frequency = enum_value(
+            (payload.get("frequency") or "daily").lower(), field="frequency", options=ALLOWED_FREQUENCIES, required=True
+        )
         report_template = _resolve_template_for_user(payload.get("report_template_id"), user=request.user)
-        delivery_channel = enum_value((payload.get("delivery_channel") or "email").lower(), field="delivery_channel", options=ALLOWED_CHANNELS, required=True)
+        delivery_channel = enum_value(
+            (payload.get("delivery_channel") or "email").lower(),
+            field="delivery_channel",
+            options=ALLOWED_CHANNELS,
+            required=True,
+        )
         if "recipient" in payload or "recipients" in payload:
             recipients = _parse_recipients(payload)
         elif report_template:
@@ -200,7 +225,7 @@ def create_report_schedule():
         else:
             raise ValidationError("recipient is required", field="recipient")
         timezone = str(payload.get("timezone") or "UTC").strip() or "UTC"
-        filter_preset = (str(payload.get("filter_preset")).strip() if payload.get("filter_preset") is not None else None)
+        filter_preset = str(payload.get("filter_preset")).strip() if payload.get("filter_preset") is not None else None
         delivery_preferences = payload.get("delivery_preferences") or {}
         if not isinstance(delivery_preferences, dict):
             raise ValidationError("delivery_preferences must be an object", field="delivery_preferences")
@@ -288,6 +313,7 @@ def list_report_schedules():
                 $ref: '#/components/schemas/Error'
     """
     from ..services.team_scope import team_scope as _team_scope
+
     q = _team_scope(ReportSchedule.query, ReportSchedule, request.user)
     if request.user.role != "Admin":
         q = q.filter(ReportSchedule.created_by == request.user.id)
@@ -383,26 +409,42 @@ def update_report_schedule(schedule_id):
     payload = request.get_json(silent=True) or {}
     try:
         if "report_template_id" in payload:
-            report_template = _resolve_template_for_user(payload.get("report_template_id"), user=request.user, required=payload.get("report_template_id") is not None)
+            report_template = _resolve_template_for_user(
+                payload.get("report_template_id"),
+                user=request.user,
+                required=payload.get("report_template_id") is not None,
+            )
             schedule.report_template_id = report_template.id if report_template else None
 
         if "name" in payload:
             schedule.name = required_string(payload, "name")
         if "report_type" in payload:
-            schedule.report_type = enum_value(payload.get("report_type"), field="report_type", options=ALLOWED_REPORT_TYPES, required=True)
+            schedule.report_type = enum_value(
+                payload.get("report_type"), field="report_type", options=ALLOWED_REPORT_TYPES, required=True
+            )
         if "frequency" in payload:
-            schedule.frequency = enum_value(str(payload.get("frequency") or "").lower(), field="frequency", options=ALLOWED_FREQUENCIES, required=True)
+            schedule.frequency = enum_value(
+                str(payload.get("frequency") or "").lower(),
+                field="frequency",
+                options=ALLOWED_FREQUENCIES,
+                required=True,
+            )
         if "delivery_channel" in payload:
-            schedule.delivery_channel = enum_value(str(payload.get("delivery_channel") or "").lower(), field="delivery_channel", options=ALLOWED_CHANNELS, required=True)
+            schedule.delivery_channel = enum_value(
+                str(payload.get("delivery_channel") or "").lower(),
+                field="delivery_channel",
+                options=ALLOWED_CHANNELS,
+                required=True,
+            )
         if "recipient" in payload or "recipients" in payload:
             recipients = _parse_recipients(payload)
             schedule.recipient = recipients[0]
             schedule.recipients_json = recipients
         if "timezone" in payload:
-            schedule.timezone = (str(payload.get("timezone") or "UTC").strip() or "UTC")
+            schedule.timezone = str(payload.get("timezone") or "UTC").strip() or "UTC"
         if "filter_preset" in payload:
             raw = payload.get("filter_preset")
-            schedule.filter_preset = (str(raw).strip() if raw is not None else None)
+            schedule.filter_preset = str(raw).strip() if raw is not None else None
         if "filters" in payload:
             schedule.filters_json = payload.get("filters") or {}
         if "delivery_preferences" in payload:
@@ -529,7 +571,9 @@ def run_report_schedule(schedule_id):
         ok, delivery_result = execute_report_schedule(schedule)
     except ValueError as exc:
         return error_response(str(exc), status_code=400)
-    return jsonify({"status": "sent" if ok else "failed", "delivery": delivery_result, "schedule": _schedule_json(schedule)})
+    return jsonify(
+        {"status": "sent" if ok else "failed", "delivery": delivery_result, "schedule": _schedule_json(schedule)}
+    )
 
 
 SCHEDULE_PERIODS = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
@@ -552,11 +596,13 @@ def execute_report_schedule(schedule) -> tuple[bool, dict]:
         )
     elif effective["report_type"] == "findings":
         from ..services.finding_reports import FINDING_EXPORT_FIELDS, finding_rows
+
         rows = finding_rows(filters, schedule.creator)
         fieldnames = [f for f in effective["fields"] if f in FINDING_EXPORT_FIELDS] or FINDING_EXPORT_FIELDS
         content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])
     else:
         from ..services.vuln_catalog import catalog_export_query
+
         rows = catalog_rows(catalog_export_query(filters, schedule.creator).all(), schedule.creator)
         fieldnames = [f for f in effective["fields"] if f in EXPORT_FIELDS] or EXPORT_FIELDS
         content = _csv_content(fieldnames, [{k: row.get(k) for k in fieldnames} for row in rows])

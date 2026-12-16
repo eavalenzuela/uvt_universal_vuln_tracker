@@ -15,6 +15,7 @@ A finding that is already resolved never gets a new issue. Notification rules
 close and reopen as findings change, no comments otherwise) both go through
 ``sync_finding_ticket``.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -116,8 +117,12 @@ class JiraTracker(Tracker):
         except UnsafeOutboundUrlError as exc:
             raise TicketError(str(exc)) from exc
         try:
-            self.client = JiraClient(base_url=base_url, api_token=api_token, user_email=config.get("user_email"),
-                                     api_version=config.get("api_version"))
+            self.client = JiraClient(
+                base_url=base_url,
+                api_token=api_token,
+                user_email=config.get("user_email"),
+                api_version=config.get("api_version"),
+            )
         except JiraApiError as exc:
             raise TicketError(str(exc)) from exc
         self.base_url = base_url.rstrip("/")
@@ -188,8 +193,12 @@ class LinearTracker(Tracker):
         raise TicketError(f"The Linear team has no {'/'.join(types)} state; set done_state / reopen_state.")
 
     def create(self, finding, title, body):
-        issue = self.client.create_issue(team_id=self.team_id, title=title, description=body,
-                                         priority=PRIORITY_BY_SEVERITY.get(finding.effective_severity))
+        issue = self.client.create_issue(
+            team_id=self.team_id,
+            title=title,
+            description=body,
+            priority=PRIORITY_BY_SEVERITY.get(finding.effective_severity),
+        )
         return IssueRef(issue_id=issue["id"], issue_key=issue.get("identifier"), url=issue.get("url"))
 
     def comment(self, ref, text):
@@ -197,7 +206,7 @@ class LinearTracker(Tracker):
 
     def set_title(self, ref, title):
         # The title carries the severity, so the priority follows it.
-        severity = title[1:title.index("]")] if title.startswith("[") and "]" in title else None
+        severity = title[1 : title.index("]")] if title.startswith("[") and "]" in title else None
         fields: dict[str, Any] = {"title": title}
         if severity in PRIORITY_BY_SEVERITY:
             fields["priority"] = PRIORITY_BY_SEVERITY[severity]
@@ -225,8 +234,9 @@ def _ref(ticket: FindingTicket) -> IssueRef:
     return IssueRef(issue_id=ticket.issue_id, issue_key=ticket.issue_key, url=ticket.url)
 
 
-def sync_finding_ticket(tracker: Tracker, finding: Finding, *, event_text: str | None = None,
-                        create: bool = True) -> dict[str, Any]:
+def sync_finding_ticket(
+    tracker: Tracker, finding: Finding, *, event_text: str | None = None, create: bool = True
+) -> dict[str, Any]:
     """Create, comment on, close or reopen the finding's issue. Returns what
     happened. Does not commit; a tracker error is raised after it is noted
     on the ticket row (when there is one)."""
@@ -234,12 +244,22 @@ def sync_finding_ticket(tracker: Tracker, finding: Finding, *, event_text: str |
     is_open = finding.status in OPEN_FINDING_STATUSES
     if ticket is None:
         if not is_open or not create:
-            return {"action": "skipped", "reason": "no issue, and the finding is not open" if not is_open else "no issue"}
+            return {
+                "action": "skipped",
+                "reason": "no issue, and the finding is not open" if not is_open else "no issue",
+            }
         title = ticket_title(finding)
         ref = tracker.create(finding, title, ticket_body(finding))
-        ticket = FindingTicket(finding_id=finding.id, tracker=tracker.name, target=tracker.target,
-                               issue_id=ref.issue_id[:100], issue_key=(ref.issue_key or ref.issue_id)[:100],
-                               url=(ref.url or None) and ref.url[:1000], title=title[:500], state="open")
+        ticket = FindingTicket(
+            finding_id=finding.id,
+            tracker=tracker.name,
+            target=tracker.target,
+            issue_id=ref.issue_id[:100],
+            issue_key=(ref.issue_key or ref.issue_id)[:100],
+            url=(ref.url or None) and ref.url[:1000],
+            title=title[:500],
+            state="open",
+        )
         db.session.add(ticket)
         db.session.flush()
         return _outcome(ticket, "created")
@@ -273,12 +293,18 @@ def sync_finding_ticket(tracker: Tracker, finding: Finding, *, event_text: str |
 
 
 def _outcome(ticket: FindingTicket, action: str) -> dict[str, Any]:
-    return {"action": action, "tracker": ticket.tracker, "issue_key": ticket.issue_key, "url": ticket.url,
-            "state": ticket.state}
+    return {
+        "action": action,
+        "tracker": ticket.tracker,
+        "issue_key": ticket.issue_key,
+        "url": ticket.url,
+        "state": ticket.state,
+    }
 
 
-def reconcile_tickets(tracker: Tracker, *, min_severity: str = "High", team_id: int | None = None,
-                      limit: int = 50) -> dict[str, Any]:
+def reconcile_tickets(
+    tracker: Tracker, *, min_severity: str = "High", team_id: int | None = None, limit: int = 50
+) -> dict[str, Any]:
     """The tracker plugins' scheduled pass. Open findings at or above
     ``min_severity`` (in ``team_id``, if given) get an issue, at most
     ``limit`` new ones a run; issues whose finding was resolved, closed or
@@ -288,8 +314,9 @@ def reconcile_tickets(tracker: Tracker, *, min_severity: str = "High", team_id: 
     threshold = SEVERITY_ORDER.get(min_severity, SEVERITY_ORDER["High"])
 
     def run(finding: Finding, *, create: bool) -> None:
-        before = FindingTicket.query.filter_by(finding_id=finding.id, tracker=tracker.name,
-                                               target=tracker.target).first()
+        before = FindingTicket.query.filter_by(
+            finding_id=finding.id, tracker=tracker.name, target=tracker.target
+        ).first()
         before_title = before.title if before else None
         try:
             result = sync_finding_ticket(tracker, finding, create=create)
@@ -309,7 +336,8 @@ def reconcile_tickets(tracker: Tracker, *, min_severity: str = "High", team_id: 
     tracked = (
         Finding.query.join(FindingTicket, FindingTicket.finding_id == Finding.id)
         .filter(FindingTicket.tracker == tracker.name, FindingTicket.target == tracker.target)
-        .order_by(Finding.id).all()
+        .order_by(Finding.id)
+        .all()
     )
     for finding in tracked:
         run(finding, create=False)
@@ -317,7 +345,9 @@ def reconcile_tickets(tracker: Tracker, *, min_severity: str = "High", team_id: 
     candidates = (
         Finding.query.join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
         .filter(Finding.status.in_(OPEN_FINDING_STATUSES))
-        .filter(~Finding.tickets.any((FindingTicket.tracker == tracker.name) & (FindingTicket.target == tracker.target)))
+        .filter(
+            ~Finding.tickets.any((FindingTicket.tracker == tracker.name) & (FindingTicket.target == tracker.target))
+        )
     )
     if team_id is not None:
         candidates = candidates.filter(Finding.team_id == team_id)

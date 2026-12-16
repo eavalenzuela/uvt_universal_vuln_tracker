@@ -70,7 +70,9 @@ def generic_asset(obj: Any) -> AssetRef | None:
     "cloud_resource_type", "arn"}}`` on the payload or an entry."""
     if not isinstance(obj, Mapping):
         return None
-    system_type = obj.get("type") if obj.get("type") in _GENERIC_SYSTEM_TYPES else ("image" if obj.get("image") else "host")
+    system_type = (
+        obj.get("type") if obj.get("type") in _GENERIC_SYSTEM_TYPES else ("image" if obj.get("image") else "host")
+    )
     ips = obj.get("ip") or obj.get("ip_addresses") or ()
     if isinstance(ips, str):
         ips = (ips,)
@@ -150,7 +152,9 @@ def _parse_github(payload: Mapping[str, Any]) -> Iterable[NormalizedVuln]:
     )
 
 
-_ECR_URI = re.compile(r"^(?P<account>\d{12})\.dkr\.ecr\.(?P<region>[a-z0-9-]+)\.amazonaws\.com/(?P<repo>[^:@]+)(?::(?P<tag>[^@]+))?")
+_ECR_URI = re.compile(
+    r"^(?P<account>\d{12})\.dkr\.ecr\.(?P<region>[a-z0-9-]+)\.amazonaws\.com/(?P<repo>[^:@]+)(?::(?P<tag>[^@]+))?"
+)
 
 
 def trivy_asset(payload: Mapping[str, Any]) -> AssetRef | None:
@@ -165,8 +169,14 @@ def trivy_asset(payload: Mapping[str, Any]) -> AssetRef | None:
         ecr = _ECR_URI.match(name)
         if ecr:
             from backend.services.aws_findings import ecr_asset
-            return ecr_asset(account=ecr["account"], repository=ecr["repo"], digest=digest,
-                             tags=[ecr["tag"]] if ecr["tag"] else [], region=ecr["region"])
+
+            return ecr_asset(
+                account=ecr["account"],
+                repository=ecr["repo"],
+                digest=digest,
+                tags=[ecr["tag"]] if ecr["tag"] else [],
+                region=ecr["region"],
+            )
         return AssetRef(system_type="image", name=name, image_ref=digests[0] if digests else name, identifier=name)
     os_info = metadata.get("OS") if isinstance(metadata.get("OS"), Mapping) else {}
     os_name = " ".join(str(os_info.get(k)) for k in ("Family", "Name") if os_info.get(k)) or None
@@ -228,10 +238,12 @@ PARSERS = {
 def _aws(kind: str):
     def parse(payload: Mapping[str, Any]) -> Iterable[NormalizedVuln]:
         from backend.services.aws_findings import AWS_PARSERS, AwsPayloadError
+
         try:
             yield from AWS_PARSERS[kind](payload)
         except AwsPayloadError as exc:
             raise WebhookPayloadError(str(exc)) from exc
+
     return parse
 
 

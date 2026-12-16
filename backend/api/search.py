@@ -147,11 +147,13 @@ def global_search():
     # Vulnerabilities: title, cve_id, description (scoped, shared-pool included)
     vulns = (
         team_scope(Vulnerability.query, Vulnerability, user, allow_null_team=True)
-        .filter(or_(
-            Vulnerability.title.ilike(like, escape="\\"),
-            Vulnerability.cve_id.ilike(like, escape="\\"),
-            Vulnerability.description.ilike(like, escape="\\"),
-        ))
+        .filter(
+            or_(
+                Vulnerability.title.ilike(like, escape="\\"),
+                Vulnerability.cve_id.ilike(like, escape="\\"),
+                Vulnerability.description.ilike(like, escape="\\"),
+            )
+        )
         .order_by(Vulnerability.updated_at.desc())
         .limit(MAX_RESULTS_PER_TYPE)
         .all()
@@ -160,10 +162,12 @@ def global_search():
     # Products: name, description (scoped by team)
     products = (
         team_scope(Product.query, Product, user)
-        .filter(or_(
-            Product.name.ilike(like, escape="\\"),
-            Product.description.ilike(like, escape="\\"),
-        ))
+        .filter(
+            or_(
+                Product.name.ilike(like, escape="\\"),
+                Product.description.ilike(like, escape="\\"),
+            )
+        )
         .order_by(Product.name)
         .limit(MAX_RESULTS_PER_TYPE)
         .all()
@@ -178,11 +182,7 @@ def global_search():
         user,
     )
 
-    comment_rows = (
-        comment_query.order_by(VulnerabilityComment.created_at.desc())
-        .limit(MAX_RESULTS_PER_TYPE)
-        .all()
-    )
+    comment_rows = comment_query.order_by(VulnerabilityComment.created_at.desc()).limit(MAX_RESULTS_PER_TYPE).all()
 
     # Software components: name, ecosystem, purl. Visibility inherits from the
     # owning product's team.
@@ -190,37 +190,35 @@ def global_search():
         db.session.query(SoftwareComponent, Product.id, Product.name, ProductVersion.version)
         .join(ProductVersion, SoftwareComponent.product_version_id == ProductVersion.id)
         .join(Product, ProductVersion.product_id == Product.id)
-        .filter(or_(
-            SoftwareComponent.name.ilike(like, escape="\\"),
-            SoftwareComponent.ecosystem.ilike(like, escape="\\"),
-            SoftwareComponent.purl.ilike(like, escape="\\"),
-        ))
+        .filter(
+            or_(
+                SoftwareComponent.name.ilike(like, escape="\\"),
+                SoftwareComponent.ecosystem.ilike(like, escape="\\"),
+                SoftwareComponent.purl.ilike(like, escape="\\"),
+            )
+        )
     )
     if user and user.role != "Admin":
         ids = team_ids_for_user(user)
         if ids:
-            component_query = component_query.filter(
-                or_(Product.team_id.in_(ids), Product.team_id.is_(None))
-            )
+            component_query = component_query.filter(or_(Product.team_id.in_(ids), Product.team_id.is_(None)))
         else:
             component_query = component_query.filter(Product.team_id.is_(None))
 
-    component_rows = (
-        component_query.order_by(SoftwareComponent.name)
-        .limit(MAX_RESULTS_PER_TYPE)
-        .all()
-    )
+    component_rows = component_query.order_by(SoftwareComponent.name).limit(MAX_RESULTS_PER_TYPE).all()
 
     # Systems: name, identifier, hostname, FQDN, image (teams are isolated).
     systems = (
         team_scope(System.query, System, user)
-        .filter(or_(
-            System.name.ilike(like, escape="\\"),
-            System.identifier.ilike(like, escape="\\"),
-            System.hostname.ilike(like, escape="\\"),
-            System.fqdn.ilike(like, escape="\\"),
-            System.image_ref.ilike(like, escape="\\"),
-        ))
+        .filter(
+            or_(
+                System.name.ilike(like, escape="\\"),
+                System.identifier.ilike(like, escape="\\"),
+                System.hostname.ilike(like, escape="\\"),
+                System.fqdn.ilike(like, escape="\\"),
+                System.image_ref.ilike(like, escape="\\"),
+            )
+        )
         .order_by(System.name)
         .limit(MAX_RESULTS_PER_TYPE)
         .all()
@@ -232,27 +230,31 @@ def global_search():
         team_scope(db.session.query(Finding, Vulnerability, System), Finding, user)
         .join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
         .join(System, System.id == Finding.system_id)
-        .filter(or_(
-            Vulnerability.cve_id.ilike(like, escape="\\"),
-            Vulnerability.title.ilike(like, escape="\\"),
-            System.name.ilike(like, escape="\\"),
-            Finding.package_name.ilike(like, escape="\\"),
-            Finding.id.in_(commented),
-        ))
+        .filter(
+            or_(
+                Vulnerability.cve_id.ilike(like, escape="\\"),
+                Vulnerability.title.ilike(like, escape="\\"),
+                System.name.ilike(like, escape="\\"),
+                Finding.package_name.ilike(like, escape="\\"),
+                Finding.id.in_(commented),
+            )
+        )
         .order_by(Finding.updated_at.desc())
         .limit(MAX_RESULTS_PER_TYPE)
         .all()
     )
 
-    return jsonify({
-        "query": q,
-        "systems": [_system_hit(s) for s in systems],
-        "findings": [_finding_hit(f, v, s) for f, v, s in finding_rows],
-        "vulnerabilities": [_vuln_hit(v) for v in vulns],
-        "products": [_product_hit(p) for p in products],
-        "components": [
-            _component_hit(component, product_id, product_name, version_label)
-            for component, product_id, product_name, version_label in component_rows
-        ],
-        "comments": [_comment_hit(c, author) for c, author in comment_rows],
-    })
+    return jsonify(
+        {
+            "query": q,
+            "systems": [_system_hit(s) for s in systems],
+            "findings": [_finding_hit(f, v, s) for f, v, s in finding_rows],
+            "vulnerabilities": [_vuln_hit(v) for v in vulns],
+            "products": [_product_hit(p) for p in products],
+            "components": [
+                _component_hit(component, product_id, product_name, version_label)
+                for component, product_id, product_name, version_label in component_rows
+            ],
+            "comments": [_comment_hit(c, author) for c, author in comment_rows],
+        }
+    )

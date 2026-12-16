@@ -18,11 +18,14 @@ def verify_required(app):
 
 
 def _register(client, username="newuser", email="newuser@example.com"):
-    return client.post("/api/auth/register", json={
-        "username": username,
-        "email": email,
-        "password": "register-pass-123",
-    })
+    return client.post(
+        "/api/auth/register",
+        json={
+            "username": username,
+            "email": email,
+            "password": "register-pass-123",
+        },
+    )
 
 
 def test_register_without_flag_auto_logs_in_and_is_verified(client, admin_user):
@@ -67,10 +70,13 @@ def test_first_user_skips_verification_even_when_required(client, verify_require
 def test_login_blocked_until_verified(client, admin_user, verify_required):
     _register(client)
 
-    resp = client.post("/api/auth/login", json={
-        "username": "newuser",
-        "password": "register-pass-123",
-    })
+    resp = client.post(
+        "/api/auth/login",
+        json={
+            "username": "newuser",
+            "password": "register-pass-123",
+        },
+    )
     assert resp.status_code == 403
     assert "not verified" in resp.get_json()["error"].lower()
 
@@ -89,17 +95,19 @@ def test_verify_email_success_then_login(client, admin_user, verify_required, ap
     user = User.query.filter_by(username="newuser").first()
     assert user.email_verified is True
 
-    login_resp = client.post("/api/auth/login", json={
-        "username": "newuser",
-        "password": "register-pass-123",
-    })
+    login_resp = client.post(
+        "/api/auth/login",
+        json={
+            "username": "newuser",
+            "password": "register-pass-123",
+        },
+    )
     assert login_resp.status_code == 200
 
 
 def test_verify_email_token_single_use(client, admin_user, verify_required, app):
     with app.app_context():
-        user = User(username="pending", email="pending@example.com",
-                    password_hash="x", email_verified=False)
+        user = User(username="pending", email="pending@example.com", password_hash="x", email_verified=False)
         db.session.add(user)
         db.session.commit()
         raw_token = create_verification_token(user)

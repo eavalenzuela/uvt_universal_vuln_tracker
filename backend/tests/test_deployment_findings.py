@@ -1,5 +1,6 @@
 """v4 step 7 (v4.9.0): a system running an affected app version gets the
 finding; moving to a fixed version resolves it."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -8,8 +9,16 @@ import pytest
 
 from backend.database import db
 from backend.models import (
-    AuditLog, Finding, FindingObservation, Product, ProductVersion, System, SystemDeployment, Team,
-    Vulnerability, VulnerabilityVersion,
+    AuditLog,
+    Finding,
+    FindingObservation,
+    Product,
+    ProductVersion,
+    System,
+    SystemDeployment,
+    Team,
+    Vulnerability,
+    VulnerabilityVersion,
 )
 from backend.services.deployment_findings import sync_all_deployment_findings, sync_deployment_findings
 from backend.services.team_scope import ensure_default_team
@@ -31,12 +40,21 @@ def estate(app, user_factory):
         system = System(name="web-01", system_type="host", identifier="web-01", team_id=team.id)
         db.session.add_all([v10, v11, cve, other, system])
         db.session.flush()
-        link = VulnerabilityVersion(vulnerability_id=cve.id, product_version_id=v10.id, affected=True,
-                                    fixed_in_version="1.1")
+        link = VulnerabilityVersion(
+            vulnerability_id=cve.id, product_version_id=v10.id, affected=True, fixed_in_version="1.1"
+        )
         db.session.add(link)
         db.session.commit()
-        ids = {"team": team.id, "product": app_.id, "v10": v10.id, "v11": v11.id, "cve": cve.id,
-               "other": other.id, "system": system.id, "link": link.id}
+        ids = {
+            "team": team.id,
+            "product": app_.id,
+            "v10": v10.id,
+            "v11": v11.id,
+            "cve": cve.id,
+            "other": other.id,
+            "system": system.id,
+            "link": link.id,
+        }
     ids["analyst"] = analyst
     return ids
 
@@ -50,8 +68,9 @@ def _finding(app, ids, vuln="cve"):
 
 
 def _deploy(client, h, ids, version):
-    resp = client.post(f"/api/systems/{ids['system']}/deployments", json={"product_version_id": ids[version]},
-                       headers=h)
+    resp = client.post(
+        f"/api/systems/{ids['system']}/deployments", json={"product_version_id": ids[version]}, headers=h
+    )
     assert resp.status_code == 201, resp.get_json()
     return resp.get_json()
 
@@ -131,19 +150,34 @@ def test_changing_the_app_level_link_follows_through_to_systems(app, client, aut
     assert resp.status_code == 200 and resp.get_json()["findings_resolved"] == 1
 
     # Linking another vulnerability to the running version reaches the system.
-    resp = client.post(f"/api/vulnerabilities/{estate['other']}/versions",
-                       json={"product_version_ids": [estate["v10"]]}, headers=ha)
+    resp = client.post(
+        f"/api/vulnerabilities/{estate['other']}/versions", json={"product_version_ids": [estate["v10"]]}, headers=ha
+    )
     assert resp.get_json()["added"] == 1 and resp.get_json()["findings_created"] == 1
     assert _finding(app, estate, "other").source == "deployment:Portal 1.0"
 
 
 def test_findings_from_other_sources_and_closed_ones_are_left_alone(app, client, auth_header, estate):
     with app.app_context():
-        db.session.add(Finding(vulnerability_id=estate["cve"], system_id=estate["system"], team_id=estate["team"],
-                               status="Open", source="scanner:nessus"))
+        db.session.add(
+            Finding(
+                vulnerability_id=estate["cve"],
+                system_id=estate["system"],
+                team_id=estate["team"],
+                status="Open",
+                source="scanner:nessus",
+            )
+        )
         db.session.add(VulnerabilityVersion(vulnerability_id=estate["other"], product_version_id=estate["v10"]))
-        db.session.add(Finding(vulnerability_id=estate["other"], system_id=estate["system"], team_id=estate["team"],
-                               status="Closed", source="deployment:Portal 1.0"))
+        db.session.add(
+            Finding(
+                vulnerability_id=estate["other"],
+                system_id=estate["system"],
+                team_id=estate["team"],
+                status="Closed",
+                source="deployment:Portal 1.0",
+            )
+        )
         db.session.commit()
     h = auth_header(estate["analyst"])
     body = _deploy(client, h, estate, "v10")
@@ -210,7 +244,9 @@ def test_a_scan_linked_to_a_version_reaches_systems_running_it(app, estate):
         db.session.commit()
         result = ingest_results(
             [NormalizedVuln(cve_id="CVE-2099-7003", title="Found in the 1.1 image", severity="High")],
-            source_label="image-scan.json", source="scanner:trivy", team_id=estate["team"],
+            source_label="image-scan.json",
+            source="scanner:trivy",
+            team_id=estate["team"],
             product_version_id=estate["v11"],
         )
         db.session.commit()

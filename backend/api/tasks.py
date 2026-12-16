@@ -48,6 +48,7 @@ def get_task_status(task_id):
         return error_response("Background task queue is not enabled", status_code=503)
 
     from ..celery_app import celery
+
     result = celery.AsyncResult(task_id)
     payload = {
         "task_id": task_id,

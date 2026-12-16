@@ -177,9 +177,7 @@ def coerce_config_types(
                 else:
                     raise ValueError(text)
         except (TypeError, ValueError) as exc:
-            raise ValueError(
-                f"Plugin config field '{name}' must be {declared}, got {value!r}"
-            ) from exc
+            raise ValueError(f"Plugin config field '{name}' must be {declared}, got {value!r}") from exc
 
     return coerced
 

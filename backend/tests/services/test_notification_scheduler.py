@@ -1,5 +1,6 @@
 """The scheduled scan (findings since v4), rule test-sends and operator
 retries of a failed delivery."""
+
 from datetime import datetime, timedelta, timezone
 
 from backend.auth import create_user
@@ -26,10 +27,18 @@ def _seed_admin():
 
 def _rule(admin_id: int, **overrides):
     data = {
-        "name": "scheduled", "delivery_adapter": "email", "delivery_config": {},
-        "severity_threshold": "Medium", "notify_on_status_change": True, "notify_on_assignment_change": True,
-        "frequency_days": 3, "escalation_after_days": 5, "channels": ["base-channel"],
-        "recipients": ["owner@example.com"], "created_by": admin_id, "is_enabled": True,
+        "name": "scheduled",
+        "delivery_adapter": "email",
+        "delivery_config": {},
+        "severity_threshold": "Medium",
+        "notify_on_status_change": True,
+        "notify_on_assignment_change": True,
+        "frequency_days": 3,
+        "escalation_after_days": 5,
+        "channels": ["base-channel"],
+        "recipients": ["owner@example.com"],
+        "created_by": admin_id,
+        "is_enabled": True,
     }
     data.update(overrides)
     row = NotificationRule(**data)
@@ -58,8 +67,9 @@ def test_scheduled_scan_only_overdue_or_high_risk_findings_trigger(app):
         overdue_medium = _finding("overdue-medium", severity="Medium", sla_due_at=now - timedelta(days=1))
         high_not_overdue = _finding("high-not-overdue", severity="High", sla_due_at=now + timedelta(days=2))
         low_not_overdue = _finding("low-not-overdue", severity="Low", sla_due_at=now + timedelta(days=2))
-        resolved_overdue = _finding("resolved", severity="Critical", status="Resolved",
-                                    sla_due_at=now - timedelta(days=4))
+        resolved_overdue = _finding(
+            "resolved", severity="Critical", status="Resolved", sla_due_at=now - timedelta(days=4)
+        )
 
         logs = run_scheduled_notification_scan(now=now, dry_run=True)
         db.session.commit()
@@ -74,9 +84,13 @@ def test_scheduled_scan_only_overdue_or_high_risk_findings_trigger(app):
 def test_scheduled_scan_escalation_updates_targets(app):
     with app.app_context():
         admin = _seed_admin()
-        _rule(admin.id, escalation_after_days=2, delivery_config={
-            "escalation": {"channels": ["exec-channel"], "recipients": ["execs@example.com"]},
-        })
+        _rule(
+            admin.id,
+            escalation_after_days=2,
+            delivery_config={
+                "escalation": {"channels": ["exec-channel"], "recipients": ["execs@example.com"]},
+            },
+        )
         _finding("late", severity="Critical", sla_due_at=datetime.now(timezone.utc) - timedelta(days=5))
 
         logs = run_scheduled_notification_scan(now=datetime.now(timezone.utc), dry_run=True)
@@ -117,11 +131,22 @@ def test_retry_redelivers_a_finding_delivery_and_refuses_v3_rows(app, client, ad
     with app.app_context():
         rule = _rule(admin_user.id)
         finding = _finding("retry-me")
-        failed = NotificationDeliveryLog(rule_id=rule.id, vulnerability_id=finding.vulnerability_id,
-                                         finding_id=finding.id, event_type="status_change",
-                                         delivery_adapter="email", success=False, error_message="smtp down")
-        legacy = NotificationDeliveryLog(rule_id=rule.id, vulnerability_id=finding.vulnerability_id,
-                                         event_type="status_change", delivery_adapter="email", success=False)
+        failed = NotificationDeliveryLog(
+            rule_id=rule.id,
+            vulnerability_id=finding.vulnerability_id,
+            finding_id=finding.id,
+            event_type="status_change",
+            delivery_adapter="email",
+            success=False,
+            error_message="smtp down",
+        )
+        legacy = NotificationDeliveryLog(
+            rule_id=rule.id,
+            vulnerability_id=finding.vulnerability_id,
+            event_type="status_change",
+            delivery_adapter="email",
+            success=False,
+        )
         db.session.add_all([failed, legacy])
         db.session.commit()
         failed_id, legacy_id, finding_id = failed.id, legacy.id, finding.id

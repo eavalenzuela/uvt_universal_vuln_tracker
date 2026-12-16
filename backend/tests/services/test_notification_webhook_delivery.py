@@ -70,9 +70,7 @@ def test_webhook_send_refuses_host_that_resolves_to_link_local(monkeypatch):
     monkeypatch.setattr(url_guard.socket, "getaddrinfo", fake_getaddrinfo)
 
     with pytest.raises(url_guard.UnsafeOutboundUrlError, match="169.254.169.254"):
-        notification_rules._webhook_send(
-            {"webhook_url": "https://metadata.example.com/hook"}, {"a": 1}
-        )
+        notification_rules._webhook_send({"webhook_url": "https://metadata.example.com/hook"}, {"a": 1})
 
 
 def test_safe_urlopen_refuses_redirects():
@@ -84,6 +82,10 @@ def test_safe_urlopen_refuses_redirects():
     handler = url_guard._NoRedirectHandler()
     with pytest.raises(url_guard.UnsafeOutboundUrlError, match="redirect"):
         handler.redirect_request(
-            Request("https://allowed.example.com/"), None, 302, "Found", {},
+            Request("https://allowed.example.com/"),
+            None,
+            302,
+            "Found",
+            {},
             "http://169.254.169.254/latest/meta-data/",
         )

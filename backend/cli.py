@@ -9,8 +9,10 @@ from .plugins.runner import run_plugins
 from .services.notification_rules import run_scheduled_notification_scan
 from .services.data_retention import purge_old_records
 
+
 def _celery_enabled():
     return current_app.config.get("CELERY_ENABLED", False)
+
 
 @click.command("seed-admin")
 @click.option("--username", required=True, help="Admin username")
@@ -31,9 +33,7 @@ def seed_admin(username, email, password):
     except PasswordTooWeakError as exc:
         raise click.ClickException(f"{exc}. Choose a stronger password for the Admin account.") from exc
 
-    user = User.query.filter(
-        (User.username == username) | (User.email == email)
-    ).first()
+    user = User.query.filter((User.username == username) | (User.email == email)).first()
 
     if user:
         user.username = username
@@ -58,6 +58,7 @@ def seed_admin(username, email, password):
     # in the Default team so the records they create have a home.
     from .models import UserTeam
     from .services.team_scope import add_membership, ensure_default_team
+
     if UserTeam.query.filter_by(user_id=user.id).first() is None:
         add_membership(user.id, ensure_default_team().id)
     db.session.commit()
@@ -140,5 +141,7 @@ def sync_deployment_findings_cli():
 
     result = sync_all_deployment_findings()
     db.session.commit()
-    click.echo("Deployment findings: {findings_created} created, {findings_reopened} reopened, "
-               "{findings_resolved} resolved.".format(**result.as_dict()))
+    click.echo(
+        "Deployment findings: {findings_created} created, {findings_reopened} reopened, "
+        "{findings_resolved} resolved.".format(**result.as_dict())
+    )

@@ -4,6 +4,7 @@ A vulnerability is the CVE; a finding is that CVE in a specific system and
 carries the workflow. Teams are isolated. Risk acceptance takes effect without
 Admin approval; the Admin sign-off is a separate audit record.
 """
+
 from __future__ import annotations
 
 import io
@@ -36,8 +37,14 @@ def world(app, user_factory, admin_user):
         finding_b = Finding(vulnerability_id=crit.id, system_id=sys_b.id, team_id=team_b.id, status="Open")
         db.session.add(finding_b)
         db.session.commit()
-        ids = {"team_a": team_a.id, "team_b": team_b.id, "crit": crit.id, "low": low.id,
-               "sys_b": sys_b.id, "finding_b": finding_b.id}
+        ids = {
+            "team_a": team_a.id,
+            "team_b": team_b.id,
+            "crit": crit.id,
+            "low": low.id,
+            "sys_b": sys_b.id,
+            "finding_b": finding_b.id,
+        }
 
     analyst = user_factory(role="Analyst")
     analyst_b = user_factory(role="Analyst")
@@ -69,6 +76,7 @@ def _make_finding(client, headers, system_id, **extra):
 
 # --- systems ---------------------------------------------------------------
 
+
 def test_system_create_defaults_to_callers_team_and_normalises_identifier(client, auth_header, world):
     h = auth_header(world["analyst"])
     system = _make_system(client, h)
@@ -79,8 +87,9 @@ def test_system_create_defaults_to_callers_team_and_normalises_identifier(client
     assert dup.status_code == 409
 
     # Another team may have a system with the same identifier.
-    other = client.post("/api/systems", json={"name": "web", "hostname": "web-01.corp.example"},
-                        headers=auth_header(world["analyst_b"]))
+    other = client.post(
+        "/api/systems", json={"name": "web", "hostname": "web-01.corp.example"}, headers=auth_header(world["analyst_b"])
+    )
     assert other.status_code == 201
 
 
@@ -96,7 +105,9 @@ def test_systems_are_isolated_by_team(client, auth_header, world):
     resp = client.post("/api/systems", json={"name": "sneaky", "team_id": world["team_b"]}, headers=h)
     assert resp.status_code == 403
     # Admin sees both.
-    admin_names = {s["name"] for s in client.get("/api/systems", headers=auth_header(world["admin"])).get_json()["items"]}
+    admin_names = {
+        s["name"] for s in client.get("/api/systems", headers=auth_header(world["admin"])).get_json()["items"]
+    }
     assert {"web-01", "db-b-01"} <= admin_names
 
 
@@ -131,15 +142,24 @@ def test_deployments_require_a_visible_product_version(app, client, auth_header,
     system = _make_system(client, h)
     ok = client.post(f"/api/systems/{system['id']}/deployments", json={"product_version_id": va_id}, headers=h)
     assert ok.status_code == 201 and ok.get_json()["product_name"] == "App A"
-    assert client.post(f"/api/systems/{system['id']}/deployments", json={"product_version_id": va_id},
-                       headers=h).status_code == 409
-    assert client.post(f"/api/systems/{system['id']}/deployments", json={"product_version_id": vb_id},
-                       headers=h).status_code == 404
+    assert (
+        client.post(
+            f"/api/systems/{system['id']}/deployments", json={"product_version_id": va_id}, headers=h
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/systems/{system['id']}/deployments", json={"product_version_id": vb_id}, headers=h
+        ).status_code
+        == 404
+    )
     detail = client.get(f"/api/systems/{system['id']}", headers=h).get_json()
     assert [d["version"] for d in detail["deployments"]] == ["2.0"]
 
 
 # --- findings --------------------------------------------------------------
+
 
 def test_finding_create_inherits_severity_and_sla(client, auth_header, world):
     h = auth_header(world["analyst"])
@@ -174,9 +194,14 @@ def test_findings_are_isolated_by_team(client, auth_header, world):
     assert client.get(f"/api/findings/{fid}", headers=h).status_code == 404
     assert client.patch(f"/api/findings/{fid}", json={"status": "Closed"}, headers=h).status_code == 404
     assert client.get(f"/api/findings/{fid}/comments", headers=h).status_code == 404
-    assert client.post(f"/api/findings/{fid}/risk-acceptance",
-                       json={"reason": "compensating control in place", "until": _in_days(30)},
-                       headers=h).status_code == 404
+    assert (
+        client.post(
+            f"/api/findings/{fid}/risk-acceptance",
+            json={"reason": "compensating control in place", "until": _in_days(30)},
+            headers=h,
+        ).status_code
+        == 404
+    )
     bulk = client.post("/api/findings/bulk", json={"ids": [fid], "status": "Closed"}, headers=h).get_json()
     assert bulk == {"updated": 0, "not_found": [fid], "errors": []}
     assert client.get(f"/api/findings/{fid}", headers=auth_header(world["analyst_b"])).status_code == 200
@@ -191,7 +216,9 @@ def test_severity_override_needs_reason_and_reslas(client, auth_header, world):
     no_reason = client.patch(url, json={"severity_override": "Low"}, headers=h)
     assert no_reason.status_code == 400 and no_reason.get_json()["field"] == "severity_override_reason"
 
-    resp = client.patch(url, json={"severity_override": "Low", "severity_override_reason": "Not internet-facing"}, headers=h)
+    resp = client.patch(
+        url, json={"severity_override": "Low", "severity_override_reason": "Not internet-facing"}, headers=h
+    )
     body = resp.get_json()
     assert body["severity"] == "Low" and body["vulnerability_severity"] == "Critical"
     assert body["severity_override_by"]["id"] == world["analyst"].id
@@ -232,8 +259,15 @@ def test_assignee_must_be_in_the_findings_team(client, auth_header, world):
 def test_list_filters_and_search(client, auth_header, world):
     h = auth_header(world["analyst"])
     web = _make_system(client, h)
-    img = _make_system(client, h, name="api image", system_type="image", image_ref="registry/api:1.4", hostname=None,
-                       environment="staging")
+    img = _make_system(
+        client,
+        h,
+        name="api image",
+        system_type="image",
+        image_ref="registry/api:1.4",
+        hostname=None,
+        environment="staging",
+    )
     _make_finding(client, h, web["id"])
     _make_finding(client, h, img["id"], cve_id="CVE-2099-1002", package_name="libbar")
 
@@ -276,6 +310,7 @@ def test_bulk_update(client, auth_header, world):
 
 # --- risk acceptance and sign-off -----------------------------------------
 
+
 def test_risk_acceptance_works_without_signoff_and_signoff_is_audited(app, client, auth_header, world):
     h = auth_header(world["analyst"])
     finding = _make_finding(client, h, _make_system(client, h)["id"])
@@ -283,11 +318,16 @@ def test_risk_acceptance_works_without_signoff_and_signoff_is_audited(app, clien
 
     short = client.post(f"{url}/risk-acceptance", json={"reason": "meh", "until": _in_days(30)}, headers=h)
     assert short.status_code == 400
-    too_long = client.post(f"{url}/risk-acceptance", json={"reason": "compensating WAF rule", "until": _in_days(400)}, headers=h)
+    too_long = client.post(
+        f"{url}/risk-acceptance", json={"reason": "compensating WAF rule", "until": _in_days(400)}, headers=h
+    )
     assert too_long.status_code == 400
 
-    accepted = client.post(f"{url}/risk-acceptance",
-                           json={"reason": "compensating WAF rule blocks the path", "until": _in_days(30)}, headers=h)
+    accepted = client.post(
+        f"{url}/risk-acceptance",
+        json={"reason": "compensating WAF rule blocks the path", "until": _in_days(30)},
+        headers=h,
+    )
     body = accepted.get_json()
     # In effect immediately: the SLA is paused without any Admin action.
     assert body["risk_accepted"] is True and body["sla_state"] == "accepted"
@@ -296,16 +336,20 @@ def test_risk_acceptance_works_without_signoff_and_signoff_is_audited(app, clien
 
     # Only Admins sign off.
     assert client.post(f"{url}/risk-signoff", json={"note": "ok"}, headers=h).status_code == 403
-    signed = client.post(f"{url}/risk-signoff", json={"note": "Reviewed with app owner"},
-                         headers=auth_header(world["admin"])).get_json()
+    signed = client.post(
+        f"{url}/risk-signoff", json={"note": "Reviewed with app owner"}, headers=auth_header(world["admin"])
+    ).get_json()
     assert signed["risk_signed_off"] is True
     assert signed["risk_signoff_by"]["id"] == world["admin"].id
     assert signed["risk_signoff_note"] == "Reviewed with app owner"
     assert client.get("/api/findings?risk_signed_off=true", headers=h).get_json()["total"] == 1
 
     # Re-accepting replaces the acceptance and clears the old sign-off.
-    renewed = client.post(f"{url}/risk-acceptance",
-                          json={"reason": "WAF rule still in place, vendor patch Q3", "until": _in_days(60)}, headers=h)
+    renewed = client.post(
+        f"{url}/risk-acceptance",
+        json={"reason": "WAF rule still in place, vendor patch Q3", "until": _in_days(60)},
+        headers=h,
+    )
     assert renewed.get_json()["risk_signed_off"] is False
 
     # Revoking clears both and restarts the clock.
@@ -315,10 +359,18 @@ def test_risk_acceptance_works_without_signoff_and_signoff_is_audited(app, clien
     assert revoked["sla_state"] == "due_soon"
 
     with app.app_context():
-        actions = [a.action for a in AuditLog.query.filter_by(table_name="findings", record_id=finding["id"])
-                   .order_by(AuditLog.id)]
-    assert actions == ["finding.create", "finding.risk_accepted", "finding.risk_signed_off",
-                       "finding.risk_accepted", "finding.risk_signed_off", "finding.risk_revoked"]
+        actions = [
+            a.action
+            for a in AuditLog.query.filter_by(table_name="findings", record_id=finding["id"]).order_by(AuditLog.id)
+        ]
+    assert actions == [
+        "finding.create",
+        "finding.risk_accepted",
+        "finding.risk_signed_off",
+        "finding.risk_accepted",
+        "finding.risk_signed_off",
+        "finding.risk_revoked",
+    ]
 
 
 def test_signoff_requires_an_active_acceptance(client, auth_header, world):
@@ -340,6 +392,7 @@ def test_withdrawing_signoff_keeps_the_acceptance(client, auth_header, world):
 
 # --- comments and attachments ----------------------------------------------
 
+
 def test_comments_and_attachments(client, auth_header, world):
     h = auth_header(world["analyst"])
     finding = _make_finding(client, h, _make_system(client, h)["id"])
@@ -353,11 +406,19 @@ def test_comments_and_attachments(client, auth_header, world):
     assert client.get(f"{url}/comments", headers=v).status_code == 200
     assert client.post(f"{url}/comments", json={"body": "x"}, headers=v).status_code == 403
 
-    bad = client.post(f"{url}/attachments", data={"file": (io.BytesIO(b"<svg/>"), "x.svg")},
-                      headers=h, content_type="multipart/form-data")
+    bad = client.post(
+        f"{url}/attachments",
+        data={"file": (io.BytesIO(b"<svg/>"), "x.svg")},
+        headers=h,
+        content_type="multipart/form-data",
+    )
     assert bad.status_code == 400
-    up = client.post(f"{url}/attachments", data={"file": (io.BytesIO(b"scan output"), "scan.txt")},
-                     headers=h, content_type="multipart/form-data")
+    up = client.post(
+        f"{url}/attachments",
+        data={"file": (io.BytesIO(b"scan output"), "scan.txt")},
+        headers=h,
+        content_type="multipart/form-data",
+    )
     assert up.status_code == 201, up.get_json()
     att = up.get_json()
     dl = client.get(att["download_url"], headers=h)

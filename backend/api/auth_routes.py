@@ -63,18 +63,20 @@ def _audit_login(action: str, *, user=None, username: str | None = None, method:
     """Record a login attempt. Successful and failed logins were not audited at
     all, which left no trail for credential-stuffing or account-sharing
     investigations. Never records the password."""
-    db.session.add(log_audit_event(
-        actor_id=user.id if user is not None else None,
-        action=action,
-        resource="users",
-        record_id=user.id if user is not None else None,
-        new_values={
-            "username": user.username if user is not None else (username or "")[:150],
-            "method": method,
-            "ip": get_client_ip(),
-            "user_agent": (request.headers.get("User-Agent") or "")[:300],
-        },
-    ))
+    db.session.add(
+        log_audit_event(
+            actor_id=user.id if user is not None else None,
+            action=action,
+            resource="users",
+            record_id=user.id if user is not None else None,
+            new_values={
+                "username": user.username if user is not None else (username or "")[:150],
+                "method": method,
+                "ip": get_client_ip(),
+                "user_agent": (request.headers.get("User-Agent") or "")[:300],
+            },
+        )
+    )
 
 
 OIDC_BINDING_COOKIE = "uvt_oidc_binding"
@@ -288,10 +290,12 @@ def login():
     # MFA: password alone is not a session. Hand back a short-lived challenge
     # that /api/auth/mfa/verify exchanges for real tokens.
     if user.mfa_enabled:
-        return jsonify({
-            "mfa_required": True,
-            "mfa_token": issue_mfa_challenge(user),
-        }), 200
+        return jsonify(
+            {
+                "mfa_required": True,
+                "mfa_token": issue_mfa_challenge(user),
+            }
+        ), 200
 
     token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)
     refresh_token, _ = create_refresh_token(user)
@@ -441,12 +445,14 @@ def providers():
                       login_url:
                         type: string
     """
-    return jsonify({
-        "oidc": {
-            "enabled": oidc_enabled(current_app.config),
-            "login_url": "/api/auth/oidc/login",
+    return jsonify(
+        {
+            "oidc": {
+                "enabled": oidc_enabled(current_app.config),
+                "login_url": "/api/auth/oidc/login",
+            }
         }
-    })
+    )
 
 
 @bp.get("/oidc/login")
@@ -543,9 +549,7 @@ def oidc_callback():
         return error_response("Missing OIDC callback parameters", status_code=400)
 
     try:
-        result = complete_oidc_login(
-            current_app.config, code, state, request.cookies.get(OIDC_BINDING_COOKIE)
-        )
+        result = complete_oidc_login(current_app.config, code, state, request.cookies.get(OIDC_BINDING_COOKIE))
     except OIDCLoginRefused as exc:
         current_app.logger.warning("OIDC login refused: %s", exc)
         return error_response("OIDC authentication failed", status_code=401)
@@ -649,11 +653,13 @@ def register():
         raw_token = create_verification_token(user)
         db.session.commit()
         send_verification_email(user, raw_token)
-        return jsonify({
-            "ok": True,
-            "email_verification_required": True,
-            "message": "Account created. Check your email to verify your address before logging in.",
-        }), 201
+        return jsonify(
+            {
+                "ok": True,
+                "email_verification_required": True,
+                "message": "Account created. Check your email to verify your address before logging in.",
+            }
+        ), 201
 
     token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)
     refresh_token, _ = create_refresh_token(user)
@@ -868,7 +874,9 @@ def resend_verification():
         db.session.commit()
         send_verification_email(user, raw_token)
 
-    return jsonify({"ok": True, "message": "If an unverified account with that email exists, a verification link has been sent."})
+    return jsonify(
+        {"ok": True, "message": "If an unverified account with that email exists, a verification link has been sent."}
+    )
 
 
 @bp.get("/csrf")
@@ -939,23 +947,31 @@ def me():
     # is_default: the Default team; is_my_default: where this user's new
     # records go when no team is picked.
     teams_payload = [
-        {"id": t.id, "slug": t.slug, "name": t.name, "is_default": t.is_default,
-         "is_my_default": my_default.get(t.id, False)}
+        {
+            "id": t.id,
+            "slug": t.slug,
+            "name": t.name,
+            "is_default": t.is_default,
+            "is_my_default": my_default.get(t.id, False),
+        }
         for t in teams
     ]
-    return jsonify({
-        "id": u.id,
-        "username": u.username,
-        "email": u.email,
-        "role": u.role,
-        "teams": teams_payload,
-        "current_team_id": resolve_current_team_id(u),
-    })
+    return jsonify(
+        {
+            "id": u.id,
+            "username": u.username,
+            "email": u.email,
+            "role": u.role,
+            "teams": teams_payload,
+            "current_team_id": resolve_current_team_id(u),
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # Multi-factor authentication (TOTP)
 # ---------------------------------------------------------------------------
+
 
 def _mfa_rate_key() -> str:
     return f"mfa:{get_client_ip() or 'unknown'}"
@@ -1019,7 +1035,9 @@ def mfa_verify():
         # No request.user yet — the session is only issued below — so record
         # the subject explicitly rather than relying on the actor lookup.
         record_audit(
-            "MFA_RECOVERY_CODE_USED", "users", user.id,
+            "MFA_RECOVERY_CODE_USED",
+            "users",
+            user.id,
             new_values={"username": user.username},
         )
         db.session.commit()
@@ -1201,8 +1219,10 @@ def mfa_status():
                     type: integer
     """
     u = request.user
-    return jsonify({
-        "enabled": bool(u.mfa_enabled),
-        "enrolled_at": u.mfa_enrolled_at.isoformat() if u.mfa_enrolled_at else None,
-        "recovery_codes_remaining": len(u.mfa_recovery_codes or []),
-    })
+    return jsonify(
+        {
+            "enabled": bool(u.mfa_enabled),
+            "enrolled_at": u.mfa_enrolled_at.isoformat() if u.mfa_enrolled_at else None,
+            "recovery_codes_remaining": len(u.mfa_recovery_codes or []),
+        }
+    )

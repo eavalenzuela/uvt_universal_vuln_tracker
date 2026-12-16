@@ -47,7 +47,9 @@ def test_dashboard_export_supports_all_formats(client, auth_header, admin_user, 
         assert download.headers["Content-Type"].startswith(expected_type)
 
 
-def test_report_artifact_download_enforces_token_and_owner(client, auth_header, admin_user, user_factory, sample_vulnerabilities):
+def test_report_artifact_download_enforces_token_and_owner(
+    client, auth_header, admin_user, user_factory, sample_vulnerabilities
+):
     viewer = user_factory(role="Viewer")
     analyst = user_factory(role="Analyst")
     artifact = _create_export(

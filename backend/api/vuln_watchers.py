@@ -2,6 +2,7 @@
 its catalog entry changes. (Until v4.6.1 this module also held bulk status
 and assignee edits; that work is on findings: PATCH /api/findings/bulk.)
 """
+
 from flask import Blueprint, jsonify, request
 from sqlalchemy import asc
 
@@ -50,15 +51,16 @@ def list_vulnerability_watchers(vuln_id: int):
     """
     get_vulnerability_or_404(vuln_id)
     watchers = (
-        VulnerabilityWatcher.query
-        .filter_by(vulnerability_id=vuln_id)
+        VulnerabilityWatcher.query.filter_by(vulnerability_id=vuln_id)
         .order_by(asc(VulnerabilityWatcher.created_at), asc(VulnerabilityWatcher.id))
         .all()
     )
     # v4.7.1: a shared CVE is watched by people in many teams; each caller
     # sees only their teammates (and Admins). Admins see everyone.
     mates = teammate_ids(request.user)
-    return jsonify([_serialize_watcher(w) for w in watchers if person_visible(request.user, w.user_id, teammates=mates)])
+    return jsonify(
+        [_serialize_watcher(w) for w in watchers if person_visible(request.user, w.user_id, teammates=mates)]
+    )
 
 
 @bp.post("/vulnerabilities/<int:vuln_id>/watch")

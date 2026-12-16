@@ -36,6 +36,7 @@ def _parse_team_ids(data) -> list[int]:
         raise ValidationError(f"unknown team ids: {missing}", field="team_ids")
     return ids
 
+
 bp = Blueprint("users_api", __name__, url_prefix="/api")
 
 _ALLOWED_ROLES = ALL_ROLES
@@ -98,6 +99,7 @@ def _parse_token_create_payload(data, owner: User):
         "scopes": sorted(set(scopes)),
         "expires_at": expires_at,
     }, None
+
 
 @bp.get("/users")
 @role_required("Admin")
@@ -187,22 +189,30 @@ def list_users():
 
     if role:
         if role not in _ALLOWED_ROLES:
-            return error_response("role must be one of allowed roles", field="role", details={"allowed": sorted(_ALLOWED_ROLES)})
+            return error_response(
+                "role must be one of allowed roles", field="role", details={"allowed": sorted(_ALLOWED_ROLES)}
+            )
         query = query.filter(User.role == role)
 
     if status:
         if status not in {"active", "disabled"}:
-            return error_response("status must be one of ['active', 'disabled']", field="status", details={"allowed": ["active", "disabled"]})
+            return error_response(
+                "status must be one of ['active', 'disabled']",
+                field="status",
+                details={"allowed": ["active", "disabled"]},
+            )
         query = query.filter(User.is_active.is_(status == "active"))
 
     total = query.count()
     users = query.order_by(User.username.asc()).offset((page - 1) * page_size).limit(page_size).all()
-    return jsonify({
-        "items": [_user_json(u) for u in users],
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-    })
+    return jsonify(
+        {
+            "items": [_user_json(u) for u in users],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+    )
 
 
 @bp.post("/users")
@@ -267,7 +277,9 @@ def create_user_admin():
     role = (data.get("role") or "Analyst").strip()
 
     if not username or not email or not password:
-        return error_response("Required field missing", field="username", details="username, email, password are required")
+        return error_response(
+            "Required field missing", field="username", details="username, email, password are required"
+        )
     try:
         validate_password(password, username=username, email=email)
     except PasswordTooWeakError as exc:
@@ -469,10 +481,12 @@ def list_active_users():
     query = User.query.filter(User.is_active.is_(True)).order_by(User.username.asc())
     try:
         from .validation import paginate_query
+
         users, meta = paginate_query(query)
     except ValidationError as exc:
         return error_response(exc.error, field=exc.field, details=exc.details)
     return jsonify({"items": [_user_summary(u) for u in users], **meta})
+
 
 @bp.get("/users/<int:user_id>")
 @role_required("Admin")
@@ -505,6 +519,7 @@ def get_user(user_id: int):
     """
     u = User.query.get_or_404(user_id)
     return jsonify(_user_json(u))
+
 
 @bp.patch("/users/<int:user_id>")
 @role_required("Admin")
@@ -611,9 +626,7 @@ def update_user(user_id: int):
         # Block changes that would remove the last active Admin (including an
         # admin demoting or deactivating themselves), which would lock everyone
         # out of admin-only functions. u is already mutated in-memory here.
-        other_active_admins = User.query.filter(
-            User.id != u.id, User.role == "Admin", User.is_active.is_(True)
-        ).count()
+        other_active_admins = User.query.filter(User.id != u.id, User.role == "Admin", User.is_active.is_(True)).count()
         u_still_active_admin = u.role == "Admin" and bool(u.is_active)
         if other_active_admins == 0 and not u_still_active_admin:
             db.session.rollback()
@@ -629,6 +642,7 @@ def update_user(user_id: int):
 
     db.session.commit()
     return jsonify(_user_json(u))
+
 
 @bp.post("/users/<int:user_id>/reset-password")
 @role_required("Admin")
@@ -766,9 +780,13 @@ def impersonate(user_id: int):
         expires_in=timedelta(minutes=lifetime_minutes),
         extra_claims={"impersonation": True, "impersonated_by": request.user.id},
     )
-    record_audit("IMPERSONATE", "users", target.id,
-                 old_values={"actor": request.user.username},
-                 new_values={"impersonated": target.username, "reason": reason})
+    record_audit(
+        "IMPERSONATE",
+        "users",
+        target.id,
+        old_values={"actor": request.user.username},
+        new_values={"impersonated": target.username, "reason": reason},
+    )
     db.session.commit()
     return jsonify({"token": token, "user": _user_json(target), "expires_in_minutes": lifetime_minutes})
 
@@ -805,9 +823,7 @@ def toggle_active(user_id: int):
     u = User.query.get_or_404(user_id)
     u.is_active = not u.is_active
     if not u.is_active and u.role == "Admin":
-        other_active_admins = User.query.filter(
-            User.id != u.id, User.role == "Admin", User.is_active.is_(True)
-        ).count()
+        other_active_admins = User.query.filter(User.id != u.id, User.role == "Admin", User.is_active.is_(True)).count()
         if other_active_admins == 0:
             db.session.rollback()
             return error_response(
@@ -816,9 +832,9 @@ def toggle_active(user_id: int):
                 status_code=409,
             )
     revoke_tokens(u)
-    record_audit("TOGGLE_ACTIVE", "users", u.id,
-                 old_values={"is_active": not u.is_active},
-                 new_values={"is_active": u.is_active})
+    record_audit(
+        "TOGGLE_ACTIVE", "users", u.id, old_values={"is_active": not u.is_active}, new_values={"is_active": u.is_active}
+    )
     db.session.commit()
     return jsonify(_user_json(u))
 
@@ -887,30 +903,41 @@ def export_users():
 
     if role:
         if role not in _ALLOWED_ROLES:
-            return error_response("role must be one of allowed roles", field="role", details={"allowed": sorted(_ALLOWED_ROLES)})
+            return error_response(
+                "role must be one of allowed roles", field="role", details={"allowed": sorted(_ALLOWED_ROLES)}
+            )
         query = query.filter(User.role == role)
 
     if status:
         if status not in {"active", "disabled"}:
-            return error_response("status must be one of ['active', 'disabled']", field="status", details={"allowed": ["active", "disabled"]})
+            return error_response(
+                "status must be one of ['active', 'disabled']",
+                field="status",
+                details={"allowed": ["active", "disabled"]},
+            )
         query = query.filter(User.is_active.is_(status == "active"))
 
     data = [_user_json(u) for u in query.order_by(User.username.asc()).all()]
 
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=["username", "email", "role", "is_active", "created_at", "updated_at", "first_name", "last_name"])
+    writer = csv.DictWriter(
+        output,
+        fieldnames=["username", "email", "role", "is_active", "created_at", "updated_at", "first_name", "last_name"],
+    )
     writer.writeheader()
     for u in data:
-        writer.writerow({
-            "username": u.get("username"),
-            "email": u.get("email"),
-            "role": u.get("role"),
-            "is_active": "true" if u.get("is_active") else "false",
-            "created_at": u.get("created_at"),
-            "updated_at": u.get("updated_at"),
-            "first_name": u.get("first_name") or "",
-            "last_name": u.get("last_name") or "",
-        })
+        writer.writerow(
+            {
+                "username": u.get("username"),
+                "email": u.get("email"),
+                "role": u.get("role"),
+                "is_active": "true" if u.get("is_active") else "false",
+                "created_at": u.get("created_at"),
+                "updated_at": u.get("updated_at"),
+                "first_name": u.get("first_name") or "",
+                "last_name": u.get("last_name") or "",
+            }
+        )
 
     return Response(
         output.getvalue(),

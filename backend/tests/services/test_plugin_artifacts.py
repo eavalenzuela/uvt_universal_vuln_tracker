@@ -24,7 +24,9 @@ def _register_artifact_plugin(app):
         app.extensions["plugin_registry"].register(ArtifactPlugin)
 
 
-def test_plugin_artifact_persistence_and_retrieval_permissions(app, client, admin_user, auth_header, monkeypatch, tmp_path):
+def test_plugin_artifact_persistence_and_retrieval_permissions(
+    app, client, admin_user, auth_header, monkeypatch, tmp_path
+):
     _register_artifact_plugin(app)
     artifact_path = tmp_path / "scan-log.json"
     artifact_path.write_text('{"status":"ok"}')
@@ -117,7 +119,9 @@ def test_plugin_artifact_save_failure_sets_partial_failed(app, client, admin_use
         assert PluginRunArtifact.query.filter_by(plugin_run_id=run_id).count() == 0
 
 
-def test_plugin_artifact_linkage_query_traceability(app, client, admin_user, auth_header, monkeypatch, sample_product_version, tmp_path):
+def test_plugin_artifact_linkage_query_traceability(
+    app, client, admin_user, auth_header, monkeypatch, sample_product_version, tmp_path
+):
     _register_artifact_plugin(app)
     _, product_version = sample_product_version
 

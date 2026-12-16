@@ -27,9 +27,7 @@ def resolve_plugin_file_path(path: str) -> Path:
     if allowed_root:
         root = Path(allowed_root).resolve()
         if not resolved.is_relative_to(root):
-            raise ValueError(
-                f"Plugin file_path {path!r} is outside PLUGIN_DATA_DIR ({allowed_root!r})."
-            )
+            raise ValueError(f"Plugin file_path {path!r} is outside PLUGIN_DATA_DIR ({allowed_root!r}).")
     return resolved
 
 

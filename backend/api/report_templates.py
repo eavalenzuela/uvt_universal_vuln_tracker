@@ -22,6 +22,7 @@ bp = Blueprint("report_templates_api", __name__, url_prefix="/api")
 # Template helpers
 # ---------------------------------------------------------------------------
 
+
 def _serialize_template(template):
     return serialize_template(template)
 
@@ -39,21 +40,26 @@ def _query_visible_templates(user):
         if my_team_ids
         else (ReportTemplate.visibility == "team") & False
     )
-    return ReportTemplate.query.filter(
-        or_(ReportTemplate.owner_id == user.id, team_visible)
-    )
+    return ReportTemplate.query.filter(or_(ReportTemplate.owner_id == user.id, team_visible))
 
 
 def _audit_template(action, template):
     from ..services.audit import record_audit
-    record_audit(action, "report_templates", template.id, team_id=template.team_id, new_values={
-        "name": template.name,
-        "report_type": template.report_type,
-        "delivery_channel": template.delivery_channel,
-        "recipients": template.recipients_json or [],
-        "visibility": template.visibility,
-        "filters": template.filters_json or {},
-    })
+
+    record_audit(
+        action,
+        "report_templates",
+        template.id,
+        team_id=template.team_id,
+        new_values={
+            "name": template.name,
+            "report_type": template.report_type,
+            "delivery_channel": template.delivery_channel,
+            "recipients": template.recipients_json or [],
+            "visibility": template.visibility,
+            "filters": template.filters_json or {},
+        },
+    )
 
 
 def _can_manage_template(user, template):
@@ -63,6 +69,7 @@ def _can_manage_template(user, template):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+
 
 @bp.get("/reports/templates")
 @login_required
@@ -196,10 +203,27 @@ def create_report_template():
     user = request.user
     try:
         name = required_string(payload, "name")
-        report_type = enum_value(payload.get("report_type") or "vulnerabilities", field="report_type", options=ALLOWED_REPORT_TYPES, required=True)
-        export_format = enum_value((payload.get("format") or "csv").lower(), field="format", options=ALLOWED_EXPORT_FORMATS, required=True)
-        delivery_channel = enum_value((payload.get("delivery_channel") or "email").lower(), field="delivery_channel", options=ALLOWED_CHANNELS, required=True)
-        visibility = enum_value((payload.get("visibility") or "private").lower(), field="visibility", options=VISIBILITY_OPTIONS, required=True)
+        report_type = enum_value(
+            payload.get("report_type") or "vulnerabilities",
+            field="report_type",
+            options=ALLOWED_REPORT_TYPES,
+            required=True,
+        )
+        export_format = enum_value(
+            (payload.get("format") or "csv").lower(), field="format", options=ALLOWED_EXPORT_FORMATS, required=True
+        )
+        delivery_channel = enum_value(
+            (payload.get("delivery_channel") or "email").lower(),
+            field="delivery_channel",
+            options=ALLOWED_CHANNELS,
+            required=True,
+        )
+        visibility = enum_value(
+            (payload.get("visibility") or "private").lower(),
+            field="visibility",
+            options=VISIBILITY_OPTIONS,
+            required=True,
+        )
         recipients = _parse_recipients(payload)
     except ValidationError as exc:
         return error_response(exc.error, field=exc.field, details=exc.details)
@@ -207,6 +231,7 @@ def create_report_template():
     filters = payload.get("filters") or {}
     if report_type == "findings":
         from ..services.finding_reports import FINDING_EXPORT_FIELDS
+
         default_fields = FINDING_EXPORT_FIELDS
     else:
         default_fields = EXPORT_FIELDS
@@ -325,13 +350,24 @@ def update_report_template(template_id):
         if "name" in payload:
             template.name = required_string(payload, "name")
         if "report_type" in payload:
-            template.report_type = enum_value(payload.get("report_type"), field="report_type", options=ALLOWED_REPORT_TYPES, required=True)
+            template.report_type = enum_value(
+                payload.get("report_type"), field="report_type", options=ALLOWED_REPORT_TYPES, required=True
+            )
         if "format" in payload:
-            template.export_format = enum_value((payload.get("format") or "").lower(), field="format", options=ALLOWED_EXPORT_FORMATS, required=True)
+            template.export_format = enum_value(
+                (payload.get("format") or "").lower(), field="format", options=ALLOWED_EXPORT_FORMATS, required=True
+            )
         if "delivery_channel" in payload:
-            template.delivery_channel = enum_value((payload.get("delivery_channel") or "").lower(), field="delivery_channel", options=ALLOWED_CHANNELS, required=True)
+            template.delivery_channel = enum_value(
+                (payload.get("delivery_channel") or "").lower(),
+                field="delivery_channel",
+                options=ALLOWED_CHANNELS,
+                required=True,
+            )
         if "visibility" in payload:
-            template.visibility = enum_value((payload.get("visibility") or "").lower(), field="visibility", options=VISIBILITY_OPTIONS, required=True)
+            template.visibility = enum_value(
+                (payload.get("visibility") or "").lower(), field="visibility", options=VISIBILITY_OPTIONS, required=True
+            )
         if "recipient" in payload or "recipients" in payload:
             template.recipients_json = _parse_recipients(payload)
     except ValidationError as exc:

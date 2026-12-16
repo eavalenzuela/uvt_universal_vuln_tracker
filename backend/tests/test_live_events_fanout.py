@@ -1,4 +1,5 @@
 """Live events reach browsers regardless of which process raised them."""
+
 import json
 
 import pytest
@@ -40,6 +41,7 @@ def test_redis_backend_publishes_to_channel_not_locally(app, monkeypatch):
             published.append((channel, json.loads(data)))
 
     import redis
+
     monkeypatch.setattr(redis, "from_url", lambda *a, **k: FakeRedis())
     with app.app_context():
         app.config.update(LIVE_EVENTS_BACKEND="redis", REDIS_URL="redis://fake")

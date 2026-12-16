@@ -5,6 +5,7 @@ workflow. Teams are isolated: systems and findings always have a team, and
 non-admins only ever see their own teams' rows (no NULL "shared pool").
 See docs/plans/v4-vulnerabilities-findings-systems.md.
 """
+
 from __future__ import annotations
 
 import math
@@ -50,9 +51,11 @@ def _user_brief(user):
 # Teams
 # ---------------------------------------------------------------------------
 
+
 def team_for_new_record(requested) -> int:
     """See ``team_scope.team_for_new_record`` (kept here for callers)."""
     from .team_scope import team_for_new_record as _team_for_new_record
+
     return _team_for_new_record(requested, _user())
 
 
@@ -72,6 +75,7 @@ def get_finding_or_404(finding_id: int) -> Finding:
 
 def visible_product_version(product_version_id: int):
     from ..models import Product
+
     q = ProductVersion.query.join(Product, ProductVersion.product_id == Product.id).filter(
         ProductVersion.id == product_version_id
     )
@@ -81,6 +85,7 @@ def visible_product_version(product_version_id: int):
 # ---------------------------------------------------------------------------
 # Systems
 # ---------------------------------------------------------------------------
+
 
 def system_identifier(system_type: str, *, hostname=None, fqdn=None, image_ref=None, identifier=None):
     """Normalised key imports use to find an existing system."""
@@ -100,13 +105,21 @@ def validate_system_fields(data: Mapping, *, partial: bool) -> dict:
             raise ValidationError("name is required", field="name")
         out["name"] = name.strip()[:255]
     if not partial or "system_type" in data:
-        st = (data.get("system_type") or "host")
+        st = data.get("system_type") or "host"
         if st not in SYSTEM_TYPES:
             raise ValidationError(f"system_type must be one of {list(SYSTEM_TYPES)}", field="system_type")
         out["system_type"] = st
-    for key, limit in (("hostname", 255), ("fqdn", 255), ("image_ref", 500), ("description", 10000),
-                       ("cloud_provider", 32), ("cloud_account_id", 64), ("cloud_region", 32),
-                       ("cloud_resource_type", 120), ("cloud_resource_id", 1024)):
+    for key, limit in (
+        ("hostname", 255),
+        ("fqdn", 255),
+        ("image_ref", 500),
+        ("description", 10000),
+        ("cloud_provider", 32),
+        ("cloud_account_id", 64),
+        ("cloud_region", 32),
+        ("cloud_resource_type", 120),
+        ("cloud_resource_id", 1024),
+    ):
         if key in data:
             v = data.get(key)
             if v is not None and not isinstance(v, str):
@@ -203,13 +216,15 @@ def set_system_team(system: System, team_id: int) -> None:
     """Move a system (and its findings) to another team."""
     system.team_id = team_id
     Finding.query.filter(Finding.system_id == system.id).update(
-        {Finding.team_id: team_id}, synchronize_session=False,
+        {Finding.team_id: team_id},
+        synchronize_session=False,
     )
 
 
 # ---------------------------------------------------------------------------
 # SLA
 # ---------------------------------------------------------------------------
+
 
 def effective_severity_expr():
     return func.coalesce(Finding.severity_override, Vulnerability.severity)
@@ -228,8 +243,9 @@ def system_product_ids(system_id: int | None) -> set[int]:
     return {r[0] for r in rows}
 
 
-def resolve_finding_sla_days(finding: Finding, policy: dict | None = None, *,
-                             product_ids: set[int] | None = None) -> int:
+def resolve_finding_sla_days(
+    finding: Finding, policy: dict | None = None, *, product_ids: set[int] | None = None
+) -> int:
     """``policy`` and ``product_ids`` may be passed in by bulk callers that
     already have them (an import resolves thousands of findings)."""
     policy = normalize_sla_policy(policy) if policy is not None else get_sla_policy()
@@ -243,8 +259,11 @@ def resolve_finding_sla_days(finding: Finding, policy: dict | None = None, *,
             days = min(days, int(override.get("days", days)))
     # Then the system's environment and criticality scale it (v4.10.0);
     # rounded up, never below a day.
-    system = finding.system if finding.system is not None else (
-        db.session.get(System, finding.system_id) if finding.system_id else None)
+    system = (
+        finding.system
+        if finding.system is not None
+        else (db.session.get(System, finding.system_id) if finding.system_id else None)
+    )
     if system is not None:
         factor = system_sla_factor(policy, system.environment, system.criticality)
         if factor != 1.0:
@@ -257,7 +276,8 @@ def recompute_system_finding_slas(system_id: int) -> int:
     changed. The caller commits."""
     policy = get_sla_policy()
     findings = Finding.query.filter(
-        Finding.system_id == system_id, Finding.status.in_(OPEN_FINDING_STATUSES),
+        Finding.system_id == system_id,
+        Finding.status.in_(OPEN_FINDING_STATUSES),
     ).all()
     for finding in findings:
         recompute_finding_sla(finding, policy)
@@ -337,6 +357,7 @@ def clear_risk_signoff(finding: Finding) -> None:
 # Serialization
 # ---------------------------------------------------------------------------
 
+
 def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None) -> dict:
     v = f.vulnerability
     s = f.system
@@ -374,53 +395,69 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
             "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
             "epss_score": float(v.epss_score) if v.epss_score is not None else None,
             "known_exploited": bool(v.known_exploited),
-        } if v else None,
+        }
+        if v
+        else None,
         "system": {
             "id": s.id,
             "name": s.name,
             "system_type": s.system_type,
             "environment": s.environment,
             "criticality": s.criticality,
-        } if s else None,
+        }
+        if s
+        else None,
     }
     if detail:
-        data.update({
-            "details": f.details,
-            "severity_override_reason": f.severity_override_reason,
-            "severity_override_by": _user_brief(f.severity_overrider),
-            "severity_override_at": _iso(f.severity_override_at),
-            "risk_accepted_at": _iso(f.risk_accepted_at),
-            "risk_accepted_by": _user_brief(f.risk_accepter),
-            "risk_acceptance_reason": f.risk_acceptance_reason,
-            "risk_signoff_by": _user_brief(f.risk_signer),
-            "risk_signoff_at": _iso(f.risk_signoff_at),
-            "risk_signoff_note": f.risk_signoff_note,
-            "created_by": _user_brief(f.creator),
-            "comment_count": len(f.comments),
-            "attachment_count": len(f.attachments),
-            # Latest sightings: which scan or webhook delivery saw it, when.
-            "observations": [
-                {"source": o.source, "source_ref": o.source_ref, "observed_at": _iso(o.observed_at)}
-                for o in sorted(f.observations, key=lambda o: (o.observed_at or datetime.min.replace(tzinfo=timezone.utc), o.id),
-                                reverse=True)[:20]
-            ],
-            "observation_count": len(f.observations),
-            # Issues in external trackers (v4.12.0).
-            "tickets": [
-                {"tracker": t.tracker, "issue_key": t.issue_key, "url": t.url, "state": t.state,
-                 "last_error": t.last_error}
-                for t in sorted(f.tickets, key=lambda t: t.id)
-            ],
-        })
+        data.update(
+            {
+                "details": f.details,
+                "severity_override_reason": f.severity_override_reason,
+                "severity_override_by": _user_brief(f.severity_overrider),
+                "severity_override_at": _iso(f.severity_override_at),
+                "risk_accepted_at": _iso(f.risk_accepted_at),
+                "risk_accepted_by": _user_brief(f.risk_accepter),
+                "risk_acceptance_reason": f.risk_acceptance_reason,
+                "risk_signoff_by": _user_brief(f.risk_signer),
+                "risk_signoff_at": _iso(f.risk_signoff_at),
+                "risk_signoff_note": f.risk_signoff_note,
+                "created_by": _user_brief(f.creator),
+                "comment_count": len(f.comments),
+                "attachment_count": len(f.attachments),
+                # Latest sightings: which scan or webhook delivery saw it, when.
+                "observations": [
+                    {"source": o.source, "source_ref": o.source_ref, "observed_at": _iso(o.observed_at)}
+                    for o in sorted(
+                        f.observations,
+                        key=lambda o: (o.observed_at or datetime.min.replace(tzinfo=timezone.utc), o.id),
+                        reverse=True,
+                    )[:20]
+                ],
+                "observation_count": len(f.observations),
+                # Issues in external trackers (v4.12.0).
+                "tickets": [
+                    {
+                        "tracker": t.tracker,
+                        "issue_key": t.issue_key,
+                        "url": t.url,
+                        "state": t.state,
+                        "last_error": t.last_error,
+                    }
+                    for t in sorted(f.tickets, key=lambda t: t.id)
+                ],
+            }
+        )
         if v:
-            data["vulnerability"].update({
-                "description": v.description,
-                "cvss_vector": v.cvss_vector,
-                "cwe_id": v.cwe_id,
-                "references": v.references_json or [],
-                "published_date": v.published_date.isoformat() if v.published_date else None,
-                "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
-            })
+            data["vulnerability"].update(
+                {
+                    "description": v.description,
+                    "cvss_vector": v.cvss_vector,
+                    "cwe_id": v.cwe_id,
+                    "references": v.references_json or [],
+                    "published_date": v.published_date.isoformat() if v.published_date else None,
+                    "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
+                }
+            )
     return data
 
 
@@ -429,8 +466,17 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
 # ---------------------------------------------------------------------------
 
 FINDING_SORT_FIELDS = {
-    "updated_at", "created_at", "first_seen_at", "last_seen_at", "sla_due_at",
-    "severity", "status", "cvss_score", "epss_score", "system", "cve_id",
+    "updated_at",
+    "created_at",
+    "first_seen_at",
+    "last_seen_at",
+    "sla_due_at",
+    "severity",
+    "status",
+    "cvss_score",
+    "epss_score",
+    "system",
+    "cve_id",
 }
 
 
@@ -522,7 +568,11 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
     if severities:
         q = q.filter(sev.in_(severities))
 
-    for key, column in (("system_id", Finding.system_id), ("vulnerability_id", Finding.vulnerability_id), ("team_id", Finding.team_id)):
+    for key, column in (
+        ("system_id", Finding.system_id),
+        ("vulnerability_id", Finding.vulnerability_id),
+        ("team_id", Finding.team_id),
+    ):
         ids = _multi(params, key)
         if ids:
             try:
@@ -530,7 +580,10 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
             except ValueError:
                 raise ValidationError(f"{key} must be integers", field=key)
 
-    for key, column, options in (("system_type", System.system_type, SYSTEM_TYPES), ("environment", System.environment, ENVIRONMENTS)):
+    for key, column, options in (
+        ("system_type", System.system_type, SYSTEM_TYPES),
+        ("environment", System.environment, ENVIRONMENTS),
+    ):
         values = _multi(params, key)
         if any(v not in options for v in values):
             raise ValidationError(f"{key} must be among {list(options)}", field=key)
@@ -552,7 +605,13 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
     if accepted is True:
         q = q.filter(Finding.risk_accepted.is_(True), Finding.risk_accepted_until > now)
     elif accepted is False:
-        q = q.filter(or_(Finding.risk_accepted.is_(False), Finding.risk_accepted_until.is_(None), Finding.risk_accepted_until <= now))
+        q = q.filter(
+            or_(
+                Finding.risk_accepted.is_(False),
+                Finding.risk_accepted_until.is_(None),
+                Finding.risk_accepted_until <= now,
+            )
+        )
 
     signed = _bool(params, "risk_signed_off")
     if signed is True:
@@ -585,18 +644,22 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
     if first_from:
         q = q.filter(Finding.first_seen_at >= datetime.combine(first_from, time.min, tzinfo=timezone.utc))
     if first_to:
-        q = q.filter(Finding.first_seen_at < datetime.combine(first_to + timedelta(days=1), time.min, tzinfo=timezone.utc))
+        q = q.filter(
+            Finding.first_seen_at < datetime.combine(first_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
 
     search = (params.get("search") or "").strip()
     if search:
         like = f"%{escape_like(search)}%"
-        q = q.filter(or_(
-            Vulnerability.cve_id.ilike(like, escape="\\"),
-            Vulnerability.title.ilike(like, escape="\\"),
-            System.name.ilike(like, escape="\\"),
-            System.identifier.ilike(like, escape="\\"),
-            Finding.package_name.ilike(like, escape="\\"),
-        ))
+        q = q.filter(
+            or_(
+                Vulnerability.cve_id.ilike(like, escape="\\"),
+                Vulnerability.title.ilike(like, escape="\\"),
+                System.name.ilike(like, escape="\\"),
+                System.identifier.ilike(like, escape="\\"),
+                Finding.package_name.ilike(like, escape="\\"),
+            )
+        )
 
     sort = params.get("sort") or "updated_at"
     if sort not in FINDING_SORT_FIELDS:

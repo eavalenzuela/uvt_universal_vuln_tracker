@@ -13,12 +13,19 @@ def _audit_token(action, token):
     # Never the plaintext: name, owner, scopes and expiry are enough to
     # answer "who could call the API as whom, and until when".
     db.session.flush()
-    record_audit(action, "api_tokens", token.id, new_values={
-        "owner_id": token.owner_id,
-        "name": token.name,
-        "scopes": list(token.scopes or []),
-        "expires_at": token.expires_at.isoformat() if token.expires_at else None,
-    })
+    record_audit(
+        action,
+        "api_tokens",
+        token.id,
+        new_values={
+            "owner_id": token.owner_id,
+            "name": token.name,
+            "scopes": list(token.scopes or []),
+            "expires_at": token.expires_at.isoformat() if token.expires_at else None,
+        },
+    )
+
+
 from .users_crud import _parse_token_create_payload, _api_token_json
 
 bp = Blueprint("users_tokens_api", __name__, url_prefix="/api")
@@ -43,11 +50,7 @@ def list_my_api_tokens():
                 items:
                   $ref: '#/components/schemas/ApiToken'
     """
-    tokens = (
-        ApiToken.query.filter_by(owner_id=request.user.id)
-        .order_by(ApiToken.created_at.desc())
-        .all()
-    )
+    tokens = ApiToken.query.filter_by(owner_id=request.user.id).order_by(ApiToken.created_at.desc()).all()
     return jsonify([_api_token_json(token) for token in tokens])
 
 

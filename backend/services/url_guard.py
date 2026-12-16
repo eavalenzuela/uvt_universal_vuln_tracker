@@ -66,14 +66,7 @@ def _allow_private_default() -> bool:
 
 
 def _is_private_address(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    return (
-        ip.is_loopback
-        or ip.is_private
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    )
+    return ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
 
 
 def validate_outbound_url(url: str, *, allow_private: bool | None = None, purpose: str = "delivery") -> str:
@@ -93,9 +86,7 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None, purpos
         raise UnsafeOutboundUrlError(f"Invalid {purpose} URL: {url!r}") from exc
 
     if parsed.scheme not in _ALLOWED_SCHEMES:
-        raise UnsafeOutboundUrlError(
-            f"Unsupported {purpose} URL scheme {parsed.scheme!r} (expected http or https)"
-        )
+        raise UnsafeOutboundUrlError(f"Unsupported {purpose} URL scheme {parsed.scheme!r} (expected http or https)")
 
     hostname = parsed.hostname
     if not hostname:
@@ -121,11 +112,7 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None, purpos
             )
         return url
 
-    if (
-        hostname in _LOCAL_HOSTNAMES
-        or hostname.endswith(_LOCAL_HOSTNAME_SUFFIXES)
-        or "." not in hostname
-    ):
+    if hostname in _LOCAL_HOSTNAMES or hostname.endswith(_LOCAL_HOSTNAME_SUFFIXES) or "." not in hostname:
         raise UnsafeOutboundUrlError(
             f"Refusing {purpose} to local hostname {hostname!r} "
             "(set OUTBOUND_ALLOW_PRIVATE_URLS=true to permit intranet targets)"
@@ -137,6 +124,7 @@ def validate_outbound_url(url: str, *, allow_private: bool | None = None, purpos
 # ---------------------------------------------------------------------------
 # Resolution-aware validation
 # ---------------------------------------------------------------------------
+
 
 def resolve_and_validate(url: str, *, allow_private: bool | None = None, purpose: str = "delivery") -> str:
     """Validate ``url`` syntactically, then check every address it resolves to.
@@ -167,9 +155,7 @@ def resolve_and_validate(url: str, *, allow_private: bool | None = None, purpose
     try:
         infos = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
     except socket.gaierror as exc:
-        raise OutboundResolutionError(
-            f"Could not resolve {purpose} host {hostname!r}: {exc}"
-        ) from exc
+        raise OutboundResolutionError(f"Could not resolve {purpose} host {hostname!r}: {exc}") from exc
 
     for info in infos:
         addr = info[4][0]
@@ -200,8 +186,7 @@ class _NoRedirectHandler(urllib_request.HTTPRedirectHandler):
 _opener = urllib_request.build_opener(_NoRedirectHandler)
 
 
-def safe_urlopen(request_obj, *, timeout: int = 10, purpose: str = "delivery",
-                 allow_private: bool | None = None):
+def safe_urlopen(request_obj, *, timeout: int = 10, purpose: str = "delivery", allow_private: bool | None = None):
     """``urlopen`` for operator-supplied URLs: resolution-checked, no redirects.
 
     Accepts a :class:`urllib.request.Request` (or a URL string) so call sites

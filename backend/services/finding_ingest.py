@@ -16,6 +16,7 @@ the finding for (vulnerability, system) is created or refreshed:
 Imports deliberately do not fire per-finding notification events: one scan can
 create thousands. The scheduled scan picks up anything overdue or High/Critical.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -71,13 +72,23 @@ def _clean_ips(values) -> list[str]:
     return out
 
 
-_CLOUD_FIELDS = (("cloud_provider", 32), ("cloud_account_id", 64), ("cloud_region", 32),
-                 ("cloud_resource_type", 120), ("cloud_resource_id", 1024))
+_CLOUD_FIELDS = (
+    ("cloud_provider", 32),
+    ("cloud_account_id", 64),
+    ("cloud_region", 32),
+    ("cloud_resource_type", 120),
+    ("cloud_resource_id", 1024),
+)
 
 
 def _asset_identifier(asset: AssetRef) -> str | None:
-    ident = system_identifier(asset.system_type, hostname=asset.hostname, fqdn=asset.fqdn,
-                              image_ref=asset.image_ref, identifier=asset.identifier)
+    ident = system_identifier(
+        asset.system_type,
+        hostname=asset.hostname,
+        fqdn=asset.fqdn,
+        image_ref=asset.image_ref,
+        identifier=asset.identifier,
+    )
     if ident:
         return ident
     ips = _clean_ips(asset.ip_addresses)
@@ -102,12 +113,16 @@ class SystemResolver:
         key = (asset.system_type, ident)
         system = self._cache.get(key)
         if system is None:
-            system = System.query.filter_by(team_id=self.team_id, system_type=asset.system_type, identifier=ident).first()
+            system = System.query.filter_by(
+                team_id=self.team_id, system_type=asset.system_type, identifier=ident
+            ).first()
             if system is None and asset.system_type in ("host", "vm"):
                 # A host seen by IP before its name was known (or vice versa).
                 ips = _clean_ips(asset.ip_addresses)
                 if ips and ident != ips[0]:
-                    system = System.query.filter_by(team_id=self.team_id, system_type=asset.system_type, identifier=ips[0]).first()
+                    system = System.query.filter_by(
+                        team_id=self.team_id, system_type=asset.system_type, identifier=ips[0]
+                    ).first()
             if system is None and not create:
                 return None
             if system is None:
@@ -122,14 +137,22 @@ class SystemResolver:
                     description=f"OS: {asset.operating_system}" if asset.operating_system else None,
                     team_id=self.team_id,
                     created_by=self.actor_id,
-                    **{attr: str(getattr(asset, attr))[:limit] for attr, limit in _CLOUD_FIELDS if getattr(asset, attr)},
+                    **{
+                        attr: str(getattr(asset, attr))[:limit] for attr, limit in _CLOUD_FIELDS if getattr(asset, attr)
+                    },
                 )
                 db.session.add(system)
                 db.session.flush()
-                db.session.add(log_audit_event(
-                    actor_id=self.actor_id, action="system.create", resource="systems", record_id=system.id,
-                    team_id=self.team_id, new_values={"name": system.name, "identifier": ident, "source": "import"},
-                ))
+                db.session.add(
+                    log_audit_event(
+                        actor_id=self.actor_id,
+                        action="system.create",
+                        resource="systems",
+                        record_id=system.id,
+                        team_id=self.team_id,
+                        new_values={"name": system.name, "identifier": ident, "source": "import"},
+                    )
+                )
                 self.result.systems_created += 1
             else:
                 self.result.systems_matched += 1
@@ -193,7 +216,8 @@ class _IngestRun:
         system_ids = sorted({s for _, s in missing})
         for i in range(0, len(vuln_ids), 500):
             rows = Finding.query.filter(
-                Finding.vulnerability_id.in_(vuln_ids[i:i + 500]), Finding.system_id.in_(system_ids),
+                Finding.vulnerability_id.in_(vuln_ids[i : i + 500]),
+                Finding.system_id.in_(system_ids),
             ).all()
             for finding in rows:
                 self.findings[(finding.vulnerability_id, finding.system_id)] = finding
@@ -212,14 +236,22 @@ class _IngestRun:
     def flush(self) -> None:
         db.session.flush()
         for finding, action, values in self.pending_audit:
-            db.session.add(log_audit_event(
-                actor_id=self.actor_id, action=action, resource="findings", record_id=finding.id,
-                team_id=finding.team_id, new_values=values,
-            ))
+            db.session.add(
+                log_audit_event(
+                    actor_id=self.actor_id,
+                    action=action,
+                    resource="findings",
+                    record_id=finding.id,
+                    team_id=finding.team_id,
+                    new_values=values,
+                )
+            )
         self.pending_audit.clear()
 
 
-def upsert_finding(vulnerability, system: System, normalized: NormalizedVuln, *, run: _IngestRun) -> tuple[str, Finding | None]:
+def upsert_finding(
+    vulnerability, system: System, normalized: NormalizedVuln, *, run: _IngestRun
+) -> tuple[str, Finding | None]:
     """Create or refresh the finding; returns (created/updated/reopened, or
     resolved/skipped for a result the source reports as gone; the finding)."""
     key = (vulnerability.id, system.id)
@@ -239,8 +271,13 @@ def upsert_finding(vulnerability, system: System, normalized: NormalizedVuln, *,
     with db.session.no_autoflush:
         if finding is None:
             finding = Finding(
-                vulnerability_id=vulnerability.id, system_id=system.id, team_id=system.team_id,
-                status="Open", first_seen_at=now, last_seen_at=now, created_by=run.actor_id,
+                vulnerability_id=vulnerability.id,
+                system_id=system.id,
+                team_id=system.team_id,
+                status="Open",
+                first_seen_at=now,
+                last_seen_at=now,
+                created_by=run.actor_id,
             )
             finding.vulnerability = vulnerability
             finding.system = system
@@ -260,19 +297,32 @@ def upsert_finding(vulnerability, system: System, normalized: NormalizedVuln, *,
                 outcome = "reopened"
         finding.source = source[:120]
         ref = normalized.source_ref or run.source_ref
-        db.session.add(FindingObservation(
-            finding=finding, source=source[:120], source_ref=ref and str(ref)[:255],
-            raw_json=_raw(normalized), observed_at=now,
-        ))
+        db.session.add(
+            FindingObservation(
+                finding=finding,
+                source=source[:120],
+                source_ref=ref and str(ref)[:255],
+                raw_json=_raw(normalized),
+                observed_at=now,
+            )
+        )
     if outcome != "updated":
-        run.audit(finding, f"finding.{'create' if outcome == 'created' else 'reopened'}",
-                  {"vulnerability_id": vulnerability.id, "cve_id": vulnerability.cve_id,
-                   "system_id": system.id, "source": source})
+        run.audit(
+            finding,
+            f"finding.{'create' if outcome == 'created' else 'reopened'}",
+            {
+                "vulnerability_id": vulnerability.id,
+                "cve_id": vulnerability.cve_id,
+                "system_id": system.id,
+                "source": source,
+            },
+        )
     return outcome, finding
 
 
-def resolve_missing_findings(system_ids: Iterable[int], *, source: str, seen_ids: set[int], now: datetime,
-                             actor_id: int | None) -> int:
+def resolve_missing_findings(
+    system_ids: Iterable[int], *, source: str, seen_ids: set[int], now: datetime, actor_id: int | None
+) -> int:
     """Resolve open findings from ``source`` on the scanned systems that this
     scan did not report. Accepted risks are left alone (they are open by
     decision) and so are findings from other sources."""
@@ -280,23 +330,27 @@ def resolve_missing_findings(system_ids: Iterable[int], *, source: str, seen_ids
     ids = list(system_ids)
     if not ids:
         return 0
-    stale = (
-        Finding.query.filter(
-            Finding.system_id.in_(ids),
-            Finding.source == source,
-            Finding.status.in_(OPEN_FINDING_STATUSES),
-            ~Finding.id.in_(seen_ids or {-1}),
-        ).all()
-    )
+    stale = Finding.query.filter(
+        Finding.system_id.in_(ids),
+        Finding.source == source,
+        Finding.status.in_(OPEN_FINDING_STATUSES),
+        ~Finding.id.in_(seen_ids or {-1}),
+    ).all()
     for finding in stale:
         if finding.risk_accepted:
             continue
         finding.status = "Resolved"
         finding.resolved_at = now
-        db.session.add(log_audit_event(
-            actor_id=actor_id, action="finding.auto_resolved", resource="findings", record_id=finding.id,
-            team_id=finding.team_id, new_values={"reason": f"not reported by the latest {source} scan"},
-        ))
+        db.session.add(
+            log_audit_event(
+                actor_id=actor_id,
+                action="finding.auto_resolved",
+                resource="findings",
+                record_id=finding.id,
+                team_id=finding.team_id,
+                new_values={"reason": f"not reported by the latest {source} scan"},
+            )
+        )
         count += 1
     return count
 
@@ -332,7 +386,12 @@ def ingest_results(
         # is the same catalog row 500 times.
         resolved = normalized.state == "resolved"
         vuln_team = None if normalized.cve_id else team_id
-        key = (resolved, (normalized.cve_id or "").strip().upper(), None if normalized.cve_id else normalized.title, vuln_team)
+        key = (
+            resolved,
+            (normalized.cve_id or "").strip().upper(),
+            None if normalized.cve_id else normalized.title,
+            vuln_team,
+        )
         if key in vulns:
             return vulns[key]
         if resolved:
@@ -383,8 +442,9 @@ def ingest_results(
     if chunk:
         process(chunk)
     if resolve_missing:
-        result.findings_resolved += resolve_missing_findings(result.system_ids, source=source, seen_ids={f.id for f in seen},
-                                                            now=now, actor_id=actor_id)
+        result.findings_resolved += resolve_missing_findings(
+            result.system_ids, source=source, seen_ids={f.id for f in seen}, now=now, actor_id=actor_id
+        )
     if product_version_id:
         # Results linked to an app version reach every system running it (v4.9.0).
         from .deployment_findings import sync_for_product_versions

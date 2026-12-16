@@ -5,6 +5,7 @@ from backend.services.oidc_mapping import load_role_mapping, map_claims_to_role
 # load_role_mapping
 # ---------------------------------------------------------------------------
 
+
 def test_load_role_mapping_parses_valid_json():
     config = {"OIDC_ROLE_MAPPING": '{"admins": "Admin", "analysts": "Analyst"}'}
     result = load_role_mapping(config)
@@ -60,6 +61,7 @@ def test_load_role_mapping_skips_non_string_keys_and_values():
 # ---------------------------------------------------------------------------
 # map_claims_to_role
 # ---------------------------------------------------------------------------
+
 
 def test_map_claims_returns_mapped_role():
     config = {

@@ -5,6 +5,7 @@ the request filters the connector sends, cursor handling, dedup between
 Security Hub and direct sources, per-account teams, and error handling,
 without network access.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -44,11 +45,13 @@ class FakeClient:
         def call(**kwargs):
             self.calls.append((op, kwargs))
             return self.responses[op]
+
         return call
 
 
 def _install(monkeypatch, clients: dict, *, seen: list | None = None, fail=None):
     """clients: {(role, region): {service: FakeClient}}; role None = default creds."""
+
     def factory(role, external_id, region):
         if seen is not None:
             seen.append((role, external_id, region))
@@ -56,6 +59,7 @@ def _install(monkeypatch, clients: dict, *, seen: list | None = None, fail=None)
             raise RuntimeError("AccessDenied: not authorized to perform sts:AssumeRole")
         services = clients.get((role, region), {})
         return lambda service: services.setdefault(service, FakeClient())
+
     monkeypatch.setattr(AwsSecurityFindingsPlugin, "session_factory", staticmethod(factory))
 
 
@@ -81,7 +85,9 @@ def _hub_page(*findings):
 
 
 def test_securityhub_pull_creates_findings_and_advances_cursor(app, monkeypatch, team_ids):
-    hub = FakeClient(pages={"get_findings": [_hub_page(_asff_inspector_ecr()), _hub_page(_asff_control_on_ecs_service())]})
+    hub = FakeClient(
+        pages={"get_findings": [_hub_page(_asff_inspector_ecr()), _hub_page(_asff_control_on_ecs_service())]}
+    )
     _install(monkeypatch, {(None, REGION): {"securityhub": hub}})
     out = _run(app, {"team_id": team_ids[0], "regions": REGION})
     assert out["status"] == "success"
@@ -95,8 +101,9 @@ def test_securityhub_pull_creates_findings_and_advances_cursor(app, monkeypatch,
     with app.app_context():
         assert {s.team_id for s in System.query.all()} == {team_ids[0]}
         assert Finding.query.filter_by(source="aws:securityhub").count() == 2
-        state = ExternalSourceState.query.filter_by(plugin_id="aws-security-findings",
-                                                    source_key=f"securityhub:default:{REGION}").one()
+        state = ExternalSourceState.query.filter_by(
+            plugin_id="aws-security-findings", source_key=f"securityhub:default:{REGION}"
+        ).one()
         assert state.last_cursor.startswith("2026-12-12T10:00:00")
 
     # Second run starts from the stored cursor and resolves what AWS archived.
@@ -113,8 +120,16 @@ def test_securityhub_pull_creates_findings_and_advances_cursor(app, monkeypatch,
 def test_direct_sources_are_excluded_from_securityhub_and_compliance_toggle(app, monkeypatch, team_ids):
     hub = FakeClient()
     _install(monkeypatch, {(None, REGION): {"securityhub": hub}})
-    _run(app, {"team_id": team_ids[0], "regions": REGION, "sources": "securityhub, inspector, guardduty",
-               "include_compliance": False, "min_severity": "High"})
+    _run(
+        app,
+        {
+            "team_id": team_ids[0],
+            "regions": REGION,
+            "sources": "securityhub, inspector, guardduty",
+            "include_compliance": False,
+            "min_severity": "High",
+        },
+    )
     hub_filters = next(kw for op, kw in hub.calls if op == "get_findings")["Filters"]
     assert {f["Value"] for f in hub_filters["ProductName"]} == {"Inspector", "GuardDuty", "Security Hub"}
     assert {f["Value"] for f in hub_filters["SeverityLabel"]} == {"HIGH", "CRITICAL"}
@@ -122,18 +137,34 @@ def test_direct_sources_are_excluded_from_securityhub_and_compliance_toggle(app,
 
 def test_inspector_and_guardduty_direct(app, monkeypatch, team_ids):
     inspector_finding = {
-        "findingArn": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/1", "awsAccountId": ACCOUNT,
-        "type": "PACKAGE_VULNERABILITY", "severity": "HIGH", "status": "ACTIVE", "title": "CVE-2099-0601 - glibc",
+        "findingArn": f"arn:aws:inspector2:{REGION}:{ACCOUNT}:finding/1",
+        "awsAccountId": ACCOUNT,
+        "type": "PACKAGE_VULNERABILITY",
+        "severity": "HIGH",
+        "status": "ACTIVE",
+        "title": "CVE-2099-0601 - glibc",
         "updatedAt": datetime(2026, 12, 12, 8, 0, tzinfo=timezone.utc),  # boto3 returns datetimes
-        "resources": [{"type": "AWS_LAMBDA_FUNCTION", "id": f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:billing:3",
-                       "region": REGION}],
-        "packageVulnerabilityDetails": {"vulnerabilityId": "CVE-2099-0601",
-                                        "vulnerablePackages": [{"name": "glibc", "version": "2.26"}]},
+        "resources": [
+            {
+                "type": "AWS_LAMBDA_FUNCTION",
+                "id": f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:billing:3",
+                "region": REGION,
+            }
+        ],
+        "packageVulnerabilityDetails": {
+            "vulnerabilityId": "CVE-2099-0601",
+            "vulnerablePackages": [{"name": "glibc", "version": "2.26"}],
+        },
     }
     gd_finding = {
-        "Id": "f1", "Arn": f"arn:aws:guardduty:{REGION}:{ACCOUNT}:detector/d1/finding/f1", "AccountId": ACCOUNT,
-        "Region": REGION, "Type": "UnauthorizedAccess:EC2/SSHBruteForce", "Severity": 5.0,
-        "UpdatedAt": "2026-12-12T09:30:00.000Z", "Title": "SSH brute force against i-0abc",
+        "Id": "f1",
+        "Arn": f"arn:aws:guardduty:{REGION}:{ACCOUNT}:detector/d1/finding/f1",
+        "AccountId": ACCOUNT,
+        "Region": REGION,
+        "Type": "UnauthorizedAccess:EC2/SSHBruteForce",
+        "Severity": 5.0,
+        "UpdatedAt": "2026-12-12T09:30:00.000Z",
+        "Title": "SSH brute force against i-0abc",
         "Resource": {"ResourceType": "Instance", "InstanceDetails": {"InstanceId": "i-0abc"}},
         "Service": {"Archived": False},
     }
@@ -160,22 +191,58 @@ def test_inspector_and_guardduty_direct(app, monkeypatch, team_ids):
 def test_ecr_basic_scan_pulls_newest_images(app, monkeypatch, team_ids):
     old = datetime(2026, 1, 1, tzinfo=timezone.utc)
     new = datetime(2026, 12, 1, tzinfo=timezone.utc)
-    ecr = FakeClient(pages={
-        "describe_repositories": [{"repositories": [{"repositoryName": "payments", "registryId": ACCOUNT},
-                                                    {"repositoryName": "ignored", "registryId": ACCOUNT}]}],
-        "describe_images": [{"imageDetails": [
-            {"imageDigest": "sha256:" + "00" * 32, "imageTags": ["old"], "imagePushedAt": old},
-            {"imageDigest": DIGEST, "imageTags": ["1.4.2"], "imagePushedAt": new,
-             "imageScanStatus": {"status": "COMPLETE"}},
-        ]}],
-        "describe_image_scan_findings": [{"imageScanFindings": {"findings": [
-            {"name": "CVE-2099-0202", "severity": "HIGH",
-             "attributes": [{"key": "package_name", "value": "zlib"}, {"key": "package_version", "value": "1.2.11"}]},
-        ]}}],
-    })
+    ecr = FakeClient(
+        pages={
+            "describe_repositories": [
+                {
+                    "repositories": [
+                        {"repositoryName": "payments", "registryId": ACCOUNT},
+                        {"repositoryName": "ignored", "registryId": ACCOUNT},
+                    ]
+                }
+            ],
+            "describe_images": [
+                {
+                    "imageDetails": [
+                        {"imageDigest": "sha256:" + "00" * 32, "imageTags": ["old"], "imagePushedAt": old},
+                        {
+                            "imageDigest": DIGEST,
+                            "imageTags": ["1.4.2"],
+                            "imagePushedAt": new,
+                            "imageScanStatus": {"status": "COMPLETE"},
+                        },
+                    ]
+                }
+            ],
+            "describe_image_scan_findings": [
+                {
+                    "imageScanFindings": {
+                        "findings": [
+                            {
+                                "name": "CVE-2099-0202",
+                                "severity": "HIGH",
+                                "attributes": [
+                                    {"key": "package_name", "value": "zlib"},
+                                    {"key": "package_version", "value": "1.2.11"},
+                                ],
+                            },
+                        ]
+                    }
+                }
+            ],
+        }
+    )
     _install(monkeypatch, {(None, REGION): {"ecr": ecr}})
-    out = _run(app, {"team_id": team_ids[0], "regions": REGION, "sources": "ecr", "ecr_repositories": "payments",
-                     "ecr_images_per_repository": 1})
+    out = _run(
+        app,
+        {
+            "team_id": team_ids[0],
+            "regions": REGION,
+            "sources": "ecr",
+            "ecr_repositories": "payments",
+            "ecr_images_per_repository": 1,
+        },
+    )
     assert out["stats"]["findings_created"] == 1
     scans = [kw for op, kw in ecr.calls if op == "describe_image_scan_findings"]
     assert [kw["imageId"]["imageDigest"] for kw in scans] == [DIGEST]  # only the newest image
@@ -192,14 +259,25 @@ def test_roles_external_id_account_teams_and_partial_failure(app, monkeypatch, t
     other["AwsAccountId"] = OTHER_ACCOUNT
     other["Resources"][0]["Details"]["AwsEcrContainerImage"]["RegistryId"] = OTHER_ACCOUNT
     seen = []
-    _install(monkeypatch, {
-        (role_a, REGION): {"securityhub": FakeClient(pages={"get_findings": [_hub_page(_asff_inspector_ecr())]})},
-        (role_b, REGION): {"securityhub": FakeClient(pages={"get_findings": [_hub_page(other)]})},
-    }, seen=seen, fail={(role_b, "eu-west-1")})
-    out = _run(app, {
-        "team_id": team_ids[0], "account_teams": f"{OTHER_ACCOUNT}={team_ids[1]}",
-        "role_arns": f"{role_a}, {role_b}", "external_id": "ext-123", "regions": f"{REGION}, eu-west-1",
-    })
+    _install(
+        monkeypatch,
+        {
+            (role_a, REGION): {"securityhub": FakeClient(pages={"get_findings": [_hub_page(_asff_inspector_ecr())]})},
+            (role_b, REGION): {"securityhub": FakeClient(pages={"get_findings": [_hub_page(other)]})},
+        },
+        seen=seen,
+        fail={(role_b, "eu-west-1")},
+    )
+    out = _run(
+        app,
+        {
+            "team_id": team_ids[0],
+            "account_teams": f"{OTHER_ACCOUNT}={team_ids[1]}",
+            "role_arns": f"{role_a}, {role_b}",
+            "external_id": "ext-123",
+            "regions": f"{REGION}, eu-west-1",
+        },
+    )
     assert out["status"] == "partial"
     assert len(out["stats"]["errors"]) == 1 and "AccessDenied" in out["stats"]["errors"][0]
     assert {s[1] for s in seen} == {"ext-123"}
@@ -231,8 +309,11 @@ def test_budget_truncates_and_runner_records_stats(app, monkeypatch, team_ids):
     with app.app_context():
         registry = PluginRegistry()
         load_plugins(registry, import_paths=[])
-        run = run_plugin(registry, "aws-security-findings",
-                         config={"team_id": team_ids[0], "regions": REGION, "max_findings_per_run": 1})
+        run = run_plugin(
+            registry,
+            "aws-security-findings",
+            config={"team_id": team_ids[0], "regions": REGION, "max_findings_per_run": 1},
+        )
         assert run.status == "success", run.error
         stats = run.stats_json
         assert stats["truncated"] is True and stats["findings_created"] == 1
@@ -258,14 +339,17 @@ def test_every_request_matches_the_real_aws_api_shapes(app, monkeypatch, team_id
     clients = {
         "securityhub": FakeClient(),
         "inspector2": FakeClient(),
-        "guardduty": FakeClient(pages={"list_detectors": [{"DetectorIds": ["d1"]}],
-                                       "list_findings": [{"FindingIds": ["f1"]}]},
-                                responses={"get_findings": {"Findings": []}}),
-        "ecr": FakeClient(pages={
-            "describe_repositories": [{"repositories": [{"repositoryName": "payments", "registryId": ACCOUNT}]}],
-            "describe_images": [{"imageDetails": [{"imageDigest": DIGEST, "imageTags": ["1"]}]}],
-            "describe_image_scan_findings": [{"imageScanFindings": {"findings": []}}],
-        }),
+        "guardduty": FakeClient(
+            pages={"list_detectors": [{"DetectorIds": ["d1"]}], "list_findings": [{"FindingIds": ["f1"]}]},
+            responses={"get_findings": {"Findings": []}},
+        ),
+        "ecr": FakeClient(
+            pages={
+                "describe_repositories": [{"repositories": [{"repositoryName": "payments", "registryId": ACCOUNT}]}],
+                "describe_images": [{"imageDetails": [{"imageDigest": DIGEST, "imageTags": ["1"]}]}],
+                "describe_image_scan_findings": [{"imageScanFindings": {"findings": []}}],
+            }
+        ),
     }
     _install(monkeypatch, {(None, REGION): clients})
     _run(app, {"team_id": team_ids[0], "regions": REGION, "sources": "securityhub,inspector,guardduty,ecr"})

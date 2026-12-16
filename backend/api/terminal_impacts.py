@@ -233,8 +233,9 @@ def delete_terminal_impact(impact_id: int):
                 $ref: '#/components/schemas/Error'
     """
     impact = TerminalImpact.query.get_or_404(impact_id)
-    record_audit("DELETE", "terminal_impacts", impact.id,
-                 old_values={"name": impact.name, "description": impact.description})
+    record_audit(
+        "DELETE", "terminal_impacts", impact.id, old_values={"name": impact.name, "description": impact.description}
+    )
     db.session.delete(impact)
     db.session.commit()
     return jsonify({"ok": True})
@@ -347,10 +348,12 @@ def attach_vulnerability_terminal_impacts(vuln_id: int):
         ).first()
         if existing:
             continue
-        db.session.add(VulnerabilityTerminalImpact(
-            vulnerability_id=vuln_id,
-            terminal_impact_id=impact.id,
-        ))
+        db.session.add(
+            VulnerabilityTerminalImpact(
+                vulnerability_id=vuln_id,
+                terminal_impact_id=impact.id,
+            )
+        )
         added += 1
 
     db.session.commit()

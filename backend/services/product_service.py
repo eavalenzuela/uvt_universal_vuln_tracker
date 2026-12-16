@@ -41,6 +41,7 @@ def _parse_date(date_str):
 # Products
 # ---------------------------------------------------------------------------
 
+
 def list_products():
     """Return a query of products ordered by name, scoped to the caller's teams."""
     user = getattr(request, "user", None) if request else None
@@ -119,6 +120,7 @@ def get_product(product_id: int):
     product = scoped.first()
     if product is None:
         from flask import abort
+
         abort(404)
     return product
 
@@ -229,7 +231,9 @@ def update_product(product_id: int, data: dict):
             link = existing_links.get(control_id)
             if not link:
                 link = ProductControl(product=p, control=control)
-            link.implementation_status = entry.get("implementation_status") or link.implementation_status or "Not Started"
+            link.implementation_status = (
+                entry.get("implementation_status") or link.implementation_status or "Not Started"
+            )
             link.notes = entry.get("notes")
             new_links.append(link)
         p.control_links = new_links
@@ -244,7 +248,8 @@ def _drop_deployments(version_ids: list[int]) -> None:
     foreign keys here; the findings sync must not see them either way."""
     if version_ids:
         SystemDeployment.query.filter(SystemDeployment.product_version_id.in_(version_ids)).delete(
-            synchronize_session=False)
+            synchronize_session=False
+        )
 
 
 def _actor_id() -> int | None:
@@ -271,15 +276,11 @@ def delete_product(product_id: int):
 # Product Versions
 # ---------------------------------------------------------------------------
 
+
 def list_versions(product_id: int):
     """Return versions for a product ordered by version string."""
     get_product(product_id)  # 404 unless the caller can see the product (v4.7.1)
-    return (
-        ProductVersion.query
-        .filter_by(product_id=product_id)
-        .order_by(asc(ProductVersion.version))
-        .all()
-    )
+    return ProductVersion.query.filter_by(product_id=product_id).order_by(asc(ProductVersion.version)).all()
 
 
 def create_version(product_id: int, version: str, release_date: str | None, is_active: bool = True):

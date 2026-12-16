@@ -78,7 +78,12 @@ def test_send_email_delivery_failure_raises(monkeypatch):
             recipient="ops@example.com",
             subject="Test",
             body_text="body",
-            config_overrides={"provider": "smtp", "host": "smtp.example.com", "port": 25, "sender": "noreply@example.com"},
+            config_overrides={
+                "provider": "smtp",
+                "host": "smtp.example.com",
+                "port": 25,
+                "sender": "noreply@example.com",
+            },
         )
 
 
@@ -90,7 +95,9 @@ def test_resolve_email_config_validation_errors():
         resolve_email_config(overrides={"provider": "smtp", "host": "smtp.example.com", "sender": ""})
 
     with pytest.raises(EmailDeliveryError, match="port"):
-        resolve_email_config(overrides={"provider": "smtp", "host": "smtp.example.com", "sender": "x@example.com", "port": "bad"})
+        resolve_email_config(
+            overrides={"provider": "smtp", "host": "smtp.example.com", "sender": "x@example.com", "port": "bad"}
+        )
 
 
 def test_notification_email_send_success_and_failure(monkeypatch):

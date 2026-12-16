@@ -1,5 +1,6 @@
 """A rule's product scope matches a finding through what its system runs
 (SystemDeployment -> ProductVersion -> Product)."""
+
 from sqlalchemy import event
 
 from backend.auth import create_user
@@ -34,9 +35,17 @@ def _seed():
 
 def _rule(admin_id: int, product_scope):
     rule = NotificationRule(
-        name="scope rule", delivery_adapter="email", delivery_config={}, severity_threshold="Low",
-        product_scope=product_scope, frequency_days=1, escalation_after_days=1,
-        channels=[], recipients=["owner@example.com"], created_by=admin_id, is_enabled=True,
+        name="scope rule",
+        delivery_adapter="email",
+        delivery_config={},
+        severity_threshold="Low",
+        product_scope=product_scope,
+        frequency_days=1,
+        escalation_after_days=1,
+        channels=[],
+        recipients=["owner@example.com"],
+        created_by=admin_id,
+        is_enabled=True,
     )
     db.session.add(rule)
     db.session.flush()
@@ -74,7 +83,10 @@ def test_scoped_rule_follows_the_systems_deployments(app):
 def test_scope_check_is_one_query_for_many_deployments(app):
     with app.app_context():
         admin, system, finding = _seed()
-        others = [Product(name=f"Other Product {idx}", created_by=admin.id, team_id=ensure_default_team().id) for idx in range(60)]
+        others = [
+            Product(name=f"Other Product {idx}", created_by=admin.id, team_id=ensure_default_team().id)
+            for idx in range(60)
+        ]
         scoped = Product(name="Scoped Product", created_by=admin.id, team_id=ensure_default_team().id)
         db.session.add_all(others + [scoped])
         db.session.flush()

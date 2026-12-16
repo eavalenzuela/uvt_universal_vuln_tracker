@@ -1,4 +1,5 @@
 """v4.13.0: Linear issues for findings, through the same ticket store as Jira."""
+
 from __future__ import annotations
 
 import io
@@ -36,13 +37,21 @@ class FakeLinear:
             nodes = [{"id": TEAM_ID, "key": "ENG"}] if variables["key"] == "ENG" else []
             return {"data": {"teams": {"nodes": nodes}}}
         if op == "team":
-            return {"data": {"team": {"states": {"nodes": [
-                {"id": "s-dup", "name": "Duplicate", "type": "duplicate", "position": 0},
-                {"id": "s-done", "name": "Done", "type": "completed", "position": 3},
-                {"id": "s-todo", "name": "Todo", "type": "unstarted", "position": 1},
-                {"id": "s-back", "name": "Backlog", "type": "backlog", "position": 0},
-                {"id": "s-shipped", "name": "Shipped", "type": "completed", "position": 4},
-            ]}}}}
+            return {
+                "data": {
+                    "team": {
+                        "states": {
+                            "nodes": [
+                                {"id": "s-dup", "name": "Duplicate", "type": "duplicate", "position": 0},
+                                {"id": "s-done", "name": "Done", "type": "completed", "position": 3},
+                                {"id": "s-todo", "name": "Todo", "type": "unstarted", "position": 1},
+                                {"id": "s-back", "name": "Backlog", "type": "backlog", "position": 0},
+                                {"id": "s-shipped", "name": "Shipped", "type": "completed", "position": 4},
+                            ]
+                        }
+                    }
+                }
+            }
         if op == "issueCreate":
             n = len(self.issues) + 1
             issue = {"id": f"uuid-{n}", "identifier": f"ENG-{n}", "url": f"https://linear.app/acme/issue/ENG-{n}"}
@@ -92,8 +101,13 @@ def test_lifecycle_priority_and_states(app, linear, finding_id):
         assert tracker.target == TEAM_ID  # the key resolved to the team's id
         f = db.session.get(Finding, finding_id)
         out = sync_finding_ticket(tracker, f, event_text="created")
-        assert out == {"action": "created", "tracker": "linear", "issue_key": "ENG-1",
-                       "url": "https://linear.app/acme/issue/ENG-1", "state": "open"}
+        assert out == {
+            "action": "created",
+            "tracker": "linear",
+            "issue_key": "ENG-1",
+            "url": "https://linear.app/acme/issue/ENG-1",
+            "state": "open",
+        }
         made = linear.issues["uuid-1"]
         assert made["teamId"] == TEAM_ID and made["priority"] == 1  # Critical = Urgent
         assert made["title"] == "[Critical] CVE-2099-9101 on api-01" and f"finding #{finding_id}" in made["description"]
@@ -138,8 +152,13 @@ def test_team_lookup_and_graphql_errors(app, linear):
 
 def test_rate_limit_and_http_errors(app, monkeypatch):
     def raise_429(request, **kwargs):
-        raise HTTPError(request.full_url, 429, "Too Many Requests", {"Retry-After": "30"},
-                        io.BytesIO(json.dumps({"errors": [{"message": "ratelimited"}]}).encode()))
+        raise HTTPError(
+            request.full_url,
+            429,
+            "Too Many Requests",
+            {"Retry-After": "30"},
+            io.BytesIO(json.dumps({"errors": [{"message": "ratelimited"}]}).encode()),
+        )
 
     monkeypatch.setattr(linear_client, "safe_urlopen", raise_429)
     with app.app_context():
@@ -147,7 +166,9 @@ def test_rate_limit_and_http_errors(app, monkeypatch):
             LinearClient(api_key="lin_api_x").query("query { viewer { id } }")
 
     def raise_400(request, **kwargs):
-        raise HTTPError(request.full_url, 400, "Bad", {}, io.BytesIO(json.dumps({"errors": [{"message": "bad input"}]}).encode()))
+        raise HTTPError(
+            request.full_url, 400, "Bad", {}, io.BytesIO(json.dumps({"errors": [{"message": "bad input"}]}).encode())
+        )
 
     monkeypatch.setattr(linear_client, "safe_urlopen", raise_400)
     with app.app_context():
@@ -159,10 +180,17 @@ def test_linear_rules_and_plugin(app, client, auth_header, admin_user, linear, f
     from backend.plugins.builtins import LinearSyncPlugin
     from backend.services.finding_notifications import trigger_finding_event
 
-    resp = client.post("/api/notification-rules", json={
-        "name": "to linear", "delivery_adapter": "linear", "delivery_config": LINEAR,
-        "severity_threshold": "Low", "notify_on_status_change": True,
-    }, headers=auth_header(admin_user))
+    resp = client.post(
+        "/api/notification-rules",
+        json={
+            "name": "to linear",
+            "delivery_adapter": "linear",
+            "delivery_config": LINEAR,
+            "severity_threshold": "Low",
+            "notify_on_status_change": True,
+        },
+        headers=auth_header(admin_user),
+    )
     assert resp.status_code in (200, 201), resp.get_json()
     with app.app_context():
         f = db.session.get(Finding, finding_id)

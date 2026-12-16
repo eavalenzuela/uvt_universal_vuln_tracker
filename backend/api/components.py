@@ -5,7 +5,14 @@ from sqlalchemy import asc
 
 from ..auth import login_required, role_required
 from ..rate_limiter import rate_limit
-from ..models import ComponentDependency, Product, ProductVersion, SoftwareComponent, Vulnerability, VulnerabilityComponent
+from ..models import (
+    ComponentDependency,
+    Product,
+    ProductVersion,
+    SoftwareComponent,
+    Vulnerability,
+    VulnerabilityComponent,
+)
 from .validation import error_response
 from ..services.component_diff import compare_product_version_components
 from ..services.sbom_ingest import SbomFormatError, ingest_sbom
@@ -17,6 +24,7 @@ from ..database import db
 def _get_product_version_or_404(product_version_id: int) -> ProductVersion:
     """Fetch a ProductVersion whose parent Product is in the caller's teams."""
     from flask import abort
+
     user = getattr(request, "user", None)
     q = ProductVersion.query.join(Product, ProductVersion.product_id == Product.id).filter(
         ProductVersion.id == product_version_id
@@ -25,6 +33,7 @@ def _get_product_version_or_404(product_version_id: int) -> ProductVersion:
     if pv is None:
         abort(404)
     return pv
+
 
 bp = Blueprint("components_api", __name__, url_prefix="/api")
 
@@ -62,38 +71,41 @@ def list_components(product_version_id: int):
     """
     _get_product_version_or_404(product_version_id)
     components = (
-        SoftwareComponent.query
-        .filter_by(product_version_id=product_version_id)
+        SoftwareComponent.query.filter_by(product_version_id=product_version_id)
         .order_by(asc(SoftwareComponent.ecosystem), asc(SoftwareComponent.name), asc(SoftwareComponent.version))
         .all()
     )
     deps = ComponentDependency.query.filter_by(product_version_id=product_version_id).all()
     dep_index: dict[int, list[dict]] = {}
     for dep in deps:
-        dep_index.setdefault(dep.parent_component_id, []).append({
-            "id": dep.id,
-            "child_component_id": dep.child_component_id,
-            "dependency_path": dep.dependency_path,
-            "depth": dep.depth,
-            "is_direct": dep.is_direct,
-        })
+        dep_index.setdefault(dep.parent_component_id, []).append(
+            {
+                "id": dep.id,
+                "child_component_id": dep.child_component_id,
+                "dependency_path": dep.dependency_path,
+                "depth": dep.depth,
+                "is_direct": dep.is_direct,
+            }
+        )
 
-    return jsonify([
-        {
-            "id": c.id,
-            "product_version_id": c.product_version_id,
-            "name": c.name,
-            "version": c.version,
-            "ecosystem": c.ecosystem,
-            "purl": c.purl,
-            "cpe": c.cpe,
-            "bom_ref": c.bom_ref,
-            "component_type": c.component_type,
-            "metadata": c.metadata_json,
-            "dependencies": dep_index.get(c.id, []),
-        }
-        for c in components
-    ])
+    return jsonify(
+        [
+            {
+                "id": c.id,
+                "product_version_id": c.product_version_id,
+                "name": c.name,
+                "version": c.version,
+                "ecosystem": c.ecosystem,
+                "purl": c.purl,
+                "cpe": c.cpe,
+                "bom_ref": c.bom_ref,
+                "component_type": c.component_type,
+                "metadata": c.metadata_json,
+                "dependencies": dep_index.get(c.id, []),
+            }
+            for c in components
+        ]
+    )
 
 
 @bp.post("/product_versions/<int:product_version_id>/sbom")
@@ -168,7 +180,9 @@ def import_sbom(product_version_id: int):
         return error_response(str(exc))
 
     record_audit(
-        "sbom.import", "product_versions", product_version_id,
+        "sbom.import",
+        "product_versions",
+        product_version_id,
         team_id=getattr(pv.product, "team_id", None),
         new_values={"format": fmt, "stats": stats},
     )
@@ -319,16 +333,14 @@ def get_dependency_graph(product_version_id: int):
     _get_product_version_or_404(product_version_id)
 
     components = (
-        SoftwareComponent.query
-        .filter_by(product_version_id=product_version_id)
+        SoftwareComponent.query.filter_by(product_version_id=product_version_id)
         .order_by(asc(SoftwareComponent.ecosystem), asc(SoftwareComponent.name), asc(SoftwareComponent.version))
         .all()
     )
     component_ids = [component.id for component in components]
 
     dependencies = (
-        ComponentDependency.query
-        .filter_by(product_version_id=product_version_id)
+        ComponentDependency.query.filter_by(product_version_id=product_version_id)
         .order_by(asc(ComponentDependency.depth), asc(ComponentDependency.id))
         .all()
     )
@@ -336,53 +348,58 @@ def get_dependency_graph(product_version_id: int):
     vulnerability_map: dict[int, list[dict]] = {component_id: [] for component_id in component_ids}
     if component_ids:
         vulnerability_rows = (
-            VulnerabilityComponent.query
-            .join(Vulnerability, Vulnerability.id == VulnerabilityComponent.vulnerability_id)
+            VulnerabilityComponent.query.join(
+                Vulnerability, Vulnerability.id == VulnerabilityComponent.vulnerability_id
+            )
             .filter(VulnerabilityComponent.component_id.in_(component_ids))
             .all()
         )
         for row in vulnerability_rows:
-            vulnerability_map.setdefault(row.component_id, []).append({
-                "id": row.vulnerability.id,
-                "title": row.vulnerability.title,
-                "severity": row.vulnerability.severity,
-                "known_exploited": bool(row.vulnerability.known_exploited),
-            })
+            vulnerability_map.setdefault(row.component_id, []).append(
+                {
+                    "id": row.vulnerability.id,
+                    "title": row.vulnerability.title,
+                    "severity": row.vulnerability.severity,
+                    "known_exploited": bool(row.vulnerability.known_exploited),
+                }
+            )
 
     severity_order = {"Critical": 5, "High": 4, "Medium": 3, "Low": 2, "None": 1}
 
     incoming_node_ids = {dependency.child_component_id for dependency in dependencies}
 
-    return jsonify({
-        "product_version_id": product_version_id,
-        "nodes": [
-            {
-                "id": component.id,
-                "name": component.name,
-                "version": component.version,
-                "ecosystem": component.ecosystem,
-                "component_type": component.component_type,
-                "bom_ref": component.bom_ref,
-                "vulnerability_count": len(vulnerability_map.get(component.id, [])),
-                "max_severity": max(
-                    [vuln.get("severity") for vuln in vulnerability_map.get(component.id, [])],
-                    key=lambda severity: severity_order.get(severity or "", 0),
-                    default=None,
-                ),
-                "vulnerabilities": vulnerability_map.get(component.id, []),
-            }
-            for component in components
-        ],
-        "edges": [
-            {
-                "id": dependency.id,
-                "parent_component_id": dependency.parent_component_id,
-                "child_component_id": dependency.child_component_id,
-                "dependency_path": dependency.dependency_path,
-                "depth": dependency.depth,
-                "is_direct": dependency.is_direct,
-            }
-            for dependency in dependencies
-        ],
-        "root_node_ids": [component_id for component_id in component_ids if component_id not in incoming_node_ids],
-    })
+    return jsonify(
+        {
+            "product_version_id": product_version_id,
+            "nodes": [
+                {
+                    "id": component.id,
+                    "name": component.name,
+                    "version": component.version,
+                    "ecosystem": component.ecosystem,
+                    "component_type": component.component_type,
+                    "bom_ref": component.bom_ref,
+                    "vulnerability_count": len(vulnerability_map.get(component.id, [])),
+                    "max_severity": max(
+                        [vuln.get("severity") for vuln in vulnerability_map.get(component.id, [])],
+                        key=lambda severity: severity_order.get(severity or "", 0),
+                        default=None,
+                    ),
+                    "vulnerabilities": vulnerability_map.get(component.id, []),
+                }
+                for component in components
+            ],
+            "edges": [
+                {
+                    "id": dependency.id,
+                    "parent_component_id": dependency.parent_component_id,
+                    "child_component_id": dependency.child_component_id,
+                    "dependency_path": dependency.dependency_path,
+                    "depth": dependency.depth,
+                    "is_direct": dependency.is_direct,
+                }
+                for dependency in dependencies
+            ],
+            "root_node_ids": [component_id for component_id in component_ids if component_id not in incoming_node_ids],
+        }
+    )

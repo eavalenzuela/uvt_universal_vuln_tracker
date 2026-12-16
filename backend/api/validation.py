@@ -86,7 +86,9 @@ def parse_iso_date(value: Any, *, field: str, required: bool = False) -> date | 
         raise invalid(field, f"{field} must be an ISO date") from exc
 
 
-def parse_int(value: Any, *, field: str, minimum: int | None = None, maximum: int | None = None, required: bool = False) -> int | None:
+def parse_int(
+    value: Any, *, field: str, minimum: int | None = None, maximum: int | None = None, required: bool = False
+) -> int | None:
     if value in (None, ""):
         if required:
             raise invalid(field, f"{field} is required")
@@ -129,7 +131,9 @@ def parse_query_bool(value: Any, *, field: str, required: bool = False) -> bool 
     raise invalid(field, f"{field} must be a boolean", details={"accepted": ["true", "false"]})
 
 
-def parse_float(value: Any, *, field: str, minimum: float | None = None, maximum: float | None = None, required: bool = False) -> float | None:
+def parse_float(
+    value: Any, *, field: str, minimum: float | None = None, maximum: float | None = None, required: bool = False
+) -> float | None:
     if value in (None, ""):
         if required:
             raise invalid(field, f"{field} is required")
@@ -156,7 +160,9 @@ def paginate_query(query, *, default_per_page: int = DEFAULT_PAGE_SIZE, max_per_
     Returns (items, meta) where meta is a dict with pagination info.
     """
     page = parse_int(request.args.get("page", 1), field="page", minimum=1, required=True)
-    per_page = parse_int(request.args.get("per_page", default_per_page), field="per_page", minimum=1, maximum=max_per_page, required=True)
+    per_page = parse_int(
+        request.args.get("per_page", default_per_page), field="per_page", minimum=1, maximum=max_per_page, required=True
+    )
 
     total = query.count()
     items = query.offset((page - 1) * per_page).limit(per_page).all()
@@ -185,9 +191,7 @@ def parse_iso_datetime_field(value, *, field: str):
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
-        return None, error_response(
-            f"{field} must be an ISO-8601 datetime (e.g. 2026-09-01T00:00:00Z)", field=field
-        )
+        return None, error_response(f"{field} must be an ISO-8601 datetime (e.g. 2026-09-01T00:00:00Z)", field=field)
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc), None

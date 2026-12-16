@@ -18,6 +18,7 @@ from backend.services.team_scope import ensure_default_team
 # Helper extraction functions
 # ---------------------------------------------------------------------------
 
+
 def test_extract_candidate_purls_from_nested_payload():
     payload = {
         "configurations": [
@@ -61,6 +62,7 @@ def test_extract_ignores_non_string_values():
 # Full correlation with DB
 # ---------------------------------------------------------------------------
 
+
 def test_returns_zero_when_cve_id_is_none(app):
     with app.app_context():
         vuln = Vulnerability(title="No CVE", severity="Low")
@@ -92,7 +94,10 @@ def test_correlate_by_sbom_cve_metadata(app, admin_user):
         db.session.flush()
 
         linked = correlate_vulnerability_to_components(
-            vuln, source="test", cve_id="CVE-2026-9999", product_version_id=pv.id,
+            vuln,
+            source="test",
+            cve_id="CVE-2026-9999",
+            product_version_id=pv.id,
         )
         assert linked == 1
 
@@ -126,7 +131,11 @@ def test_correlate_by_purl(app, admin_user):
 
         payload = {"affected": [{"purl": "pkg:pypi/libbar@1.0"}]}
         linked = correlate_vulnerability_to_components(
-            vuln, source="nvd", cve_id="CVE-2026-8888", raw_payload=payload, product_version_id=pv.id,
+            vuln,
+            source="nvd",
+            cve_id="CVE-2026-8888",
+            raw_payload=payload,
+            product_version_id=pv.id,
         )
         assert linked == 1
 
@@ -158,7 +167,11 @@ def test_correlate_by_cpe(app, admin_user):
 
         payload = {"configurations": [{"nodes": [{"criteria": "cpe:2.3:a:vendor:libbaz:1.0"}]}]}
         linked = correlate_vulnerability_to_components(
-            vuln, source="nvd", cve_id="CVE-2026-7777", raw_payload=payload, product_version_id=pv.id,
+            vuln,
+            source="nvd",
+            cve_id="CVE-2026-7777",
+            raw_payload=payload,
+            product_version_id=pv.id,
         )
         assert linked == 1
 
@@ -191,13 +204,19 @@ def test_correlate_updates_existing_link(app, admin_user):
 
         # First correlation — sbom_cve match
         linked1 = correlate_vulnerability_to_components(
-            vuln, source="test", cve_id="CVE-2026-6666", product_version_id=pv.id,
+            vuln,
+            source="test",
+            cve_id="CVE-2026-6666",
+            product_version_id=pv.id,
         )
         assert linked1 == 1
 
         # Second correlation with same source — should update, not create new
         linked2 = correlate_vulnerability_to_components(
-            vuln, source="test", cve_id="CVE-2026-6666", product_version_id=pv.id,
+            vuln,
+            source="test",
+            cve_id="CVE-2026-6666",
+            product_version_id=pv.id,
         )
         assert linked2 == 0  # no new links
 
@@ -226,7 +245,10 @@ def test_correlate_no_match_returns_zero(app, admin_user):
         db.session.flush()
 
         linked = correlate_vulnerability_to_components(
-            vuln, source="test", cve_id="CVE-2026-5555", product_version_id=pv.id,
+            vuln,
+            source="test",
+            cve_id="CVE-2026-5555",
+            product_version_id=pv.id,
         )
         assert linked == 0
 
@@ -254,7 +276,10 @@ def test_correlate_reads_dependency_path_from_metadata(app, admin_user):
         db.session.flush()
 
         correlate_vulnerability_to_components(
-            vuln, source="test", cve_id="CVE-2026-4444", product_version_id=pv.id,
+            vuln,
+            source="test",
+            cve_id="CVE-2026-4444",
+            product_version_id=pv.id,
         )
 
         vc = VulnerabilityComponent.query.filter_by(vulnerability_id=vuln.id).first()

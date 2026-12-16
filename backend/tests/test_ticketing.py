@@ -1,4 +1,5 @@
 """v4.12.0: one Jira issue per finding, kept in step with it."""
+
 from __future__ import annotations
 
 import pytest
@@ -10,8 +11,12 @@ from backend.services.jira_sync import JiraApiError, JiraClient, JiraResponse, a
 from backend.services.team_scope import ensure_default_team
 from backend.services.ticketing import JiraTracker, Tracker, IssueRef, reconcile_tickets, sync_finding_ticket
 
-JIRA = {"base_url": "https://jira.example.invalid", "project_key": "SEC", "api_token": "t0ken",
-        "user_email": "bot@example.invalid"}
+JIRA = {
+    "base_url": "https://jira.example.invalid",
+    "project_key": "SEC",
+    "api_token": "t0ken",
+    "user_email": "bot@example.invalid",
+}
 
 
 class FakeJira:
@@ -31,11 +36,16 @@ class FakeJira:
             self.next_key += 1
             return JiraResponse(201, {"key": key})
         if method == "GET" and path.endswith("/transitions"):
-            return JiraResponse(200, {"transitions": [
-                {"id": "11", "name": "Start", "to": {"statusCategory": {"key": "indeterminate"}}},
-                {"id": "31", "name": "Done", "to": {"statusCategory": {"key": "done"}}},
-                {"id": "41", "name": "Reopen", "to": {"statusCategory": {"key": "new"}}},
-            ]})
+            return JiraResponse(
+                200,
+                {
+                    "transitions": [
+                        {"id": "11", "name": "Start", "to": {"statusCategory": {"key": "indeterminate"}}},
+                        {"id": "31", "name": "Done", "to": {"statusCategory": {"key": "done"}}},
+                        {"id": "41", "name": "Reopen", "to": {"statusCategory": {"key": "new"}}},
+                    ]
+                },
+            )
         return JiraResponse(204, None)
 
     def paths(self, method=None):
@@ -57,8 +67,15 @@ def finding_id(app):
         system = System(name="web-01", system_type="host", identifier="web-01", team_id=team.id)
         db.session.add_all([vuln, system])
         db.session.flush()
-        f = Finding(vulnerability_id=vuln.id, system_id=system.id, team_id=team.id, status="Open",
-                    package_name="openssl", installed_version="3.0.1", fixed_version="3.0.8")
+        f = Finding(
+            vulnerability_id=vuln.id,
+            system_id=system.id,
+            team_id=team.id,
+            status="Open",
+            package_name="openssl",
+            installed_version="3.0.1",
+            fixed_version="3.0.8",
+        )
         db.session.add(f)
         db.session.commit()
         return f.id
@@ -104,7 +121,9 @@ def test_one_issue_per_finding_through_its_life(app, jira, finding_id):
         # Severity override renames it.
         f.severity_override = "Critical"
         sync_finding_ticket(tracker, f)
-        assert jira.calls[-1][0] == "PUT" and jira.calls[-1][2] == {"fields": {"summary": "[Critical] CVE-2099-9001 on web-01"}}
+        assert jira.calls[-1][0] == "PUT" and jira.calls[-1][2] == {
+            "fields": {"summary": "[Critical] CVE-2099-9001 on web-01"}
+        }
 
         # Resolved: comment, then the Done transition.
         f.status = "Resolved"
@@ -153,9 +172,17 @@ def test_jira_rules_update_one_issue_instead_of_opening_one_per_event(app, jira,
     from backend.services.finding_notifications import trigger_finding_event
 
     with app.app_context():
-        db.session.add(NotificationRule(name="to jira", delivery_adapter="jira", delivery_config=JIRA,
-                                        severity_threshold="Low", is_enabled=True, notify_on_status_change=True,
-                                        created_by=admin_user.id))
+        db.session.add(
+            NotificationRule(
+                name="to jira",
+                delivery_adapter="jira",
+                delivery_config=JIRA,
+                severity_threshold="Low",
+                is_enabled=True,
+                notify_on_status_change=True,
+                created_by=admin_user.id,
+            )
+        )
         db.session.commit()
         f = db.session.get(Finding, finding_id)
         logs = trigger_finding_event(f, "status_change", actor_id=None)
@@ -165,8 +192,13 @@ def test_jira_rules_update_one_issue_instead_of_opening_one_per_event(app, jira,
         assert logs[0].response_payload["action"] == "commented"
         f.status = "Resolved"
         logs = trigger_finding_event(f, "status_change", actor_id=None)
-        assert logs[0].response_payload == {"action": "closed", "tracker": "jira", "issue_key": "SEC-1",
-                                            "url": "https://jira.example.invalid/browse/SEC-1", "state": "closed"}
+        assert logs[0].response_payload == {
+            "action": "closed",
+            "tracker": "jira",
+            "issue_key": "SEC-1",
+            "url": "https://jira.example.invalid/browse/SEC-1",
+            "state": "closed",
+        }
         db.session.commit()
         assert [p for m, p in jira.paths("POST") if p.endswith("/issue")] == ["/rest/api/3/issue"]
         # A tracker error is a failed delivery, not a crash.
@@ -186,6 +218,7 @@ class ListTracker(Tracker):
     def create(self, finding, title, body):
         if self.fail:
             from backend.services.ticketing import TicketError
+
             raise TicketError("no access")
         self.made.append(finding.id)
         return IssueRef(issue_id=f"X-{finding.id}")
@@ -252,8 +285,15 @@ def test_finding_detail_lists_its_issues(app, client, auth_header, admin_user, j
         sync_finding_ticket(JiraTracker(JIRA), db.session.get(Finding, finding_id))
         db.session.commit()
     body = client.get(f"/api/findings/{finding_id}", headers=auth_header(admin_user)).get_json()
-    assert body["tickets"] == [{"tracker": "jira", "issue_key": "SEC-1", "state": "open", "last_error": None,
-                                "url": "https://jira.example.invalid/browse/SEC-1"}]
+    assert body["tickets"] == [
+        {
+            "tracker": "jira",
+            "issue_key": "SEC-1",
+            "state": "open",
+            "last_error": None,
+            "url": "https://jira.example.invalid/browse/SEC-1",
+        }
+    ]
 
 
 def test_missing_configuration_is_a_clear_error():

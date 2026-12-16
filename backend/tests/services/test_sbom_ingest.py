@@ -24,6 +24,7 @@ from backend.services.team_scope import ensure_default_team
 # _ecosystem_from_purl
 # ---------------------------------------------------------------------------
 
+
 def test_ecosystem_from_purl_extracts_type():
     assert _ecosystem_from_purl("pkg:pypi/flask@2.0") == "pypi"
     assert _ecosystem_from_purl("pkg:npm/lodash@4.17.21") == "npm"
@@ -40,6 +41,7 @@ def test_ecosystem_from_purl_returns_none_for_invalid():
 # ---------------------------------------------------------------------------
 # _compute_depths
 # ---------------------------------------------------------------------------
+
 
 def test_compute_depths_simple_graph():
     graph = {"A": ["B", "C"], "B": ["D"], "C": []}
@@ -62,6 +64,7 @@ def test_compute_depths_empty_graph():
 # ---------------------------------------------------------------------------
 # _parse_cyclonedx
 # ---------------------------------------------------------------------------
+
 
 def test_parse_cyclonedx_extracts_components():
     payload = {
@@ -127,6 +130,7 @@ def test_parse_cyclonedx_handles_missing_dependencies():
 # _parse_spdx
 # ---------------------------------------------------------------------------
 
+
 def test_parse_spdx_extracts_packages():
     payload = {
         "packages": [
@@ -177,9 +181,12 @@ def test_parse_spdx_skips_invalid_entries():
 # Full ingest_sbom integration
 # ---------------------------------------------------------------------------
 
+
 def test_ingest_sbom_cyclonedx(app, admin_user):
     with app.app_context():
-        product = Product(name="Ingest-Test", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
+        product = Product(
+            name="Ingest-Test", description="d", created_by=admin_user.id, team_id=ensure_default_team().id
+        )
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -210,7 +217,9 @@ def test_ingest_sbom_cyclonedx(app, admin_user):
 
 def test_ingest_sbom_spdx(app, admin_user):
     with app.app_context():
-        product = Product(name="Ingest-SPDX", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
+        product = Product(
+            name="Ingest-SPDX", description="d", created_by=admin_user.id, team_id=ensure_default_team().id
+        )
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -234,7 +243,9 @@ def test_ingest_sbom_spdx(app, admin_user):
 
 def test_ingest_sbom_maps_vulnerabilities(app, admin_user):
     with app.app_context():
-        product = Product(name="Ingest-Vuln", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
+        product = Product(
+            name="Ingest-Vuln", description="d", created_by=admin_user.id, team_id=ensure_default_team().id
+        )
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")
@@ -242,7 +253,10 @@ def test_ingest_sbom_maps_vulnerabilities(app, admin_user):
         db.session.flush()
 
         vuln = Vulnerability(
-            cve_id="CVE-2026-1234", title="Test", severity="High", created_by=admin_user.id,
+            cve_id="CVE-2026-1234",
+            title="Test",
+            severity="High",
+            created_by=admin_user.id,
         )
         db.session.add(vuln)
         db.session.commit()
@@ -271,7 +285,9 @@ def test_ingest_sbom_unknown_product_version_raises(app):
 
 def test_ingest_sbom_upserts_existing_components(app, admin_user):
     with app.app_context():
-        product = Product(name="Upsert-Test", description="d", created_by=admin_user.id, team_id=ensure_default_team().id)
+        product = Product(
+            name="Upsert-Test", description="d", created_by=admin_user.id, team_id=ensure_default_team().id
+        )
         db.session.add(product)
         db.session.flush()
         pv = ProductVersion(product_id=product.id, version="1.0")

@@ -13,6 +13,7 @@ from backend.services.component_correlation import correlate_vulnerability_to_co
 class AssetRef:
     """Where a scanner saw a result: a host, image, container... Imports use
     it to match or create the *system* a finding belongs to (v4)."""
+
     system_type: str = "host"
     name: str | None = None
     hostname: str | None = None
@@ -31,7 +32,13 @@ class AssetRef:
 
     @property
     def display_name(self) -> str | None:
-        return self.name or self.fqdn or self.hostname or self.image_ref or (self.ip_addresses[0] if self.ip_addresses else None)
+        return (
+            self.name
+            or self.fqdn
+            or self.hostname
+            or self.image_ref
+            or (self.ip_addresses[0] if self.ip_addresses else None)
+        )
 
 
 @dataclass(frozen=True)
@@ -65,8 +72,6 @@ class NormalizedVuln:
     state: str = "open"
 
 
-
-
 def attach_finding(vulnerability: Vulnerability, *, product_version_id: int | None = None) -> bool:
     """Link an imported scanner/webhook result's vulnerability to the product
     version it was found in (the import or webhook setting), as app-level
@@ -78,13 +83,16 @@ def attach_finding(vulnerability: Vulnerability, *, product_version_id: int | No
     linked = False
     if product_version_id:
         exists = VulnerabilityVersion.query.filter_by(
-            vulnerability_id=vulnerability.id, product_version_id=product_version_id,
+            vulnerability_id=vulnerability.id,
+            product_version_id=product_version_id,
         ).first()
         if exists is None:
-            vulnerability.versions.append(VulnerabilityVersion(
-                product_version_id=product_version_id,
-                product_version=db.session.get(ProductVersion, product_version_id),
-            ))
+            vulnerability.versions.append(
+                VulnerabilityVersion(
+                    product_version_id=product_version_id,
+                    product_version=db.session.get(ProductVersion, product_version_id),
+                )
+            )
             linked = True
     return linked
 
@@ -208,9 +216,7 @@ def _find_existing(normalized: NormalizedVuln, team_id: int | None = None) -> Vu
         Vulnerability.title == normalized.title,
         Vulnerability.cve_id.is_(None),
     )
-    query = query.filter(
-        Vulnerability.team_id == team_id if team_id is not None else Vulnerability.team_id.is_(None)
-    )
+    query = query.filter(Vulnerability.team_id == team_id if team_id is not None else Vulnerability.team_id.is_(None))
     return query.first()
 
 
@@ -226,6 +232,7 @@ def _apply_normalized(vulnerability: Vulnerability, normalized: NormalizedVuln) 
         if had_severity:
             # Open findings take their SLA from it (a feed can re-score a CVE).
             from .findings import recompute_open_finding_slas
+
             recompute_open_finding_slas(vulnerability.id)
     if normalized.cvss_score is not None:
         vulnerability.cvss_score = normalized.cvss_score

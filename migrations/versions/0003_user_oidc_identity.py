@@ -12,11 +12,12 @@ Revision ID: 0003
 Revises: 0002
 Create Date: 2026-12-13
 """
+
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0003'
-down_revision = '0002'
+revision = "0003"
+down_revision = "0002"
 branch_labels = None
 depends_on = None
 
@@ -24,14 +25,14 @@ UQ_OIDC_IDENTITY = "uq_users_oidc_identity"
 
 
 def upgrade():
-    with op.batch_alter_table('users', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('oidc_issuer', sa.String(length=255), nullable=True))
-        batch_op.add_column(sa.Column('oidc_subject', sa.String(length=255), nullable=True))
-        batch_op.create_unique_constraint(UQ_OIDC_IDENTITY, ['oidc_issuer', 'oidc_subject'])
+    with op.batch_alter_table("users", schema=None) as batch_op:
+        batch_op.add_column(sa.Column("oidc_issuer", sa.String(length=255), nullable=True))
+        batch_op.add_column(sa.Column("oidc_subject", sa.String(length=255), nullable=True))
+        batch_op.create_unique_constraint(UQ_OIDC_IDENTITY, ["oidc_issuer", "oidc_subject"])
 
 
 def downgrade():
-    with op.batch_alter_table('users', schema=None) as batch_op:
-        batch_op.drop_constraint(UQ_OIDC_IDENTITY, type_='unique')
-        batch_op.drop_column('oidc_subject')
-        batch_op.drop_column('oidc_issuer')
+    with op.batch_alter_table("users", schema=None) as batch_op:
+        batch_op.drop_constraint(UQ_OIDC_IDENTITY, type_="unique")
+        batch_op.drop_column("oidc_subject")
+        batch_op.drop_column("oidc_issuer")

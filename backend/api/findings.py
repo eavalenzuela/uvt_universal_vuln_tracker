@@ -4,6 +4,7 @@ Workflow lives here: status, assignee, SLA, severity override, risk
 acceptance (effective immediately) with a separate, non-blocking Admin
 sign-off, comments and evidence. Every route is scoped to the caller's teams.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -51,11 +52,26 @@ bp = Blueprint("findings_api", __name__, url_prefix="/api")
 # Attachment policy. Deliberately an allowlist: evidence is uploaded by one
 # user and downloaded by another, so anything the browser might execute in our
 # origin (HTML, SVG) stays out regardless of Content-Disposition.
-ALLOWED_ATTACHMENT_EXTS = frozenset({
-    ".png", ".jpg", ".jpeg", ".gif", ".webp",
-    ".txt", ".log", ".csv", ".json", ".xml", ".yaml", ".yml",
-    ".pdf", ".zip", ".nessus", ".sarif",
-})
+ALLOWED_ATTACHMENT_EXTS = frozenset(
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".txt",
+        ".log",
+        ".csv",
+        ".json",
+        ".xml",
+        ".yaml",
+        ".yml",
+        ".pdf",
+        ".zip",
+        ".nessus",
+        ".sarif",
+    }
+)
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 # An acceptance that never expires is a way of losing a finding.
 MAX_ACCEPTANCE_DAYS = 365
@@ -106,9 +122,12 @@ def _lookup_vulnerability(data):
         q = q.filter(Vulnerability.cve_id == data["cve_id"].strip().upper())
     else:
         raise ValidationError("vulnerability_id or cve_id is required", field="vulnerability_id")
-    visible = or_(Vulnerability.cve_id.isnot(None),
-                  Vulnerability.id.in_(team_scope(db.session.query(Vulnerability.id), Vulnerability,
-                                                  request.user, allow_null_team=True)))
+    visible = or_(
+        Vulnerability.cve_id.isnot(None),
+        Vulnerability.id.in_(
+            team_scope(db.session.query(Vulnerability.id), Vulnerability, request.user, allow_null_team=True)
+        ),
+    )
     return q.filter(visible).first()
 
 
@@ -136,17 +155,27 @@ def _set_severity_override(finding: Finding, data) -> None:
 
 def _emit_change_events(finding: Finding, before: dict, changed: dict) -> None:
     if "status" in changed:
-        trigger_finding_event(finding, "status_change", actor_id=request.user.id,
-                              old_values={"status": before.get("status")}, new_values={"status": finding.status})
+        trigger_finding_event(
+            finding,
+            "status_change",
+            actor_id=request.user.id,
+            old_values={"status": before.get("status")},
+            new_values={"status": finding.status},
+        )
     if "assigned_to" in changed:
-        trigger_finding_event(finding, "assignment_change", actor_id=request.user.id,
-                              old_values={"assigned_to": before.get("assigned_to")},
-                              new_values={"assigned_to": finding.assigned_to})
+        trigger_finding_event(
+            finding,
+            "assignment_change",
+            actor_id=request.user.id,
+            old_values={"assigned_to": before.get("assigned_to")},
+            new_values={"assigned_to": finding.assigned_to},
+        )
 
 
 # ---------------------------------------------------------------------------
 # List / create / read / update / delete
 # ---------------------------------------------------------------------------
+
 
 @bp.get("/findings")
 @login_required
@@ -186,12 +215,14 @@ def list_findings():
     q = q.options(selectinload(Finding.vulnerability), selectinload(Finding.system), selectinload(Finding.assignee))
     page = q.paginate(page=meta["page"], per_page=meta["page_size"], error_out=False)
     policy = get_sla_policy()
-    return jsonify({
-        "items": [finding_json(f, policy=policy) for f in page.items],
-        "page": meta["page"],
-        "page_size": meta["page_size"],
-        "total": page.total,
-    })
+    return jsonify(
+        {
+            "items": [finding_json(f, policy=policy) for f in page.items],
+            "page": meta["page"],
+            "page_size": meta["page_size"],
+            "total": page.total,
+        }
+    )
 
 
 @bp.get("/findings/summary")
@@ -214,6 +245,7 @@ def findings_summary_view():
             resolved_last_7_days
     """
     from ..services.finding_reports import findings_summary
+
     return jsonify(findings_summary(request.args, request.user))
 
 
@@ -265,13 +297,20 @@ def create_finding():
     if existing is not None:
         return error_response(
             "This system already has a finding for this vulnerability.",
-            field="vulnerability_id", details={"finding_id": existing.id}, status_code=409,
+            field="vulnerability_id",
+            details={"finding_id": existing.id},
+            status_code=409,
         )
 
     now = _now()
     finding = Finding(
-        vulnerability_id=vuln.id, system_id=system.id, team_id=system.team_id,
-        status="Open", source="manual", first_seen_at=now, last_seen_at=now,
+        vulnerability_id=vuln.id,
+        system_id=system.id,
+        team_id=system.team_id,
+        status="Open",
+        source="manual",
+        first_seen_at=now,
+        last_seen_at=now,
         created_by=request.user.id,
     )
     finding.vulnerability = vuln
@@ -288,13 +327,23 @@ def create_finding():
     db.session.add(finding)
     db.session.flush()
     recompute_finding_sla(finding)
-    record_audit("finding.create", "findings", finding.id, team_id=finding.team_id, new_values={
-        "vulnerability_id": vuln.id, "cve_id": vuln.cve_id, "system_id": system.id, "status": finding.status,
-    })
+    record_audit(
+        "finding.create",
+        "findings",
+        finding.id,
+        team_id=finding.team_id,
+        new_values={
+            "vulnerability_id": vuln.id,
+            "cve_id": vuln.cve_id,
+            "system_id": system.id,
+            "status": finding.status,
+        },
+    )
     trigger_finding_event(finding, "finding_created", actor_id=request.user.id)
     if finding.assigned_to:
-        trigger_finding_event(finding, "assignment_change", actor_id=request.user.id,
-                              new_values={"assigned_to": finding.assigned_to})
+        trigger_finding_event(
+            finding, "assignment_change", actor_id=request.user.id, new_values={"assigned_to": finding.assigned_to}
+        )
     db.session.commit()
     return jsonify(finding_json(finding, detail=True)), 201
 
@@ -340,18 +389,20 @@ def finding_activity(finding_id: int):
         .limit(250)
         .all()
     )
-    return jsonify([
-        {
-            "id": log.id,
-            "action": log.action,
-            "table_name": log.table_name,
-            "old_values": log.old_values,
-            "new_values": log.new_values,
-            "created_at": log.created_at.isoformat() if log.created_at else None,
-            "user": {"id": log.user.id, "username": log.user.username} if log.user else None,
-        }
-        for log in logs
-    ])
+    return jsonify(
+        [
+            {
+                "id": log.id,
+                "action": log.action,
+                "table_name": log.table_name,
+                "old_values": log.old_values,
+                "new_values": log.new_values,
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+                "user": {"id": log.user.id, "username": log.user.username} if log.user else None,
+            }
+            for log in logs
+        ]
+    )
 
 
 @bp.patch("/findings/<int:finding_id>")
@@ -385,7 +436,8 @@ def update_finding(finding_id: int):
     finding = get_finding_or_404(finding_id)
     data = request.get_json(silent=True) or {}
     before = {
-        "status": finding.status, "assigned_to": finding.assigned_to,
+        "status": finding.status,
+        "assigned_to": finding.assigned_to,
         "severity_override": finding.severity_override,
         **{k: getattr(finding, k) for k in _TEXT_FIELDS},
     }
@@ -403,7 +455,8 @@ def update_finding(finding_id: int):
         recompute_finding_sla(finding)
 
     after = {
-        "status": finding.status, "assigned_to": finding.assigned_to,
+        "status": finding.status,
+        "assigned_to": finding.assigned_to,
         "severity_override": finding.severity_override,
         **{k: getattr(finding, k) for k in _TEXT_FIELDS},
     }
@@ -411,8 +464,14 @@ def update_finding(finding_id: int):
     if changed:
         if "severity_override" in changed:
             changed["severity_override_reason"] = finding.severity_override_reason
-        record_audit("finding.update", "findings", finding.id, team_id=finding.team_id,
-                     old_values={k: before.get(k) for k in changed if k in before}, new_values=changed)
+        record_audit(
+            "finding.update",
+            "findings",
+            finding.id,
+            team_id=finding.team_id,
+            old_values={k: before.get(k) for k in changed if k in before},
+            new_values=changed,
+        )
     _emit_change_events(finding, before, changed)
     db.session.commit()
     return jsonify(finding_json(finding, detail=True))
@@ -433,9 +492,17 @@ def delete_finding(finding_id: int):
     """
     finding = get_finding_or_404(finding_id)
     paths = [a.storage_path for a in finding.attachments]
-    record_audit("finding.delete", "findings", finding.id, team_id=finding.team_id, old_values={
-        "vulnerability_id": finding.vulnerability_id, "system_id": finding.system_id, "status": finding.status,
-    })
+    record_audit(
+        "finding.delete",
+        "findings",
+        finding.id,
+        team_id=finding.team_id,
+        old_values={
+            "vulnerability_id": finding.vulnerability_id,
+            "system_id": finding.system_id,
+            "status": finding.status,
+        },
+    )
     db.session.delete(finding)
     db.session.commit()
     for path in paths:
@@ -508,6 +575,7 @@ def bulk_update_findings():
 # Risk acceptance and Admin sign-off
 # ---------------------------------------------------------------------------
 
+
 @bp.post("/findings/<int:finding_id>/risk-acceptance")
 @role_required("Admin", "Analyst")
 def accept_finding_risk(finding_id: int):
@@ -547,8 +615,9 @@ def accept_finding_risk(finding_id: int):
     if err:
         return err
     if until is None:
-        return error_response("An acceptance must have an expiry date, so the decision comes back for review.",
-                              field="until")
+        return error_response(
+            "An acceptance must have an expiry date, so the decision comes back for review.", field="until"
+        )
     now = _now()
     if until <= now:
         return error_response("Expiry must be in the future", field="until")
@@ -564,10 +633,17 @@ def accept_finding_risk(finding_id: int):
     finding.risk_accepted_until = until
     finding.risk_accepted_by = request.user.id
     finding.risk_acceptance_reason = reason.strip()
-    record_audit("finding.risk_accepted", "findings", finding.id, team_id=finding.team_id, new_values={
-        "until": until.isoformat(), "reason": finding.risk_acceptance_reason,
-        "previous_signoff_cleared": had_signoff,
-    })
+    record_audit(
+        "finding.risk_accepted",
+        "findings",
+        finding.id,
+        team_id=finding.team_id,
+        new_values={
+            "until": until.isoformat(),
+            "reason": finding.risk_acceptance_reason,
+            "previous_signoff_cleared": had_signoff,
+        },
+    )
     db.session.commit()
     return jsonify(finding_json(finding, detail=True))
 
@@ -588,9 +664,11 @@ def revoke_finding_risk(finding_id: int):
     finding = get_finding_or_404(finding_id)
     if not finding.risk_accepted:
         return error_response("This finding has no risk acceptance.", status_code=409)
-    old = {"until": finding.risk_accepted_until.isoformat() if finding.risk_accepted_until else None,
-           "reason": finding.risk_acceptance_reason,
-           "signed_off_by": finding.risk_signoff_by}
+    old = {
+        "until": finding.risk_accepted_until.isoformat() if finding.risk_accepted_until else None,
+        "reason": finding.risk_acceptance_reason,
+        "signed_off_by": finding.risk_signoff_by,
+    }
     clear_risk_acceptance(finding)
     record_audit("finding.risk_revoked", "findings", finding.id, team_id=finding.team_id, old_values=old)
     db.session.commit()
@@ -629,11 +707,17 @@ def sign_off_finding_risk(finding_id: int):
     finding.risk_signoff_by = request.user.id
     finding.risk_signoff_at = _now()
     finding.risk_signoff_note = (note or "").strip() or None
-    record_audit("finding.risk_signed_off", "findings", finding.id, team_id=finding.team_id, new_values={
-        "note": finding.risk_signoff_note,
-        "acceptance_until": finding.risk_accepted_until.isoformat() if finding.risk_accepted_until else None,
-        "accepted_by": finding.risk_accepted_by,
-    })
+    record_audit(
+        "finding.risk_signed_off",
+        "findings",
+        finding.id,
+        team_id=finding.team_id,
+        new_values={
+            "note": finding.risk_signoff_note,
+            "acceptance_until": finding.risk_accepted_until.isoformat() if finding.risk_accepted_until else None,
+            "accepted_by": finding.risk_accepted_by,
+        },
+    )
     db.session.commit()
     return jsonify(finding_json(finding, detail=True))
 
@@ -665,6 +749,7 @@ def withdraw_finding_signoff(finding_id: int):
 # Comments
 # ---------------------------------------------------------------------------
 
+
 def _comment_json(c: FindingComment) -> dict:
     return {
         "id": c.id,
@@ -691,7 +776,11 @@ def list_finding_comments(finding_id: int):
           description: Comments
     """
     finding = get_finding_or_404(finding_id)
-    rows = FindingComment.query.filter_by(finding_id=finding.id).order_by(FindingComment.created_at, FindingComment.id).all()
+    rows = (
+        FindingComment.query.filter_by(finding_id=finding.id)
+        .order_by(FindingComment.created_at, FindingComment.id)
+        .all()
+    )
     return jsonify({"items": [_comment_json(c) for c in rows]})
 
 
@@ -726,8 +815,13 @@ def add_finding_comment(finding_id: int):
     comment = FindingComment(finding_id=finding.id, author_id=request.user.id, body=body.strip())
     db.session.add(comment)
     db.session.flush()
-    record_audit("finding.comment_add", "finding_comments", comment.id, team_id=finding.team_id,
-                 new_values={"finding_id": finding.id})
+    record_audit(
+        "finding.comment_add",
+        "finding_comments",
+        comment.id,
+        team_id=finding.team_id,
+        new_values={"finding_id": finding.id},
+    )
     db.session.commit()
     return jsonify(_comment_json(comment)), 201
 
@@ -751,8 +845,13 @@ def delete_finding_comment(finding_id: int, comment_id: int):
         return error_response("Comment not found", status_code=404)
     if comment.author_id != request.user.id and not is_admin(request.user):
         return error_response("Only the author or an Admin can delete this comment.", status_code=403)
-    record_audit("finding.comment_delete", "finding_comments", comment.id, team_id=finding.team_id,
-                 old_values={"finding_id": finding.id, "author_id": comment.author_id})
+    record_audit(
+        "finding.comment_delete",
+        "finding_comments",
+        comment.id,
+        team_id=finding.team_id,
+        old_values={"finding_id": finding.id, "author_id": comment.author_id},
+    )
     db.session.delete(comment)
     db.session.commit()
     return "", 204
@@ -761,6 +860,7 @@ def delete_finding_comment(finding_id: int, comment_id: int):
 # ---------------------------------------------------------------------------
 # Evidence attachments (same policy as vulnerability attachments)
 # ---------------------------------------------------------------------------
+
 
 def _attachment_json(row: FindingAttachment) -> dict:
     return {
@@ -831,29 +931,40 @@ def upload_finding_attachment(finding_id: int):
     if ext not in ALLOWED_ATTACHMENT_EXTS:
         return error_response(
             f"'{ext or 'no extension'}' is not an accepted attachment type. "
-            f"Allowed: {', '.join(sorted(ALLOWED_ATTACHMENT_EXTS))}", field="file",
+            f"Allowed: {', '.join(sorted(ALLOWED_ATTACHMENT_EXTS))}",
+            field="file",
         )
     data = file.read()
     if not data:
         return error_response("The file is empty", field="file")
     if len(data) > MAX_ATTACHMENT_BYTES:
-        return error_response(f"Attachments must be {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB or smaller", field="file")
+        return error_response(
+            f"Attachments must be {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB or smaller", field="file"
+        )
 
     digest = hashlib.sha256(data).hexdigest()
     target = storage_dir("FINDING_ATTACHMENT_DIR", "finding_attachments") / f"{uuid.uuid4().hex}{ext}"
     target.write_bytes(data)
     description = request.form.get("description")
     row = FindingAttachment(
-        finding_id=finding.id, filename=filename[:255],
+        finding_id=finding.id,
+        filename=filename[:255],
         content_type=(file.mimetype or "application/octet-stream")[:120],
-        size_bytes=len(data), sha256=digest, storage_path=str(target),
+        size_bytes=len(data),
+        sha256=digest,
+        storage_path=str(target),
         description=(description.strip()[:500] or None) if description else None,
         uploaded_by=request.user.id,
     )
     db.session.add(row)
     db.session.flush()
-    record_audit("finding.attachment_add", "finding_attachments", row.id, team_id=finding.team_id,
-                 new_values={"finding_id": finding.id, "filename": row.filename, "sha256": digest})
+    record_audit(
+        "finding.attachment_add",
+        "finding_attachments",
+        row.id,
+        team_id=finding.team_id,
+        new_values={"finding_id": finding.id, "filename": row.filename, "sha256": digest},
+    )
     db.session.commit()
     return jsonify(_attachment_json(row)), 201
 
@@ -875,8 +986,9 @@ def download_finding_attachment(finding_id: int, attachment_id: int):
     row = FindingAttachment.query.filter_by(id=attachment_id, finding_id=finding.id).first()
     if row is None or not Path(row.storage_path).exists():
         return error_response("Attachment not found", status_code=404)
-    return send_file(row.storage_path, mimetype="application/octet-stream",
-                     as_attachment=True, download_name=row.filename)
+    return send_file(
+        row.storage_path, mimetype="application/octet-stream", as_attachment=True, download_name=row.filename
+    )
 
 
 @bp.delete("/findings/<int:finding_id>/attachments/<int:attachment_id>")
@@ -900,9 +1012,13 @@ def delete_finding_attachment(finding_id: int, attachment_id: int):
         Path(row.storage_path).unlink(missing_ok=True)
     except OSError:
         current_app.logger.warning("Could not remove attachment file %s", row.storage_path)
-    record_audit("finding.attachment_delete", "finding_attachments", row.id, team_id=finding.team_id,
-                 old_values={"finding_id": finding.id, "filename": row.filename})
+    record_audit(
+        "finding.attachment_delete",
+        "finding_attachments",
+        row.id,
+        team_id=finding.team_id,
+        old_values={"finding_id": finding.id, "filename": row.filename},
+    )
     db.session.delete(row)
     db.session.commit()
     return "", 204
-

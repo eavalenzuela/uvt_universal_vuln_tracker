@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 
 from ..database import db, TZDateTime
 
+
 class ReportSchedule(db.Model):
     __tablename__ = "report_schedules"
 
@@ -28,10 +29,16 @@ class ReportSchedule(db.Model):
     next_retry_at = db.Column(TZDateTime)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
     creator = db.relationship("User", foreign_keys=[created_by])
     report_template = db.relationship("ReportTemplate", foreign_keys=[report_template_id])
+
 
 class ReportTemplate(db.Model):
     __tablename__ = "report_templates"
@@ -56,7 +63,13 @@ class ReportTemplate(db.Model):
     team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="SET NULL"), index=True)
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(TZDateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = db.Column(
+        TZDateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
 
 class ReportArtifact(db.Model):
     __tablename__ = "report_artifacts"

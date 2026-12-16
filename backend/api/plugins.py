@@ -26,9 +26,15 @@ bp = Blueprint("plugins_api", __name__, url_prefix="/api")
 
 
 def _scoped_plugin_run(run_id: int):
-    return team_scope(
-        PluginRun.query, PluginRun, getattr(request, "user", None),
-    ).filter(PluginRun.id == run_id).first()
+    return (
+        team_scope(
+            PluginRun.query,
+            PluginRun,
+            getattr(request, "user", None),
+        )
+        .filter(PluginRun.id == run_id)
+        .first()
+    )
 
 
 def _scoped_latest_run(plugin_id: str):
@@ -50,6 +56,7 @@ def _redact_storage_path(storage_path: str | None) -> str | None:
 
 def _artifact_json(artifact: PluginRunArtifact):
     return artifact_json(artifact)
+
 
 def _plugin_config_json(
     config: PluginConfig | None,
@@ -534,7 +541,9 @@ def list_plugin_run_artifacts(run_id: int):
     run = _scoped_plugin_run(run_id)
     if not run:
         return error_response("Plugin run not found", status_code=404)
-    artifacts = PluginRunArtifact.query.filter_by(plugin_run_id=run_id).order_by(PluginRunArtifact.created_at.asc()).all()
+    artifacts = (
+        PluginRunArtifact.query.filter_by(plugin_run_id=run_id).order_by(PluginRunArtifact.created_at.asc()).all()
+    )
     return jsonify([_artifact_json(item) for item in artifacts]), 200
 
 
@@ -819,8 +828,10 @@ def register_plugin_import():
     )
     db.session.commit()
 
-    return jsonify({
-        "plugin": _plugin_introspection_payload(plugin_cls, already_registered=already_registered),
-        "config": _plugin_config_json(updated, schema=plugin_cls.config_schema),
-        "message": "Plugin imported successfully" if not already_registered else "Plugin updated successfully",
-    }), 201 if not already_registered else 200
+    return jsonify(
+        {
+            "plugin": _plugin_introspection_payload(plugin_cls, already_registered=already_registered),
+            "config": _plugin_config_json(updated, schema=plugin_cls.config_schema),
+            "message": "Plugin imported successfully" if not already_registered else "Plugin updated successfully",
+        }
+    ), 201 if not already_registered else 200

@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -77,25 +78,21 @@ def _parse_cors_origins() -> list[str]:
 
     if not parsed_origins:
         import logging
-        logging.warning(
-            "CORS_ALLOWED_ORIGINS is set but empty; falling back to local development defaults."
-        )
+
+        logging.warning("CORS_ALLOWED_ORIGINS is set but empty; falling back to local development defaults.")
         return default_origins
 
     return parsed_origins
 
 
 def _parse_plugin_paths() -> list[str]:
-    return [
-        p.strip()
-        for p in os.getenv("PLUGIN_IMPORT_PATHS", "").split(",")
-        if p.strip()
-    ]
+    return [p.strip() for p in os.getenv("PLUGIN_IMPORT_PATHS", "").split(",") if p.strip()]
 
 
 # ---------------------------------------------------------------------------
 # Config dataclass
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class AppConfig:
@@ -381,6 +378,7 @@ def load_config() -> AppConfig:
         # disables HSTS.
         if not cfg.auth_cookie_secure:
             import logging
+
             logging.getLogger(__name__).warning(
                 "AUTH_COOKIE_SECURE is false in a production environment: session "
                 "cookies will be sent over plaintext HTTP and HSTS is disabled. "
@@ -393,6 +391,7 @@ def load_config() -> AppConfig:
 # ---------------------------------------------------------------------------
 # Flask integration
 # ---------------------------------------------------------------------------
+
 
 def apply_config(app, cfg: AppConfig) -> None:
     """Push config values into Flask's ``app.config`` dict."""

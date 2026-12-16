@@ -5,6 +5,7 @@ it runs on findings (``services/finding_notifications.py``), which reuses the
 senders here. Catalog changes only reach people who chose to hear about them:
 watchers of a vulnerability, and users @-mentioned in its notes.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -43,7 +44,12 @@ def parse_mentions(text: str | None) -> set[str]:
 
 
 def trigger_mention_notifications(
-    *, vulnerability_id: int, actor_id: int | None, comment_id: int, comment_text: str, team_id: int | None,
+    *,
+    vulnerability_id: int,
+    actor_id: int | None,
+    comment_id: int,
+    comment_text: str,
+    team_id: int | None,
 ) -> list[Notification]:
     """Notify the users @-mentioned in a note who can read it: members of the
     note's team, and Admins (v4.7.1). Anyone else is skipped, so a mention
@@ -65,8 +71,7 @@ def trigger_mention_notifications(
             user_id=user.id,
             vulnerability_id=vulnerability_id,
             message=(
-                f"You were mentioned by user #{actor_id} in vulnerability #{vulnerability_id} "
-                f"comment #{comment_id}."
+                f"You were mentioned by user #{actor_id} in vulnerability #{vulnerability_id} comment #{comment_id}."
             ),
         )
         db.session.add(row)
@@ -265,8 +270,11 @@ def notify_vulnerability_event(event: NotificationEvent) -> list[Notification]:
     return notify_watchers_for_event(event, vulnerability)
 
 
-def run_scheduled_notification_scan(now: datetime | None = None, *, dry_run: bool = False) -> list[NotificationDeliveryLog]:
+def run_scheduled_notification_scan(
+    now: datetime | None = None, *, dry_run: bool = False
+) -> list[NotificationDeliveryLog]:
     """The scheduled overdue/high-risk scan. Since v4 it covers findings (a
     vulnerability on a system); the CLI and beat task keep this name."""
     from .finding_notifications import run_finding_notification_scan
+
     return run_finding_notification_scan(now, dry_run=dry_run)

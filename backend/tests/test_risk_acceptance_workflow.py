@@ -1,5 +1,6 @@
 """Risk acceptance as a workflow on findings: it pauses the SLA, lapses on
 its expiry date (with a notification), and the catalog points there."""
+
 from datetime import datetime, timedelta, timezone
 
 from backend.database import db
@@ -74,8 +75,7 @@ def test_catalog_points_risk_acceptance_at_findings(client, admin_user, auth_hea
     listed = client.get("/api/vulnerabilities?risk_accepted=true", headers=auth_header(admin_user))
     assert listed.status_code == 400
     assert "/api/findings" in listed.get_json()["error"]
-    edited = client.put(f"/api/vulnerabilities/{vid}", json={"risk_accepted": True},
-                        headers=auth_header(admin_user))
+    edited = client.put(f"/api/vulnerabilities/{vid}", json={"risk_accepted": True}, headers=auth_header(admin_user))
     assert edited.status_code == 400
     assert edited.get_json()["field"] == "risk_accepted"
 

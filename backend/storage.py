@@ -13,6 +13,7 @@ overridden on its own (REPORT_ARTIFACT_DIR, BRANDING_DIR, ATTACHMENT_DIR).
 In Docker the backend and the Celery worker must share this volume: async PDF
 reports are rendered by the worker and downloaded through the backend.
 """
+
 from __future__ import annotations
 
 import os

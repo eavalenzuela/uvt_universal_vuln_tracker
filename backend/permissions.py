@@ -69,35 +69,61 @@ SCOPE_UNMAPPED = "__unmapped__"
 
 # Scopes a user may attach to an API token they create. SCOPE_SELF is implicit
 # and not grantable; SCOPE_UNMAPPED is not a real scope.
-GRANTABLE_SCOPES = frozenset({
-    SCOPE_PRODUCTS_READ, SCOPE_PRODUCTS_WRITE,
-    SCOPE_VULNS_READ, SCOPE_VULNS_WRITE,
-    SCOPE_USERS_READ, SCOPE_USERS_WRITE,
-    SCOPE_CONTROLS_READ, SCOPE_CONTROLS_WRITE,
-    SCOPE_ATTACK_VECTORS_READ, SCOPE_ATTACK_VECTORS_WRITE,
-    SCOPE_TERMINAL_IMPACTS_READ, SCOPE_TERMINAL_IMPACTS_WRITE,
-    SCOPE_PLUGINS_READ, SCOPE_PLUGINS_WRITE,
-    SCOPE_REPORTS_READ, SCOPE_REPORTS_WRITE,
-    SCOPE_TEAMS_READ, SCOPE_TEAMS_WRITE,
-    SCOPE_NOTIFICATIONS_READ, SCOPE_NOTIFICATIONS_WRITE,
-    SCOPE_WEBHOOKS_READ, SCOPE_WEBHOOKS_WRITE,
-    SCOPE_AUDIT_READ,
-    SCOPE_SETTINGS_READ, SCOPE_SETTINGS_WRITE,
-})
+GRANTABLE_SCOPES = frozenset(
+    {
+        SCOPE_PRODUCTS_READ,
+        SCOPE_PRODUCTS_WRITE,
+        SCOPE_VULNS_READ,
+        SCOPE_VULNS_WRITE,
+        SCOPE_USERS_READ,
+        SCOPE_USERS_WRITE,
+        SCOPE_CONTROLS_READ,
+        SCOPE_CONTROLS_WRITE,
+        SCOPE_ATTACK_VECTORS_READ,
+        SCOPE_ATTACK_VECTORS_WRITE,
+        SCOPE_TERMINAL_IMPACTS_READ,
+        SCOPE_TERMINAL_IMPACTS_WRITE,
+        SCOPE_PLUGINS_READ,
+        SCOPE_PLUGINS_WRITE,
+        SCOPE_REPORTS_READ,
+        SCOPE_REPORTS_WRITE,
+        SCOPE_TEAMS_READ,
+        SCOPE_TEAMS_WRITE,
+        SCOPE_NOTIFICATIONS_READ,
+        SCOPE_NOTIFICATIONS_WRITE,
+        SCOPE_WEBHOOKS_READ,
+        SCOPE_WEBHOOKS_WRITE,
+        SCOPE_AUDIT_READ,
+        SCOPE_SETTINGS_READ,
+        SCOPE_SETTINGS_WRITE,
+    }
+)
 
 _READ_EVERYTHING = {
-    SCOPE_PRODUCTS_READ, SCOPE_VULNS_READ, SCOPE_CONTROLS_READ,
-    SCOPE_ATTACK_VECTORS_READ, SCOPE_TERMINAL_IMPACTS_READ,
-    SCOPE_PLUGINS_READ, SCOPE_REPORTS_READ, SCOPE_TEAMS_READ,
-    SCOPE_NOTIFICATIONS_READ, SCOPE_SETTINGS_READ, SCOPE_SELF,
+    SCOPE_PRODUCTS_READ,
+    SCOPE_VULNS_READ,
+    SCOPE_CONTROLS_READ,
+    SCOPE_ATTACK_VECTORS_READ,
+    SCOPE_TERMINAL_IMPACTS_READ,
+    SCOPE_PLUGINS_READ,
+    SCOPE_REPORTS_READ,
+    SCOPE_TEAMS_READ,
+    SCOPE_NOTIFICATIONS_READ,
+    SCOPE_SETTINGS_READ,
+    SCOPE_SELF,
 }
 
 ROLE_SCOPES = {
     ROLE_ADMIN: GRANTABLE_SCOPES | {SCOPE_SELF},
-    ROLE_ANALYST: _READ_EVERYTHING | {
-        SCOPE_PRODUCTS_WRITE, SCOPE_VULNS_WRITE, SCOPE_CONTROLS_WRITE,
-        SCOPE_ATTACK_VECTORS_WRITE, SCOPE_TERMINAL_IMPACTS_WRITE,
-        SCOPE_PLUGINS_WRITE, SCOPE_REPORTS_WRITE,
+    ROLE_ANALYST: _READ_EVERYTHING
+    | {
+        SCOPE_PRODUCTS_WRITE,
+        SCOPE_VULNS_WRITE,
+        SCOPE_CONTROLS_WRITE,
+        SCOPE_ATTACK_VECTORS_WRITE,
+        SCOPE_TERMINAL_IMPACTS_WRITE,
+        SCOPE_PLUGINS_WRITE,
+        SCOPE_REPORTS_WRITE,
         SCOPE_NOTIFICATIONS_WRITE,
     },
     ROLE_VIEWER: set(_READ_EVERYTHING),
@@ -116,7 +142,6 @@ ROUTE_SCOPES: dict[str, tuple[str, str]] = {
     "/api/users/me": _rw(SCOPE_SELF, SCOPE_SELF),
     "/api/auth": _rw(SCOPE_SELF, SCOPE_SELF),
     "/api/tasks": _rw(SCOPE_SELF, SCOPE_SELF),
-
     # --- core domain --------------------------------------------------------
     "/api/vulnerabilities": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
     "/api/vulns": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
@@ -129,19 +154,15 @@ ROUTE_SCOPES: dict[str, tuple[str, str]] = {
     # Systems are inventory alongside products; findings are vulnerability work.
     "/api/systems": _rw(SCOPE_PRODUCTS_READ, SCOPE_PRODUCTS_WRITE),
     "/api/findings": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
-
     # --- search spans vulnerabilities, products and comments, so it needs the
     # --- broadest read of the three, not the weakest.
     "/api/search": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
-
     # --- ingest creates vulnerabilities -------------------------------------
     "/api/imports": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
     "/api/scanner-imports": _rw(SCOPE_VULNS_READ, SCOPE_VULNS_WRITE),
-
     # --- users / directory --------------------------------------------------
     "/api/users/active": _rw(SCOPE_SELF, SCOPE_USERS_WRITE),
     "/api/users": _rw(SCOPE_USERS_READ, SCOPE_USERS_WRITE),
-
     # --- previously unmapped ------------------------------------------------
     "/api/teams": _rw(SCOPE_TEAMS_READ, SCOPE_TEAMS_WRITE),
     "/api/webhooks": _rw(SCOPE_WEBHOOKS_READ, SCOPE_WEBHOOKS_WRITE),
@@ -170,12 +191,12 @@ UNAUTHENTICATED_PATHS = (
     "/api/health",
     "/api/openapi.json",
     "/api/docs",
-    "/api/webhooks/ingest/",       # HMAC-signed, no user principal
+    "/api/webhooks/ingest/",  # HMAC-signed, no user principal
     # Pre-session auth flows.
     "/api/auth/login",
     "/api/auth/register",
-    "/api/auth/refresh",           # bearer is the refresh token in the body
-    "/api/auth/logout",            # must succeed even with an expired session
+    "/api/auth/refresh",  # bearer is the refresh token in the body
+    "/api/auth/logout",  # must succeed even with an expired session
     "/api/auth/csrf",
     "/api/auth/providers",
     "/api/auth/oidc/",
@@ -183,7 +204,7 @@ UNAUTHENTICATED_PATHS = (
     "/api/auth/reset-password",
     "/api/auth/verify-email",
     "/api/auth/resend-verification",
-    "/api/auth/mfa/verify",        # completes login; challenge token is the credential
+    "/api/auth/mfa/verify",  # completes login; challenge token is the credential
 )
 
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -251,7 +272,8 @@ def audit_route_scopes(app) -> list[str]:
     if unmapped:
         logger.error(
             "%d API route(s) have no scope mapping and will be denied. "
-            "Add them to ROUTE_SCOPES in backend/permissions.py:", len(unmapped),
+            "Add them to ROUTE_SCOPES in backend/permissions.py:",
+            len(unmapped),
         )
         for item in sorted(unmapped):
             logger.error("  unmapped route: %s", item)

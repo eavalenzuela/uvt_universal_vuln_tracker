@@ -37,7 +37,7 @@ def fetch_epss_scores(cve_ids: list[str], *, timeout: int = REQUEST_TIMEOUT_SECO
     unique = [c for c in dict.fromkeys(cve_ids) if c]
 
     for start in range(0, len(unique), BATCH_SIZE):
-        batch = unique[start:start + BATCH_SIZE]
+        batch = unique[start : start + BATCH_SIZE]
         url = f"{EPSS_API_URL}?{urlencode({'cve': ','.join(batch)})}"
         request = Request(url, headers={"Accept": "application/json", "User-Agent": "UVT"})
         try:

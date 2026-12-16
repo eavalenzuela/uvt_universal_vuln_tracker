@@ -59,7 +59,9 @@ def _upsert_components(product_version_id: int, components: list[dict[str, Any]]
     return result
 
 
-def _upsert_dependencies(product_version_id: int, component_map: dict[str, SoftwareComponent], dependency_refs: dict[str, list[str]]) -> int:
+def _upsert_dependencies(
+    product_version_id: int, component_map: dict[str, SoftwareComponent], dependency_refs: dict[str, list[str]]
+) -> int:
     ComponentDependency.query.filter_by(product_version_id=product_version_id).delete(synchronize_session=False)
     added = 0
     for parent_ref, children_refs in dependency_refs.items():
@@ -73,14 +75,16 @@ def _upsert_dependencies(product_version_id: int, component_map: dict[str, Softw
                 continue
             depth = depth_map.get(child_ref, 1)
             path = f"{parent_ref} > {child_ref}"
-            db.session.add(ComponentDependency(
-                product_version_id=product_version_id,
-                parent_component_id=parent.id,
-                child_component_id=child.id,
-                dependency_path=path,
-                depth=depth,
-                is_direct=(depth <= 1),
-            ))
+            db.session.add(
+                ComponentDependency(
+                    product_version_id=product_version_id,
+                    parent_component_id=parent.id,
+                    child_component_id=child.id,
+                    dependency_path=path,
+                    depth=depth,
+                    is_direct=(depth <= 1),
+                )
+            )
             child_meta = dict(child.metadata_json or {})
             child_meta.setdefault("dependency_path", path)
             child.metadata_json = child_meta
@@ -118,16 +122,18 @@ def _parse_cyclonedx(payload: Mapping[str, Any]) -> dict[str, Any]:
             continue
         properties = c.get("properties") if isinstance(c.get("properties"), list) else []
         cves = [p.get("value") for p in properties if isinstance(p, Mapping) and p.get("name") == "uvt:cve"]
-        components.append({
-            "bom_ref": c.get("bom-ref") or c.get("bom_ref"),
-            "name": name,
-            "version": c.get("version"),
-            "ecosystem": _ecosystem_from_purl(c.get("purl")),
-            "purl": c.get("purl"),
-            "cpe": c.get("cpe"),
-            "component_type": c.get("type") or "library",
-            "metadata": {"cves": [item for item in cves if isinstance(item, str)]},
-        })
+        components.append(
+            {
+                "bom_ref": c.get("bom-ref") or c.get("bom_ref"),
+                "name": name,
+                "version": c.get("version"),
+                "ecosystem": _ecosystem_from_purl(c.get("purl")),
+                "purl": c.get("purl"),
+                "cpe": c.get("cpe"),
+                "component_type": c.get("type") or "library",
+                "metadata": {"cves": [item for item in cves if isinstance(item, str)]},
+            }
+        )
 
     deps: dict[str, list[str]] = {}
     for d in payload.get("dependencies") or []:
@@ -163,16 +169,18 @@ def _parse_spdx(payload: Mapping[str, Any]) -> dict[str, Any]:
                 purl = ref.get("referenceLocator")
             if ref.get("referenceType") in {"cpe22Type", "cpe23Type"}:
                 cpe = ref.get("referenceLocator")
-        components.append({
-            "bom_ref": pkg.get("SPDXID"),
-            "name": name,
-            "version": pkg.get("versionInfo"),
-            "ecosystem": _ecosystem_from_purl(purl),
-            "purl": purl,
-            "cpe": cpe,
-            "component_type": "library",
-            "metadata": {},
-        })
+        components.append(
+            {
+                "bom_ref": pkg.get("SPDXID"),
+                "name": name,
+                "version": pkg.get("versionInfo"),
+                "ecosystem": _ecosystem_from_purl(purl),
+                "purl": purl,
+                "cpe": cpe,
+                "component_type": "library",
+                "metadata": {},
+            }
+        )
 
     deps: dict[str, list[str]] = {}
     for rel in payload.get("relationships") or []:
@@ -191,7 +199,7 @@ def _parse_spdx(payload: Mapping[str, Any]) -> dict[str, Any]:
 def _ecosystem_from_purl(purl: Any) -> str | None:
     if not isinstance(purl, str) or not purl.startswith("pkg:"):
         return None
-    value = purl[len("pkg:"):]
+    value = purl[len("pkg:") :]
     parts = value.split("/")
     if not parts:
         return None

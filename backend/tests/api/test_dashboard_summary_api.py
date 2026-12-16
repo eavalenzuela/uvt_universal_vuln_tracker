@@ -24,26 +24,28 @@ def _create_admin(app):
 def _seed_vulnerabilities(app, user_id):
     now = datetime.now(timezone.utc)
     with app.app_context():
-        db.session.add_all([
-            Vulnerability(
-                title="Critical open",
-                severity="Critical",
-                created_by=user_id,
-                updated_at=now - timedelta(days=1),
-            ),
-            Vulnerability(
-                title="High in progress",
-                severity="High",
-                created_by=user_id,
-                updated_at=now - timedelta(days=2),
-            ),
-            Vulnerability(
-                title="Medium resolved",
-                severity="Medium",
-                created_by=user_id,
-                updated_at=now - timedelta(days=20),
-            ),
-        ])
+        db.session.add_all(
+            [
+                Vulnerability(
+                    title="Critical open",
+                    severity="Critical",
+                    created_by=user_id,
+                    updated_at=now - timedelta(days=1),
+                ),
+                Vulnerability(
+                    title="High in progress",
+                    severity="High",
+                    created_by=user_id,
+                    updated_at=now - timedelta(days=2),
+                ),
+                Vulnerability(
+                    title="Medium resolved",
+                    severity="Medium",
+                    created_by=user_id,
+                    updated_at=now - timedelta(days=20),
+                ),
+            ]
+        )
         db.session.commit()
 
 
@@ -65,17 +67,24 @@ def _seed_findings(app, rows, *, version_id=None):
             vuln = Vulnerability(title=f"{severity} {status} {i}", cve_id=f"CVE-2099-{7000 + i}", severity=severity)
             db.session.add(vuln)
             db.session.flush()
-            db.session.add(Finding(
-                vulnerability_id=vuln.id, system_id=system.id, team_id=team.id, status=status,
-                updated_at=now - timedelta(days=days_ago),
-                sla_due_at=now + timedelta(days=sla_days) if sla_days is not None else None,
-            ))
+            db.session.add(
+                Finding(
+                    vulnerability_id=vuln.id,
+                    system_id=system.id,
+                    team_id=team.id,
+                    status=status,
+                    updated_at=now - timedelta(days=days_ago),
+                    sla_due_at=now + timedelta(days=sla_days) if sla_days is not None else None,
+                )
+            )
         db.session.commit()
 
 
 def test_dashboard_summary_aggregates_and_trends(app, client):
     admin = _create_admin(app)
-    _seed_findings(app, [("Critical", "Open", 1, None), ("High", "In Progress", 2, None), ("Medium", "Resolved", 20, None)])
+    _seed_findings(
+        app, [("Critical", "Open", 1, None), ("High", "In Progress", 2, None), ("Medium", "Resolved", 20, None)]
+    )
 
     resp = client.get(
         "/api/dashboard/summary?status=Open,In Progress&group_by=Status&range=Last 7 days",
@@ -121,8 +130,6 @@ def test_list_vulnerabilities_supports_multi_value_filters(app, client):
     payload = resp.get_json()
     assert payload["total"] == 2
     assert {item["severity"] for item in payload["items"]} == {"Critical", "High"}
-
-
 
 
 def test_list_vulnerabilities_supports_severity_in_alias(app, client):
@@ -201,6 +208,7 @@ def test_list_vulnerabilities_multi_severity_pagination_has_consistent_items_and
     assert [item["title"] for item in payload_1["items"]] == ["Critical newest", "High newer"]
     assert [item["title"] for item in payload_2["items"]] == ["Critical older", "High oldest"]
 
+
 def test_risk_trends_groups_by_product_version_and_bucket(app, client):
     admin = _create_admin(app)
 
@@ -214,11 +222,15 @@ def test_risk_trends_groups_by_product_version_and_bucket(app, client):
         product_id, pv_id = product.id, pv.id
 
     # Findings on a system that runs Payments 1.0.
-    _seed_findings(app, [
-        ("Critical", "Open", 1, -1),       # open, overdue: 10
-        ("High", "In Progress", 1, None),  # open: 6
-        ("Low", "Closed", 1, None),        # closed: 0
-    ], version_id=pv_id)
+    _seed_findings(
+        app,
+        [
+            ("Critical", "Open", 1, -1),  # open, overdue: 10
+            ("High", "In Progress", 1, None),  # open: 6
+            ("Low", "Closed", 1, None),  # closed: 0
+        ],
+        version_id=pv_id,
+    )
 
     resp = client.get(
         f"/api/reports/risk-trends?bucket=day&range=Last 7 days&product_ids={product_id}",

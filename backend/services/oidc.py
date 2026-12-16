@@ -76,16 +76,18 @@ def build_login_redirect(config, next_path="/"):
     }
     state = jwt.encode(state_payload, config["JWT_SECRET"], algorithm="HS256")
 
-    query = urlencode({
-        "client_id": config["OIDC_CLIENT_ID"],
-        "response_type": "code",
-        "scope": config.get("OIDC_SCOPES", "openid profile email"),
-        "redirect_uri": config["OIDC_REDIRECT_URL"],
-        "state": state,
-        # The IdP echoes this into the ID token; without sending it, the
-        # nonce check in complete_oidc_login failed every real login.
-        "nonce": nonce,
-    })
+    query = urlencode(
+        {
+            "client_id": config["OIDC_CLIENT_ID"],
+            "response_type": "code",
+            "scope": config.get("OIDC_SCOPES", "openid profile email"),
+            "redirect_uri": config["OIDC_REDIRECT_URL"],
+            "state": state,
+            # The IdP echoes this into the ID token; without sending it, the
+            # nonce check in complete_oidc_login failed every real login.
+            "nonce": nonce,
+        }
+    )
     return f"{oidc['authorization_endpoint']}?{query}", binding
 
 
@@ -175,9 +177,7 @@ def upsert_user_from_claims(claims: dict, config) -> User:
             if by_email.oidc_subject and (by_email.oidc_issuer, by_email.oidc_subject) != (issuer, subject):
                 raise OIDCLoginRefused("email is already linked to a different SSO identity")
             if require_verified and email_verified is not True:
-                raise OIDCLoginRefused(
-                    "IdP did not assert email_verified; refusing to link to an existing account"
-                )
+                raise OIDCLoginRefused("IdP did not assert email_verified; refusing to link to an existing account")
             user = by_email
             user.oidc_issuer = issuer
             user.oidc_subject = subject
@@ -204,9 +204,10 @@ def upsert_user_from_claims(claims: dict, config) -> User:
         db.session.rollback()
         raise OIDCLoginRefused("account is disabled")
 
-    if email.lower() != (user.email or "").lower() and not User.query.filter(
-        func.lower(User.email) == email.lower(), User.id != user.id
-    ).first():
+    if (
+        email.lower() != (user.email or "").lower()
+        and not User.query.filter(func.lower(User.email) == email.lower(), User.id != user.id).first()
+    ):
         user.email = email
     if role_mapping_configured:
         user.role = role
@@ -244,10 +245,15 @@ def sync_oidc_teams(user, claims: dict, config) -> dict:
     for team_id in removed:
         remove_membership(current[team_id])
     if added or removed:
-        db.session.add(log_audit_event(
-            actor_id=user.id, action="team.oidc_sync", resource="user_teams", record_id=user.id,
-            new_values={"added_team_ids": added, "removed_team_ids": removed},
-        ))
+        db.session.add(
+            log_audit_event(
+                actor_id=user.id,
+                action="team.oidc_sync",
+                resource="user_teams",
+                record_id=user.id,
+                new_values={"added_team_ids": added, "removed_team_ids": removed},
+            )
+        )
     return {"added": added, "removed": removed}
 
 
@@ -271,8 +277,10 @@ def validate_next_path(next_path: str | None, fallback: str = "/") -> str:
 def complete_oidc_login(config, code: str, state: str, browser_binding: str | None = None):
     state_data = jwt.decode(state, config["JWT_SECRET"], algorithms=["HS256"])
     expected_bind = state_data.get("bind")
-    if not expected_bind or not browser_binding or not hmac.compare_digest(
-        expected_bind, _binding_digest(browser_binding)
+    if (
+        not expected_bind
+        or not browser_binding
+        or not hmac.compare_digest(expected_bind, _binding_digest(browser_binding))
     ):
         raise OIDCLoginRefused("OIDC state is not bound to this browser")
     token_response, oidc_metadata = _exchange_code_for_tokens(config, code)

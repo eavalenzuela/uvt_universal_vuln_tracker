@@ -25,6 +25,7 @@ back ``initial_lookback_days``.
 When Inspector or GuardDuty are pulled directly, their findings are excluded
 from the Security Hub pull so the same finding is not ingested twice.
 """
+
 from __future__ import annotations
 
 import json
@@ -71,10 +72,12 @@ def _split(value: Any) -> list[str]:
 
 def _jsonable(obj: Any) -> Any:
     """boto3 returns datetimes; the parsers (and observation rows) want JSON."""
+
     def default(o):
         if isinstance(o, (datetime, date)):
             return o.isoformat()
         return str(o)
+
     return json.loads(json.dumps(obj, default=default))
 
 
@@ -124,32 +127,75 @@ class AwsSecurityFindingsPlugin(BasePlugin):
     capabilities = ("findings_source", "aws")
     config_schema = {
         "fields": [
-            {"name": "team_id", "label": "Team that owns the findings (ID)", "type": "integer", "required": True,
-             "help": "Systems and findings are created in this team."},
-            {"name": "account_teams", "label": "Per-account teams",
-             "type": "string",
-             "help": "Optional: 111111111111=3, 222222222222=5 sends each account's findings to another team."},
-            {"name": "role_arns", "label": "Role ARNs to assume", "type": "string",
-             "help": "One per account, comma-separated. Empty: use the server's own AWS credentials."},
-            {"name": "external_id", "label": "External ID", "type": "string", "secret": True,
-             "help": "Passed to sts:AssumeRole if the roles' trust policies require it."},
-            {"name": "regions", "label": "Regions", "type": "string", "required": True, "default": "us-east-1",
-             "help": "Comma-separated, e.g. us-east-1, eu-west-1."},
-            {"name": "sources", "label": "Sources", "type": "string", "default": "securityhub",
-             "help": "Any of securityhub, inspector, guardduty, ecr. Security Hub already aggregates "
-                     "Inspector and GuardDuty; pull those directly only if Security Hub is not enabled."},
-            {"name": "min_severity", "label": "Minimum severity", "type": "string", "default": "Medium",
-             "help": "Low, Medium, High or Critical. Lower ones are skipped (closures always apply)."},
-            {"name": "include_compliance", "label": "Include Security Hub control checks", "type": "boolean",
-             "default": True},
-            {"name": "ecr_repositories", "label": "ECR repositories (basic scanning)", "type": "string",
-             "help": "Comma-separated; empty means every repository."},
-            {"name": "ecr_images_per_repository", "label": "Newest ECR images per repository", "type": "integer",
-             "default": 3},
-            {"name": "initial_lookback_days", "label": "First run looks back (days)", "type": "integer",
-             "default": 30},
-            {"name": "max_findings_per_run", "label": "Most findings per run", "type": "integer",
-             "default": 20000},
+            {
+                "name": "team_id",
+                "label": "Team that owns the findings (ID)",
+                "type": "integer",
+                "required": True,
+                "help": "Systems and findings are created in this team.",
+            },
+            {
+                "name": "account_teams",
+                "label": "Per-account teams",
+                "type": "string",
+                "help": "Optional: 111111111111=3, 222222222222=5 sends each account's findings to another team.",
+            },
+            {
+                "name": "role_arns",
+                "label": "Role ARNs to assume",
+                "type": "string",
+                "help": "One per account, comma-separated. Empty: use the server's own AWS credentials.",
+            },
+            {
+                "name": "external_id",
+                "label": "External ID",
+                "type": "string",
+                "secret": True,
+                "help": "Passed to sts:AssumeRole if the roles' trust policies require it.",
+            },
+            {
+                "name": "regions",
+                "label": "Regions",
+                "type": "string",
+                "required": True,
+                "default": "us-east-1",
+                "help": "Comma-separated, e.g. us-east-1, eu-west-1.",
+            },
+            {
+                "name": "sources",
+                "label": "Sources",
+                "type": "string",
+                "default": "securityhub",
+                "help": "Any of securityhub, inspector, guardduty, ecr. Security Hub already aggregates "
+                "Inspector and GuardDuty; pull those directly only if Security Hub is not enabled.",
+            },
+            {
+                "name": "min_severity",
+                "label": "Minimum severity",
+                "type": "string",
+                "default": "Medium",
+                "help": "Low, Medium, High or Critical. Lower ones are skipped (closures always apply).",
+            },
+            {
+                "name": "include_compliance",
+                "label": "Include Security Hub control checks",
+                "type": "boolean",
+                "default": True,
+            },
+            {
+                "name": "ecr_repositories",
+                "label": "ECR repositories (basic scanning)",
+                "type": "string",
+                "help": "Comma-separated; empty means every repository.",
+            },
+            {
+                "name": "ecr_images_per_repository",
+                "label": "Newest ECR images per repository",
+                "type": "integer",
+                "default": 3,
+            },
+            {"name": "initial_lookback_days", "label": "First run looks back (days)", "type": "integer", "default": 30},
+            {"name": "max_findings_per_run", "label": "Most findings per run", "type": "integer", "default": 20000},
         ],
     }
 
@@ -259,8 +305,9 @@ class AwsSecurityFindingsPlugin(BasePlugin):
         for items, page_cursor in pages:
             batch = [i for i in items if _keep(i, s["min_severity"])]
             for team_id, group in _by_team(batch, s).items():
-                result = ingest_results(group, source_label=f"aws-connector:{key}", source=f"aws:{source}",
-                                        team_id=team_id)
+                result = ingest_results(
+                    group, source_label=f"aws-connector:{key}", source=f"aws:{source}", team_id=team_id
+                )
                 _add(totals, result)
             db.session.commit()
             seen += len(items)
@@ -290,8 +337,11 @@ class AwsSecurityFindingsPlugin(BasePlugin):
         if skip:
             filters["ProductName"] = [{"Value": p, "Comparison": "NOT_EQUALS"} for p in skip]
         paginator = hub.get_paginator("get_findings")
-        for page in paginator.paginate(Filters=filters, SortCriteria=[{"Field": "UpdatedAt", "SortOrder": "asc"}],
-                                       PaginationConfig={"PageSize": 100}):
+        for page in paginator.paginate(
+            Filters=filters,
+            SortCriteria=[{"Field": "UpdatedAt", "SortOrder": "asc"}],
+            PaginationConfig={"PageSize": 100},
+        ):
             raw = _jsonable(page.get("Findings") or [])
             newest = max((_parse_dt(f.get("UpdatedAt")) for f in raw if f.get("UpdatedAt")), default=None)
             yield list(parse_securityhub({"Findings": raw})), newest
@@ -326,9 +376,12 @@ class AwsSecurityFindingsPlugin(BasePlugin):
         overall = None
         for detector in detectors:
             paginator = gd.get_paginator("list_findings")
-            for page in paginator.paginate(DetectorId=detector, FindingCriteria={"Criterion": criterion},
-                                           SortCriteria={"AttributeName": "updatedAt", "OrderBy": "ASC"},
-                                           PaginationConfig={"PageSize": 50}):
+            for page in paginator.paginate(
+                DetectorId=detector,
+                FindingCriteria={"Criterion": criterion},
+                SortCriteria={"AttributeName": "updatedAt", "OrderBy": "ASC"},
+                PaginationConfig={"PageSize": 50},
+            ):
                 ids = page.get("FindingIds") or []
                 if not ids:
                     continue
@@ -351,7 +404,9 @@ class AwsSecurityFindingsPlugin(BasePlugin):
             name = repo["repositoryName"]
             images = []
             for page in ecr.get_paginator("describe_images").paginate(
-                repositoryName=name, registryId=repo.get("registryId"), filter={"tagStatus": "TAGGED"},
+                repositoryName=name,
+                registryId=repo.get("registryId"),
+                filter={"tagStatus": "TAGGED"},
             ):
                 images.extend(page.get("imageDetails") or [])
             images.sort(key=lambda i: _iso(i.get("imagePushedAt")) or "", reverse=True)
@@ -363,7 +418,9 @@ class AwsSecurityFindingsPlugin(BasePlugin):
                 findings, enhanced = [], []
                 try:
                     for page in ecr.get_paginator("describe_image_scan_findings").paginate(
-                        repositoryName=name, registryId=repo.get("registryId"), imageId=image_id,
+                        repositoryName=name,
+                        registryId=repo.get("registryId"),
+                        imageId=image_id,
                     ):
                         scan = page.get("imageScanFindings") or {}
                         findings.extend(scan.get("findings") or [])
@@ -373,11 +430,14 @@ class AwsSecurityFindingsPlugin(BasePlugin):
                         continue
                     raise
                 tags = image.get("imageTags") or []
-                payload = _jsonable({
-                    "registryId": repo.get("registryId"), "repositoryName": name,
-                    "imageId": {"imageDigest": image["imageDigest"], "imageTag": tags[0] if tags else None},
-                    "imageScanFindings": {"findings": findings, "enhancedFindings": enhanced},
-                })
+                payload = _jsonable(
+                    {
+                        "registryId": repo.get("registryId"),
+                        "repositoryName": name,
+                        "imageId": {"imageDigest": image["imageDigest"], "imageTag": tags[0] if tags else None},
+                        "imageScanFindings": {"findings": findings, "enhancedFindings": enhanced},
+                    }
+                )
                 yield list(parse_ecr_scan(payload, region=region)), None
 
 
@@ -402,6 +462,14 @@ def _by_team(items: Iterable[NormalizedVuln], s: dict) -> dict[int, list[Normali
 
 
 def _add(total: IngestResult, part: IngestResult) -> None:
-    for field in ("vulnerabilities", "systems_created", "systems_matched", "findings_created", "findings_updated",
-                  "findings_reopened", "findings_resolved", "results_without_system"):
+    for field in (
+        "vulnerabilities",
+        "systems_created",
+        "systems_matched",
+        "findings_created",
+        "findings_updated",
+        "findings_reopened",
+        "findings_resolved",
+        "results_without_system",
+    ):
         setattr(total, field, getattr(total, field) + getattr(part, field))

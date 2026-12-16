@@ -6,7 +6,12 @@ from backend.services.team_scope import add_membership, ensure_default_team
 
 def _make_user(app, role="Admin"):
     with app.app_context():
-        u = User(username=f"u_{role.lower()}", email=f"{role.lower()}@example.com", password_hash=hash_password("pw"), role=role)
+        u = User(
+            username=f"u_{role.lower()}",
+            email=f"{role.lower()}@example.com",
+            password_hash=hash_password("pw"),
+            role=role,
+        )
         db.session.add(u)
         db.session.flush()
         add_membership(u.id, ensure_default_team().id)  # an Admin's assignment
@@ -36,9 +41,9 @@ def test_update_sla_policy(app, client):
     admin = _make_user(app, "Admin")
     headers = _headers(admin)
 
-    resp = client.put("/api/sla_policy", headers=headers, json={
-        "global": {"Critical": 3, "High": 14, "Medium": 30, "Low": 90}
-    })
+    resp = client.put(
+        "/api/sla_policy", headers=headers, json={"global": {"Critical": 3, "High": 14, "Medium": 30, "Low": 90}}
+    )
     assert resp.status_code == 200
     policy = resp.get_json()
     assert policy["global"]["Critical"] == 3
@@ -54,9 +59,7 @@ def test_update_sla_policy_normalizes_input(app, client):
     headers = _headers(admin)
 
     # Invalid severity keys should be ignored, valid ones kept
-    resp = client.put("/api/sla_policy", headers=headers, json={
-        "global": {"Critical": 5, "Bogus": 999}
-    })
+    resp = client.put("/api/sla_policy", headers=headers, json={"global": {"Critical": 5, "Bogus": 999}})
     assert resp.status_code == 200
     policy = resp.get_json()
     assert policy["global"]["Critical"] == 5

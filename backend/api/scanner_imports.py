@@ -70,9 +70,11 @@ def import_scanner(scanner: str):
         except ValueError:
             return error_response("product_version_id must be an integer", field="product_version_id", status_code=400)
         visible = team_scope(
-            ProductVersion.query.join(Product, ProductVersion.product_id == Product.id)
-            .filter(ProductVersion.id == product_version_id),
-            Product, getattr(request, "user", None),
+            ProductVersion.query.join(Product, ProductVersion.product_id == Product.id).filter(
+                ProductVersion.id == product_version_id
+            ),
+            Product,
+            getattr(request, "user", None),
         ).first()
         if visible is None:
             return error_response("product version not found", field="product_version_id", status_code=404)

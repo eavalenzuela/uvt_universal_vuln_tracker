@@ -124,6 +124,7 @@ def test_branding_injected_into_rendered_pdf(client, auth_header, admin_user, sa
     # Direct renderer test: the loaded branding should reach the template.
     with app.app_context():
         from backend.services.pdf_renderer import _load_branding
+
         b = _load_branding()
         assert b["primary_color"] == "#abcdef"
         assert b["footer_text"] == "Acme Inc"

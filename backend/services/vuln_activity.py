@@ -12,6 +12,7 @@ recorded against the vulnerability. Edits and removals of links from before
 v4.7.1 were recorded against the link's own id without saying which
 vulnerability they belonged to; they are left out.
 """
+
 from __future__ import annotations
 
 from backend.models import AuditLog, User
@@ -88,8 +89,7 @@ def _version_link_entry(log: AuditLog, vuln_id: int, viewer: _Viewer) -> tuple[d
 def vulnerability_activity(vuln_id: int, user: User | None) -> list[dict]:
     viewer = _Viewer(user)
     logs = (
-        AuditLog.query
-        .filter(
+        AuditLog.query.filter(
             AuditLog.table_name.in_(["vulnerabilities", "vulnerability_versions"]),
             AuditLog.record_id == vuln_id,
         )
@@ -105,16 +105,18 @@ def vulnerability_activity(vuln_id: int, user: User | None) -> list[dict]:
             if shown is None:
                 continue
             old_values, new_values = shown
-        items.append({
-            "id": log.id,
-            "action": log.action,
-            "table_name": log.table_name,
-            "record_id": log.record_id,
-            "old_values": old_values,
-            "new_values": new_values,
-            "created_at": log.created_at.isoformat() if log.created_at else None,
-            "user": viewer.actor(log),
-        })
+        items.append(
+            {
+                "id": log.id,
+                "action": log.action,
+                "table_name": log.table_name,
+                "record_id": log.record_id,
+                "old_values": old_values,
+                "new_values": new_values,
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+                "user": viewer.actor(log),
+            }
+        )
         if len(items) >= MAX_ITEMS:
             break
     return items
@@ -125,8 +127,7 @@ def vulnerability_history(vuln_id: int, user: User | None) -> list[dict]:
 
     viewer = _Viewer(user)
     logs = (
-        AuditLog.query
-        .filter(AuditLog.table_name == "vulnerabilities", AuditLog.record_id == vuln_id)
+        AuditLog.query.filter(AuditLog.table_name == "vulnerabilities", AuditLog.record_id == vuln_id)
         .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
         .limit(MAX_ITEMS)
         .all()

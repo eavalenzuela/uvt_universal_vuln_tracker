@@ -32,7 +32,11 @@ def _validate_link_owner(mapping: VulnerabilityVersion, owner_id):
         raise ValidationError("Viewers cannot own vulnerabilities", field="owner_id")
     product = mapping.product_version.product if mapping.product_version else None
     team_id = getattr(product, "team_id", None)
-    if user.role != "Admin" and team_id is not None and not UserTeam.query.filter_by(user_id=user.id, team_id=team_id).first():
+    if (
+        user.role != "Admin"
+        and team_id is not None
+        and not UserTeam.query.filter_by(user_id=user.id, team_id=team_id).first()
+    ):
         raise ValidationError("owner is not in this product's team", field="owner_id")
     return user.id
 
@@ -116,9 +120,17 @@ def attach_versions(vuln_id: int):
     # Only the versions actually linked: the request may name other teams'
     # versions, which are skipped and must not show in anyone's activity.
     if added_ids:
-        record_audit("ATTACH", "vulnerability_versions", v.id, old_values=None, new_values={
-            "vulnerability_id": v.id, "added": added, "product_version_ids": added_ids,
-        })
+        record_audit(
+            "ATTACH",
+            "vulnerability_versions",
+            v.id,
+            old_values=None,
+            new_values={
+                "vulnerability_id": v.id,
+                "added": added,
+                "product_version_ids": added_ids,
+            },
+        )
     # Systems running those versions now have this vulnerability (v4.9.0).
     synced = sync_for_product_versions(added_ids, actor_id=user.id)
 
@@ -244,34 +256,42 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
     db.session.flush()
     # Recorded against the vulnerability (like ATTACH) so its activity finds
     # it; which link and version are in the values (v4.7.1).
-    record_audit("UPDATE", "vulnerability_versions", mapping.vulnerability_id, old_values=old_values, new_values={
-        "vulnerability_id": mapping.vulnerability_id,
-        "mapping_id": mapping.id,
-        "product_version_id": mapping.product_version_id,
-        "affected": mapping.affected,
-        "fixed_in_version": mapping.fixed_in_version,
-        "mitigation_status": mapping.mitigation_status,
-        "notes": mapping.notes,
-        "owner_id": mapping.owner_id,
-        "sla_due_at": mapping.sla_due_at.isoformat() if mapping.sla_due_at else None,
-    })
+    record_audit(
+        "UPDATE",
+        "vulnerability_versions",
+        mapping.vulnerability_id,
+        old_values=old_values,
+        new_values={
+            "vulnerability_id": mapping.vulnerability_id,
+            "mapping_id": mapping.id,
+            "product_version_id": mapping.product_version_id,
+            "affected": mapping.affected,
+            "fixed_in_version": mapping.fixed_in_version,
+            "mitigation_status": mapping.mitigation_status,
+            "notes": mapping.notes,
+            "owner_id": mapping.owner_id,
+            "sla_due_at": mapping.sla_due_at.isoformat() if mapping.sla_due_at else None,
+        },
+    )
     # "Not affected", "Mitigated" or "Not Applicable" resolve the findings
     # this version brought to systems; undoing that reopens them (v4.9.0).
     synced = sync_for_product_versions([mapping.product_version_id], actor_id=request.user.id)
 
     db.session.commit()
 
-    return jsonify({
-        "id": mapping.id,
-        "vulnerability_id": mapping.vulnerability_id,
-        "product_version_id": mapping.product_version_id,
-        "affected": mapping.affected,
-        "fixed_in_version": mapping.fixed_in_version,
-        "mitigation_status": mapping.mitigation_status,
-        "notes": mapping.notes,
-        **app_link_json(mapping),
-        **synced.as_dict(),
-    })
+    return jsonify(
+        {
+            "id": mapping.id,
+            "vulnerability_id": mapping.vulnerability_id,
+            "product_version_id": mapping.product_version_id,
+            "affected": mapping.affected,
+            "fixed_in_version": mapping.fixed_in_version,
+            "mitigation_status": mapping.mitigation_status,
+            "notes": mapping.notes,
+            **app_link_json(mapping),
+            **synced.as_dict(),
+        }
+    )
 
 
 @bp.delete("/vulnerabilities/<int:vuln_id>/versions/<int:mapping_id>")
@@ -313,13 +333,19 @@ def delete_vulnerability_version(vuln_id: int, mapping_id: int):
     if not product_version_visible(mapping.product_version_id):
         abort(404)
 
-    record_audit("DELETE", "vulnerability_versions", mapping.vulnerability_id, old_values={
-        "vulnerability_id": mapping.vulnerability_id,
-        "mapping_id": mapping.id,
-        "product_version_id": mapping.product_version_id,
-        "affected": mapping.affected,
-        "fixed_in_version": mapping.fixed_in_version,
-    }, new_values=None)
+    record_audit(
+        "DELETE",
+        "vulnerability_versions",
+        mapping.vulnerability_id,
+        old_values={
+            "vulnerability_id": mapping.vulnerability_id,
+            "mapping_id": mapping.id,
+            "product_version_id": mapping.product_version_id,
+            "affected": mapping.affected,
+            "fixed_in_version": mapping.fixed_in_version,
+        },
+        new_values=None,
+    )
 
     pv_id = mapping.product_version_id
     db.session.delete(mapping)

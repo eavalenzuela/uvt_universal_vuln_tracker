@@ -11,6 +11,7 @@
 3. Notes, watchers, mentions, activity and history on a shared CVE show each
    team its own.
 """
+
 from __future__ import annotations
 
 import re
@@ -77,22 +78,41 @@ def world(app, user_factory, admin_user):
             finding = Finding(vulnerability_id=advisory.id, system_id=system.id, team_id=team_id, status="Open")
             link = VulnerabilityVersion(vulnerability_id=advisory.id, product_version_id=version.id)
             shared_link = VulnerabilityVersion(vulnerability_id=shared.id, product_version_id=version.id)
-            av_map = VulnerabilityAttackVector(vulnerability_id=advisory.id, attack_vector_id=av.id, product_version_id=version.id)
+            av_map = VulnerabilityAttackVector(
+                vulnerability_id=advisory.id, attack_vector_id=av.id, product_version_id=version.id
+            )
             ti_map = VulnerabilityTerminalImpact(vulnerability_id=advisory.id, terminal_impact_id=ti.id)
-            note = VulnerabilityComment(vulnerability_id=advisory.id, author_id=admin_user.id, team_id=team_id, body=f"note {key}")
+            note = VulnerabilityComment(
+                vulnerability_id=advisory.id, author_id=admin_user.id, team_id=team_id, body=f"note {key}"
+            )
             db.session.add_all([deployment, finding, link, shared_link, av_map, ti_map, note])
             db.session.flush()
             f_comment = FindingComment(finding_id=finding.id, author_id=admin_user.id, body="finding note")
-            f_attach = FindingAttachment(finding_id=finding.id, filename="x.txt", content_type="text/plain",
-                                         size_bytes=1, sha256="0" * 64, storage_path="nowhere/x.txt")
+            f_attach = FindingAttachment(
+                finding_id=finding.id,
+                filename="x.txt",
+                content_type="text/plain",
+                size_bytes=1,
+                sha256="0" * 64,
+                storage_path="nowhere/x.txt",
+            )
             db.session.add_all([f_comment, f_attach])
             db.session.flush()
             w[key] = {
-                "product_id": product.id, "product_version_id": version.id, "version_id": version.id,
-                "system_id": system.id, "deployment_id": deployment.id, "finding_id": finding.id,
-                "vuln_id": advisory.id, "advisory_link": link.id, "shared_link": shared_link.id,
-                "av_mapping": av_map.id, "ti_mapping": ti_map.id, "note": note.id,
-                "finding_comment": f_comment.id, "attachment_id": f_attach.id,
+                "product_id": product.id,
+                "product_version_id": version.id,
+                "version_id": version.id,
+                "system_id": system.id,
+                "deployment_id": deployment.id,
+                "finding_id": finding.id,
+                "vuln_id": advisory.id,
+                "advisory_link": link.id,
+                "shared_link": shared_link.id,
+                "av_mapping": av_map.id,
+                "ti_mapping": ti_map.id,
+                "note": note.id,
+                "finding_comment": f_comment.id,
+                "attachment_id": f_attach.id,
             }
         db.session.commit()
     return w
@@ -128,12 +148,22 @@ def _url_for_bravo(rule, w) -> str:
 
     def fill(match):
         return str(values[match.group(1)])
+
     return re.sub(r"<(?:\w+:)?(\w+)>", fill, rule.rule)
 
 
 _BODIES = {
-    "POST": {"body": "x", "product_version_ids": [], "mappings": [], "terminal_impact_ids": [], "version": "9.9",
-             "reason": "x", "until": "2099-01-01", "note": "x", "user_id": None},
+    "POST": {
+        "body": "x",
+        "product_version_ids": [],
+        "mappings": [],
+        "terminal_impact_ids": [],
+        "version": "9.9",
+        "reason": "x",
+        "until": "2099-01-01",
+        "note": "x",
+        "user_id": None,
+    },
     "PUT": {"title": "hijack", "body": "x"},
     "PATCH": {"status": "Closed", "name": "hijack", "notes": "x"},
 }
@@ -176,16 +206,22 @@ def test_isolation_matrix_own_team_is_reachable(app, client, auth_header, world)
     404s above are about teams, not broken URLs."""
     h = auth_header(world["analyst_a"])
     a = world["a"]
-    for url in (f"/api/vulnerabilities/{a['vuln_id']}", f"/api/vulnerabilities/{a['vuln_id']}/comments",
-                f"/api/vulnerabilities/{a['vuln_id']}/attack_vectors", f"/api/systems/{a['system_id']}",
-                f"/api/findings/{a['finding_id']}", f"/api/products/{a['product_id']}",
-                f"/api/product_versions/{a['product_version_id']}/components"):
+    for url in (
+        f"/api/vulnerabilities/{a['vuln_id']}",
+        f"/api/vulnerabilities/{a['vuln_id']}/comments",
+        f"/api/vulnerabilities/{a['vuln_id']}/attack_vectors",
+        f"/api/systems/{a['system_id']}",
+        f"/api/findings/{a['finding_id']}",
+        f"/api/products/{a['product_id']}",
+        f"/api/product_versions/{a['product_version_id']}/components",
+    ):
         assert client.get(url, headers=h).status_code == 200, url
 
 
 # ---------------------------------------------------------------------------
 # 2. Shared CVE rows: Admins edit, Analysts annotate for their team
 # ---------------------------------------------------------------------------
+
 
 def test_only_admins_edit_or_delete_a_shared_cve(client, auth_header, world):
     sid = world["shared"]
@@ -215,28 +251,48 @@ def test_shared_cve_catalog_annotations_are_admin_only(client, auth_header, worl
     ha, hadmin = auth_header(world["analyst_a"]), auth_header(world["admin"])
 
     # Impacts describe the CVE itself.
-    assert client.post(f"/api/vulnerabilities/{sid}/terminal_impacts", json={"terminal_impact_ids": [world["ti"]]},
-                       headers=ha).status_code == 403
-    assert client.post(f"/api/vulnerabilities/{sid}/terminal_impacts", json={"terminal_impact_ids": [world["ti"]]},
-                       headers=hadmin).status_code in (200, 201)
+    assert (
+        client.post(
+            f"/api/vulnerabilities/{sid}/terminal_impacts", json={"terminal_impact_ids": [world["ti"]]}, headers=ha
+        ).status_code
+        == 403
+    )
+    assert client.post(
+        f"/api/vulnerabilities/{sid}/terminal_impacts", json={"terminal_impact_ids": [world["ti"]]}, headers=hadmin
+    ).status_code in (200, 201)
 
     # An attack vector for the CVE as a whole: Admin only; tied to our own app version: fine.
-    catalog = client.post(f"/api/vulnerabilities/{sid}/attack_vectors",
-                          json={"mappings": [{"attack_vector_id": world["av"]}]}, headers=ha)
+    catalog = client.post(
+        f"/api/vulnerabilities/{sid}/attack_vectors", json={"mappings": [{"attack_vector_id": world["av"]}]}, headers=ha
+    )
     assert catalog.status_code == 403, catalog.get_json()
-    ours = client.post(f"/api/vulnerabilities/{sid}/attack_vectors",
-                       json={"mappings": [{"attack_vector_id": world["av"], "product_version_id": a["product_version_id"]}]},
-                       headers=ha)
+    ours = client.post(
+        f"/api/vulnerabilities/{sid}/attack_vectors",
+        json={"mappings": [{"attack_vector_id": world["av"], "product_version_id": a["product_version_id"]}]},
+        headers=ha,
+    )
     assert ours.status_code == 200 and ours.get_json()["added"] == 1
     mapping_id = client.get(f"/api/vulnerabilities/{sid}/attack_vectors", headers=ha).get_json()[0]["id"]
     # ...and it cannot be turned into a catalog-level one.
-    assert client.patch(f"/api/vulnerabilities/{sid}/attack_vectors/{mapping_id}", json={"product_version_id": None},
-                        headers=ha).status_code == 403
-    assert client.post(f"/api/vulnerabilities/{sid}/attack_vectors",
-                       json={"mappings": [{"attack_vector_id": world["av"]}]}, headers=hadmin).status_code == 200
+    assert (
+        client.patch(
+            f"/api/vulnerabilities/{sid}/attack_vectors/{mapping_id}", json={"product_version_id": None}, headers=ha
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/vulnerabilities/{sid}/attack_vectors",
+            json={"mappings": [{"attack_vector_id": world["av"]}]},
+            headers=hadmin,
+        ).status_code
+        == 200
+    )
 
     # Their own app-version links stay theirs to manage.
-    resp = client.patch(f"/api/vulnerabilities/{sid}/versions/{a['shared_link']}", json={"notes": "patched in 1.1"}, headers=ha)
+    resp = client.patch(
+        f"/api/vulnerabilities/{sid}/versions/{a['shared_link']}", json={"notes": "patched in 1.1"}, headers=ha
+    )
     assert resp.status_code == 200
 
 
@@ -245,13 +301,20 @@ def test_attack_vectors_of_another_teams_advisory_are_hidden(client, auth_header
     hb = auth_header(world["analyst_b"])
     vid = world["a"]["vuln_id"]
     assert client.get(f"/api/vulnerabilities/{vid}/attack_vectors", headers=hb).status_code == 404
-    assert client.post(f"/api/vulnerabilities/{vid}/attack_vectors",
-                       json={"mappings": [{"attack_vector_id": world["av"]}]}, headers=hb).status_code == 404
+    assert (
+        client.post(
+            f"/api/vulnerabilities/{vid}/attack_vectors",
+            json={"mappings": [{"attack_vector_id": world["av"]}]},
+            headers=hb,
+        ).status_code
+        == 404
+    )
 
 
 # ---------------------------------------------------------------------------
 # 3. Notes, mentions, watchers, activity, history
 # ---------------------------------------------------------------------------
+
 
 def _note(client, h, vid, body, **extra):
     return client.post(f"/api/vulnerabilities/{vid}/comments", json={"body": body, **extra}, headers=h)
@@ -274,7 +337,10 @@ def test_notes_on_a_shared_cve_are_per_team(app, client, auth_header, world):
     assert bodies(auth_header(world["viewer_a"])) == ["alpha thinks this is exploitable"]
 
     # Another team cannot edit or delete it, nor tell that it exists.
-    assert client.put(f"/api/vulnerabilities/{sid}/comments/{note['id']}", json={"body": "x"}, headers=hb).status_code == 404
+    assert (
+        client.put(f"/api/vulnerabilities/{sid}/comments/{note['id']}", json={"body": "x"}, headers=hb).status_code
+        == 404
+    )
     assert client.delete(f"/api/vulnerabilities/{sid}/comments/{note['id']}", headers=hb).status_code == 404
 
     # Search follows the same rule.
@@ -315,28 +381,41 @@ def test_watchers_list_shows_teammates_only(app, client, auth_header, world):
     for key in ("analyst_a", "analyst_a2", "analyst_b"):
         assert client.post(f"/api/vulnerabilities/{sid}/watch", headers=auth_header(world[key])).status_code == 201
 
-    names = lambda key: {w["username"] for w in client.get(f"/api/vulnerabilities/{sid}/watchers",  # noqa: E731
-                                                           headers=auth_header(world[key])).get_json()}
+    names = lambda key: {
+        w["username"]
+        for w in client.get(
+            f"/api/vulnerabilities/{sid}/watchers",  # noqa: E731
+            headers=auth_header(world[key]),
+        ).get_json()
+    }
     assert names("analyst_a") == {"ana_alpha", "ana_alpha2"}
     assert names("analyst_b") == {"ana_bravo"}
     assert names("admin") == {"ana_alpha", "ana_alpha2", "ana_bravo"}
 
 
 def test_admin_cannot_make_someone_watch_an_advisory_they_cannot_see(client, auth_header, world):
-    resp = client.post(f"/api/vulnerabilities/{world['a']['vuln_id']}/watch", json={"user_id": world["analyst_b"].id},
-                       headers=auth_header(world["admin"]))
+    resp = client.post(
+        f"/api/vulnerabilities/{world['a']['vuln_id']}/watch",
+        json={"user_id": world["analyst_b"].id},
+        headers=auth_header(world["admin"]),
+    )
     assert resp.status_code == 400
 
 
 def test_watcher_who_left_the_team_is_not_notified(app, client, auth_header, world):
     from backend.models import UserTeam
+
     vid = world["a"]["vuln_id"]
     assert client.post(f"/api/vulnerabilities/{vid}/watch", headers=auth_header(world["analyst_a2"])).status_code == 201
     with app.app_context():
         UserTeam.query.filter_by(user_id=world["analyst_a2"].id).delete()
         db.session.commit()
-    assert client.put(f"/api/vulnerabilities/{vid}", json={"severity": "Critical"},
-                      headers=auth_header(world["analyst_a"])).status_code == 200
+    assert (
+        client.put(
+            f"/api/vulnerabilities/{vid}", json={"severity": "Critical"}, headers=auth_header(world["analyst_a"])
+        ).status_code
+        == 200
+    )
     with app.app_context():
         assert Notification.query.filter_by(user_id=world["analyst_a2"].id).count() == 0
 
@@ -352,8 +431,18 @@ def test_activity_shows_only_my_teams_app_links(app, client, auth_header, world)
         pv_a2, pv_b2 = pv_a2.id, pv_b2.id
 
     # Each team links and edits its own versions; an Admin links both at once.
-    assert client.post(f"/api/vulnerabilities/{sid}/versions", json={"product_version_ids": [pv_a2]}, headers=ha).status_code == 200
-    assert client.post(f"/api/vulnerabilities/{sid}/versions", json={"product_version_ids": [pv_b2]}, headers=hb).status_code == 200
+    assert (
+        client.post(
+            f"/api/vulnerabilities/{sid}/versions", json={"product_version_ids": [pv_a2]}, headers=ha
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/vulnerabilities/{sid}/versions", json={"product_version_ids": [pv_b2]}, headers=hb
+        ).status_code
+        == 200
+    )
     client.patch(f"/api/vulnerabilities/{sid}/versions/{b['shared_link']}", json={"notes": "bravo private"}, headers=hb)
     client.patch(f"/api/vulnerabilities/{sid}/versions/{a['shared_link']}", json={"notes": "alpha private"}, headers=ha)
     client.delete(f"/api/vulnerabilities/{sid}/versions/{b['shared_link']}", headers=hb)
@@ -366,8 +455,11 @@ def test_activity_shows_only_my_teams_app_links(app, client, auth_header, world)
     client.post(f"/api/vulnerabilities/{sid}/versions", json={"product_version_ids": [pv_a3, pv_b3]}, headers=hadmin)
 
     def link_entries(h):
-        return [e for e in client.get(f"/api/vulnerabilities/{sid}/activity", headers=h).get_json()
-                if e["table_name"] == "vulnerability_versions"]
+        return [
+            e
+            for e in client.get(f"/api/vulnerabilities/{sid}/activity", headers=h).get_json()
+            if e["table_name"] == "vulnerability_versions"
+        ]
 
     alpha_seen = link_entries(ha)
     assert "bravo private" not in str(alpha_seen) and "alpha private" in str(alpha_seen)
@@ -391,10 +483,26 @@ def test_people_outside_my_teams_are_not_named_in_history(app, client, auth_head
     sid = world["shared"]
     with app.app_context():
         # An enrichment run by a Bravo Analyst, and an Admin's edit.
-        db.session.add(AuditLog(user_id=world["analyst_b"].id, action="ENRICH", table_name="vulnerabilities",
-                                record_id=sid, old_values={"cvss_score": None}, new_values={"cvss_score": 9.8}))
-        db.session.add(AuditLog(user_id=world["admin"].id, action="UPDATE", table_name="vulnerabilities",
-                                record_id=sid, old_values={"severity": "High"}, new_values={"severity": "Critical"}))
+        db.session.add(
+            AuditLog(
+                user_id=world["analyst_b"].id,
+                action="ENRICH",
+                table_name="vulnerabilities",
+                record_id=sid,
+                old_values={"cvss_score": None},
+                new_values={"cvss_score": 9.8},
+            )
+        )
+        db.session.add(
+            AuditLog(
+                user_id=world["admin"].id,
+                action="UPDATE",
+                table_name="vulnerabilities",
+                record_id=sid,
+                old_values={"severity": "High"},
+                new_values={"severity": "Critical"},
+            )
+        )
         db.session.commit()
 
     ha, hb = auth_header(world["analyst_a"]), auth_header(world["analyst_b"])

@@ -90,6 +90,7 @@ PLUGIN_RUN_DURATION = Histogram(
 # Middleware
 # ---------------------------------------------------------------------------
 
+
 def _sanitize_endpoint(endpoint: str | None) -> str:
     """Return a low-cardinality endpoint label (blueprint name or route rule)."""
     if not endpoint:

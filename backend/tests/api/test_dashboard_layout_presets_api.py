@@ -65,14 +65,22 @@ def test_dashboard_layout_presets_visibility_access(app, client):
     private_resp = client.post(
         "/api/dashboard/layout-presets",
         headers=_auth_header(owner),
-        json={"name": "Owner private", "visibility": "private", "widget_config_json": {"order": [], "visibility": {}, "settings": {}}},
+        json={
+            "name": "Owner private",
+            "visibility": "private",
+            "widget_config_json": {"order": [], "visibility": {}, "settings": {}},
+        },
     )
     assert private_resp.status_code == 201
 
     team_resp = client.post(
         "/api/dashboard/layout-presets",
         headers=_auth_header(owner),
-        json={"name": "Owner team", "visibility": "team", "widget_config_json": {"order": [], "visibility": {}, "settings": {}}},
+        json={
+            "name": "Owner team",
+            "visibility": "team",
+            "widget_config_json": {"order": [], "visibility": {}, "settings": {}},
+        },
     )
     assert team_resp.status_code == 201
 
@@ -90,7 +98,11 @@ def test_dashboard_layout_presets_forbid_non_owner_update(app, client):
     create_resp = client.post(
         "/api/dashboard/layout-presets",
         headers=_auth_header(owner),
-        json={"name": "Locked", "visibility": "private", "widget_config_json": {"order": [], "visibility": {}, "settings": {}}},
+        json={
+            "name": "Locked",
+            "visibility": "private",
+            "widget_config_json": {"order": [], "visibility": {}, "settings": {}},
+        },
     )
     preset_id = create_resp.get_json()["id"]
 

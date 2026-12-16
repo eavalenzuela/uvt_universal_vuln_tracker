@@ -44,8 +44,7 @@ def test_triggers_publish_live_events(app, admin_user, user_factory):
     mentioned = user_factory(username="mentioned_user")
 
     with app.app_context():
-        vuln = Vulnerability(cve_id="CVE-2026-9991", title="Queue publish", severity="High",
-                             created_by=admin_user.id)
+        vuln = Vulnerability(cve_id="CVE-2026-9991", title="Queue publish", severity="High", created_by=admin_user.id)
         db.session.add(vuln)
         db.session.flush()
         db.session.add(VulnerabilityWatcher(vulnerability_id=vuln.id, user_id=mentioned.id))
@@ -60,9 +59,13 @@ def test_triggers_publish_live_events(app, admin_user, user_factory):
                 comment_text="hello @mentioned_user",
                 team_id=ensure_default_team().id,  # the mentioned user's team
             )
-            notify_vulnerability_event(NotificationEvent(
-                event_type="updated", vulnerability_id=vuln.id, actor_id=admin_user.id,
-            ))
+            notify_vulnerability_event(
+                NotificationEvent(
+                    event_type="updated",
+                    vulnerability_id=vuln.id,
+                    actor_id=admin_user.id,
+                )
+            )
             event_types = {queue.get(timeout=1)["type"], queue.get(timeout=1)["type"]}
             assert event_types == {"mention_notification_created", "watched_vulnerability_updated"}
         finally:
@@ -73,8 +76,9 @@ def test_finding_assignment_publishes_live_event(app, client, admin_user, user_f
     assignee = user_factory(role="Analyst")
     queue = hub.subscribe(assignee.id)
     try:
-        resp = client.patch(f"/api/findings/{sample_findings[1]}", json={"assigned_to": assignee.id},
-                            headers=auth_header(admin_user))
+        resp = client.patch(
+            f"/api/findings/{sample_findings[1]}", json={"assigned_to": assignee.id}, headers=auth_header(admin_user)
+        )
         assert resp.status_code == 200, resp.get_json()
         event = _next_event_of_type(queue, "finding_assigned")
         assert event["payload"]["notification"]["finding_id"] == sample_findings[1]
@@ -84,14 +88,20 @@ def test_finding_assignment_publishes_live_event(app, client, admin_user, user_f
 
 def test_scheduled_scan_escalation_publishes_event(app, admin_user):
     with app.app_context():
-        vuln = Vulnerability(cve_id="CVE-2026-9992", title="Escalation publish", severity="Critical",
-                             created_by=admin_user.id)
+        vuln = Vulnerability(
+            cve_id="CVE-2026-9992", title="Escalation publish", severity="Critical", created_by=admin_user.id
+        )
         system = System(name="esc-01", system_type="host", identifier="esc-01", team_id=ensure_default_team().id)
         db.session.add_all([vuln, system])
         db.session.flush()
-        finding = Finding(vulnerability_id=vuln.id, system_id=system.id, team_id=system.team_id, status="Open",
-                          assigned_to=admin_user.id,
-                          sla_due_at=datetime.now(timezone.utc) - timedelta(days=10))
+        finding = Finding(
+            vulnerability_id=vuln.id,
+            system_id=system.id,
+            team_id=system.team_id,
+            status="Open",
+            assigned_to=admin_user.id,
+            sla_due_at=datetime.now(timezone.utc) - timedelta(days=10),
+        )
         rule = NotificationRule(
             name="Escalation rule",
             is_enabled=True,

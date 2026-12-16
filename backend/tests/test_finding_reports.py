@@ -1,4 +1,5 @@
 """v4 step 2: findings in the dashboard summary, exports, schedules and search."""
+
 from __future__ import annotations
 
 import csv
@@ -23,27 +24,60 @@ def world(app, user_factory, admin_user):
         team_b = Team(name="Bravo", slug="bravo", is_default=False)
         db.session.add_all([team_a, team_b])
         db.session.flush()
-        crit = Vulnerability(title="Heap overflow in libfoo", cve_id="CVE-2099-4001", severity="Critical", known_exploited=True)
+        crit = Vulnerability(
+            title="Heap overflow in libfoo", cve_id="CVE-2099-4001", severity="Critical", known_exploited=True
+        )
         low = Vulnerability(title="Info leak in libbar", cve_id="CVE-2099-4002", severity="Low")
         db.session.add_all([crit, low])
         db.session.flush()
-        web = System(name="web-alpha-01", system_type="host", identifier="web-alpha-01", team_id=team_a.id,
-                     environment="production")
+        web = System(
+            name="web-alpha-01",
+            system_type="host",
+            identifier="web-alpha-01",
+            team_id=team_a.id,
+            environment="production",
+        )
         img = System(name="api-alpha-image", system_type="image", identifier="registry/api:1", team_id=team_a.id)
         other = System(name="db-bravo-01", system_type="host", identifier="db-bravo-01", team_id=team_b.id)
         db.session.add_all([web, img, other])
         db.session.flush()
-        db.session.add_all([
-            Finding(vulnerability_id=crit.id, system_id=web.id, team_id=team_a.id, status="Open",
-                    sla_due_at=_now() - timedelta(days=2), package_name="libfoo", first_seen_at=_now() - timedelta(days=9)),
-            Finding(vulnerability_id=low.id, system_id=web.id, team_id=team_a.id, status="In Progress",
-                    sla_due_at=_now() - timedelta(days=1), risk_accepted=True,
-                    risk_accepted_until=_now() + timedelta(days=20), risk_acceptance_reason="internal only"),
-            Finding(vulnerability_id=crit.id, system_id=img.id, team_id=team_a.id, status="Resolved",
-                    resolved_at=_now() - timedelta(days=1)),
-            Finding(vulnerability_id=crit.id, system_id=other.id, team_id=team_b.id, status="Open",
-                    sla_due_at=_now() - timedelta(days=5)),
-        ])
+        db.session.add_all(
+            [
+                Finding(
+                    vulnerability_id=crit.id,
+                    system_id=web.id,
+                    team_id=team_a.id,
+                    status="Open",
+                    sla_due_at=_now() - timedelta(days=2),
+                    package_name="libfoo",
+                    first_seen_at=_now() - timedelta(days=9),
+                ),
+                Finding(
+                    vulnerability_id=low.id,
+                    system_id=web.id,
+                    team_id=team_a.id,
+                    status="In Progress",
+                    sla_due_at=_now() - timedelta(days=1),
+                    risk_accepted=True,
+                    risk_accepted_until=_now() + timedelta(days=20),
+                    risk_acceptance_reason="internal only",
+                ),
+                Finding(
+                    vulnerability_id=crit.id,
+                    system_id=img.id,
+                    team_id=team_a.id,
+                    status="Resolved",
+                    resolved_at=_now() - timedelta(days=1),
+                ),
+                Finding(
+                    vulnerability_id=crit.id,
+                    system_id=other.id,
+                    team_id=team_b.id,
+                    status="Open",
+                    sla_due_at=_now() - timedelta(days=5),
+                ),
+            ]
+        )
         db.session.commit()
         ids = {"team_a": team_a.id, "team_b": team_b.id, "web": web.id}
     analyst = user_factory(role="Analyst")
@@ -139,7 +173,9 @@ def test_executive_summary_counts_the_users_findings(app, world):
 def test_catalog_export_carries_finding_numbers(client, auth_header, world):
     h = auth_header(world["analyst"])
     resp = client.get("/api/reports/vulnerabilities/export?format=csv", headers=h)
-    rows = {r["cve_id"]: r for r in csv.DictReader(io.StringIO(_download(client, h, resp.get_json()["artifact"]).decode()))}
+    rows = {
+        r["cve_id"]: r for r in csv.DictReader(io.StringIO(_download(client, h, resp.get_json()["artifact"]).decode()))
+    }
     # Team Bravo's open finding on CVE-2099-4001 is not counted for this analyst.
     assert rows["CVE-2099-4001"]["open_findings"] == "1"
     assert rows["CVE-2099-4001"]["affected_systems"] == "1"
@@ -160,15 +196,22 @@ def test_catalog_export_carries_finding_numbers(client, auth_header, world):
 
 def test_findings_schedule_is_scoped_to_its_creator(app, client, auth_header, world, monkeypatch):
     with app.app_context():
-        schedule = ReportSchedule(name="weekly findings", report_type="findings", recipient="me@example.com",
-                                  recipients_json=["me@example.com"], created_by=world["analyst"].id,
-                                  team_id=world["team_a"])
+        schedule = ReportSchedule(
+            name="weekly findings",
+            report_type="findings",
+            recipient="me@example.com",
+            recipients_json=["me@example.com"],
+            created_by=world["analyst"].id,
+            team_id=world["team_a"],
+        )
         db.session.add(schedule)
         db.session.commit()
         schedule_id = schedule.id
     captured = {}
-    monkeypatch.setattr("backend.api.report_schedules._deliver_report",
-                        lambda schedule, content: captured.update(content=content) or {"ok": True})
+    monkeypatch.setattr(
+        "backend.api.report_schedules._deliver_report",
+        lambda schedule, content: captured.update(content=content) or {"ok": True},
+    )
     resp = client.post(f"/api/reports/schedules/{schedule_id}/run", headers=auth_header(world["analyst"]))
     assert resp.status_code == 200, resp.get_json()
     assert "web-alpha-01" in captured["content"] and "db-bravo-01" not in captured["content"]
@@ -176,9 +219,11 @@ def test_findings_schedule_is_scoped_to_its_creator(app, client, auth_header, wo
 
 
 def test_findings_template_defaults_to_finding_columns(client, auth_header, world):
-    resp = client.post("/api/reports/templates", json={"name": "Findings", "report_type": "findings",
-                                                         "recipient": "me@example.com"},
-                       headers=auth_header(world["analyst"]))
+    resp = client.post(
+        "/api/reports/templates",
+        json={"name": "Findings", "report_type": "findings", "recipient": "me@example.com"},
+        headers=auth_header(world["analyst"]),
+    )
     assert resp.status_code == 201, resp.get_json()
     assert "system" in resp.get_json()["fields"] and "sla_state" in resp.get_json()["fields"]
 
@@ -194,6 +239,7 @@ def test_search_finds_systems_and_findings_within_team(app, client, auth_header,
     # Comments on a finding make it findable.
     with app.app_context():
         from backend.models import FindingComment
+
         fid = Finding.query.filter_by(system_id=world["web"], status="Open").first().id
         db.session.add(FindingComment(finding_id=fid, author_id=world["analyst"].id, body="vendor ticket ZX-4411"))
         db.session.commit()

@@ -1,5 +1,6 @@
 """List filters added in v3.x: product, SLA state (findings since v4), EPSS, date ranges, and
 literal (escaped) search; plus the per-product counts on the products list."""
+
 from datetime import date, datetime, timedelta, timezone
 
 from backend.database import db
@@ -25,7 +26,9 @@ def _link(vuln_id, version_id):
     db.session.add(VulnerabilityVersion(vulnerability_id=vuln_id, product_version_id=version_id))
 
 
-def test_product_filter_matches_any_version(app, client, admin_user, auth_header, sample_vulnerabilities, sample_product_version):
+def test_product_filter_matches_any_version(
+    app, client, admin_user, auth_header, sample_vulnerabilities, sample_product_version
+):
     product, version = sample_product_version
     with app.app_context():
         v2 = ProductVersion(product_id=product.id, version="2.0.0")
@@ -64,19 +67,22 @@ def test_finding_sla_state_filter_agrees_with_finding_sla_state(app, client, adm
         c.sla_due_at = NOW - timedelta(days=5)  # resolved -> met
         vuln_id, team_id = a.vulnerability_id, a.team_id
         extra = [
-            dict(sla_due_at=NOW - timedelta(days=1), risk_accepted=True,
-                 risk_accepted_until=NOW + timedelta(days=30)),                         # accepted
-            dict(sla_due_at=NOW + timedelta(days=60)),                                  # on track
-            dict(sla_due_at=None),                                                      # no due date
-            dict(sla_due_at=NOW - timedelta(days=1), risk_accepted=True,
-                 risk_accepted_until=NOW - timedelta(hours=1)),                         # lapsed acceptance
+            dict(
+                sla_due_at=NOW - timedelta(days=1), risk_accepted=True, risk_accepted_until=NOW + timedelta(days=30)
+            ),  # accepted
+            dict(sla_due_at=NOW + timedelta(days=60)),  # on track
+            dict(sla_due_at=None),  # no due date
+            dict(
+                sla_due_at=NOW - timedelta(days=1), risk_accepted=True, risk_accepted_until=NOW - timedelta(hours=1)
+            ),  # lapsed acceptance
         ]
         for idx, fields in enumerate(extra):
             system = System(name=f"sla-{idx}", system_type="host", identifier=f"sla-{idx}", team_id=team_id)
             db.session.add(system)
             db.session.flush()
-            db.session.add(Finding(vulnerability_id=vuln_id, system_id=system.id, team_id=team_id,
-                                   status="Open", **fields))
+            db.session.add(
+                Finding(vulnerability_id=vuln_id, system_id=system.id, team_id=team_id, status="Open", **fields)
+            )
         db.session.commit()
         expected = {}
         for f in Finding.query.all():
@@ -126,8 +132,11 @@ def test_epss_and_date_filters(app, client, admin_user, auth_header, sample_vuln
 
 def test_search_treats_wildcards_literally(app, client, admin_user, auth_header, sample_vulnerabilities):
     with app.app_context():
-        db.session.add(Vulnerability(cve_id="CVE-2026-3010", title="100% CPU in parser_core",
-                                     severity="Low", created_by=admin_user.id))
+        db.session.add(
+            Vulnerability(
+                cve_id="CVE-2026-3010", title="100% CPU in parser_core", severity="Low", created_by=admin_user.id
+            )
+        )
         db.session.commit()
     h = auth_header(admin_user)
     assert _ids(client, h, "search=_") == {"CVE-2026-3010"}
@@ -135,13 +144,17 @@ def test_search_treats_wildcards_literally(app, client, admin_user, auth_header,
     assert _ids(client, h, "search=vulnerability") == {"CVE-2026-3001", "CVE-2026-3002", "CVE-2026-3003"}
 
 
-def test_products_list_carries_component_and_open_counts(app, client, admin_user, auth_header, sample_vulnerabilities, sample_product_version):
+def test_products_list_carries_component_and_open_counts(
+    app, client, admin_user, auth_header, sample_vulnerabilities, sample_product_version
+):
     product, version = sample_product_version
     with app.app_context():
-        db.session.add_all([
-            SoftwareComponent(product_version_id=version.id, name="openssl", version="3.0.0", ecosystem="generic"),
-            SoftwareComponent(product_version_id=version.id, name="zlib", version="1.3", ecosystem="generic"),
-        ])
+        db.session.add_all(
+            [
+                SoftwareComponent(product_version_id=version.id, name="openssl", version="3.0.0", ecosystem="generic"),
+                SoftwareComponent(product_version_id=version.id, name="zlib", version="1.3", ecosystem="generic"),
+            ]
+        )
         v2 = ProductVersion(product_id=product.id, version="2.0.0")
         db.session.add(v2)
         db.session.flush()

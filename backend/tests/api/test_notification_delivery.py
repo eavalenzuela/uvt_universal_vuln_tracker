@@ -7,7 +7,12 @@ from backend.services.team_scope import add_membership, ensure_default_team
 
 def _make_user(app, role="Admin"):
     with app.app_context():
-        u = User(username=f"u_{role.lower()}", email=f"{role.lower()}@example.com", password_hash=hash_password("pw"), role=role)
+        u = User(
+            username=f"u_{role.lower()}",
+            email=f"{role.lower()}@example.com",
+            password_hash=hash_password("pw"),
+            role=role,
+        )
         db.session.add(u)
         db.session.flush()
         add_membership(u.id, ensure_default_team().id)  # an Admin's assignment
@@ -30,7 +35,9 @@ def _seed_delivery_log(app, admin, *, success=False):
     about the finding (deliveries are about findings since v4)."""
     _seed_counter["n"] += 1
     with app.app_context():
-        vuln = Vulnerability(cve_id=f"CVE-2026-7{_seed_counter['n']:03d}", title="Test", severity="High", created_by=admin.id)
+        vuln = Vulnerability(
+            cve_id=f"CVE-2026-7{_seed_counter['n']:03d}", title="Test", severity="High", created_by=admin.id
+        )
         db.session.add(vuln)
         db.session.flush()
         team_id = ensure_default_team().id

@@ -20,19 +20,19 @@ def _scope_delivery_query(query):
     ids = team_ids_for_user(user)
     if not ids:
         return query.filter(False)
-    return query.join(
-        NotificationRule, NotificationDeliveryLog.rule_id == NotificationRule.id
-    ).filter(NotificationRule.team_id.in_(ids))
+    return query.join(NotificationRule, NotificationDeliveryLog.rule_id == NotificationRule.id).filter(
+        NotificationRule.team_id.in_(ids)
+    )
 
 
 def _get_delivery_or_404(attempt_id: int) -> NotificationDeliveryLog:
     from flask import abort
-    row = _scope_delivery_query(NotificationDeliveryLog.query).filter(
-        NotificationDeliveryLog.id == attempt_id
-    ).first()
+
+    row = _scope_delivery_query(NotificationDeliveryLog.query).filter(NotificationDeliveryLog.id == attempt_id).first()
     if row is None:
         abort(404)
     return row
+
 
 bp = Blueprint("notification_delivery_api", __name__, url_prefix="/api")
 
@@ -45,12 +45,16 @@ def _retry_count_for(row: NotificationDeliveryLog) -> int:
     if row.success:
         return 0
 
-    previous = NotificationDeliveryLog.query.filter(
-        NotificationDeliveryLog.id <= row.id,
-        NotificationDeliveryLog.rule_id == row.rule_id,
-        NotificationDeliveryLog.vulnerability_id == row.vulnerability_id,
-        NotificationDeliveryLog.event_type == row.event_type,
-    ).order_by(NotificationDeliveryLog.id.desc()).all()
+    previous = (
+        NotificationDeliveryLog.query.filter(
+            NotificationDeliveryLog.id <= row.id,
+            NotificationDeliveryLog.rule_id == row.rule_id,
+            NotificationDeliveryLog.vulnerability_id == row.vulnerability_id,
+            NotificationDeliveryLog.event_type == row.event_type,
+        )
+        .order_by(NotificationDeliveryLog.id.desc())
+        .all()
+    )
 
     count = 0
     for attempt in previous:
@@ -184,12 +188,18 @@ def _retry_or_replay(*, log_row: NotificationDeliveryLog, action: str, guard_fai
     if rule is None or finding is None:
         raise ValidationError(
             "Only deliveries about an existing finding and rule can be sent again",
-            field="attempt_id", status_code=409,
+            field="attempt_id",
+            status_code=409,
         )
-    log = deliver_once(rule, finding, log_row.event_type, {
-        "source_attempt_id": log_row.id,
-        "operator_action": action,
-    })
+    log = deliver_once(
+        rule,
+        finding,
+        log_row.event_type,
+        {
+            "source_attempt_id": log_row.id,
+            "operator_action": action,
+        },
+    )
     return {"ok": True, "attempts": 1, "latest_attempt_id": log.id, "delivered": bool(log.success)}
 
 
@@ -313,4 +323,3 @@ def replay_delivery_attempt(attempt_id: int):
     )
     db.session.commit()
     return jsonify(result)
-

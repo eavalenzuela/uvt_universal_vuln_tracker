@@ -82,7 +82,8 @@ def update_my_preferences():
     if "theme" in data:
         if data["theme"] not in _ALLOWED_THEMES:
             return error_response(
-                f"theme must be one of {sorted(_ALLOWED_THEMES)}", field="theme",
+                f"theme must be one of {sorted(_ALLOWED_THEMES)}",
+                field="theme",
             )
         prefs.theme = data["theme"]
 
@@ -109,7 +110,9 @@ def update_my_preferences():
         value = data["default_vuln_filter_id"]
         if value is not None:
             if not isinstance(value, int):
-                return error_response("default_vuln_filter_id must be an integer or null", field="default_vuln_filter_id")
+                return error_response(
+                    "default_vuln_filter_id must be an integer or null", field="default_vuln_filter_id"
+                )
             filt = db.session.get(SavedVulnerabilityFilter, value)
             if filt is None or filt.owner_id != request.user.id:
                 return error_response("filter not found", field="default_vuln_filter_id", status_code=404)
@@ -119,7 +122,9 @@ def update_my_preferences():
         value = data["default_dashboard_preset_id"]
         if value is not None:
             if not isinstance(value, int):
-                return error_response("default_dashboard_preset_id must be an integer or null", field="default_dashboard_preset_id")
+                return error_response(
+                    "default_dashboard_preset_id must be an integer or null", field="default_dashboard_preset_id"
+                )
             preset = db.session.get(DashboardLayoutPreset, value)
             if preset is None or preset.owner_id != request.user.id:
                 return error_response("preset not found", field="default_dashboard_preset_id", status_code=404)

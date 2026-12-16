@@ -11,11 +11,20 @@ from ..services.audit import record_audit as _audit
 from ..services.finding_notifications import deliver_once
 from ..services.team_scope import team_scope, current_team_id
 from ..serializers.notification_rule_serializers import rule_json as _rule_json
-from .validation import ValidationError, enum_value, error_response, paginate_query, parse_bool, parse_int, required_string
+from .validation import (
+    ValidationError,
+    enum_value,
+    error_response,
+    paginate_query,
+    parse_bool,
+    parse_int,
+    required_string,
+)
 
 
 def _get_rule_or_404(rule_id: int) -> NotificationRule:
     from flask import abort
+
     scoped = team_scope(
         NotificationRule.query,
         NotificationRule,
@@ -25,6 +34,7 @@ def _get_rule_or_404(rule_id: int) -> NotificationRule:
     if rule is None:
         abort(404)
     return rule
+
 
 bp = Blueprint("notification_rules_api", __name__, url_prefix="/api")
 
@@ -80,7 +90,9 @@ def list_rules():
                 $ref: '#/components/schemas/Error'
     """
     query = team_scope(
-        NotificationRule.query, NotificationRule, getattr(request, "user", None),
+        NotificationRule.query,
+        NotificationRule,
+        getattr(request, "user", None),
     ).order_by(NotificationRule.id.desc())
     try:
         rows, meta = paginate_query(query)
@@ -172,9 +184,13 @@ def create_rule():
     try:
         name = required_string(data, "name")
         adapter = enum_value(data.get("delivery_adapter", "slack"), field="delivery_adapter", options=VALID_ADAPTERS)
-        severity_threshold = enum_value(data.get("severity_threshold", "Medium"), field="severity_threshold", options=VALID_SEVERITIES)
+        severity_threshold = enum_value(
+            data.get("severity_threshold", "Medium"), field="severity_threshold", options=VALID_SEVERITIES
+        )
         frequency_days = parse_int(data.get("frequency_days", 3), field="frequency_days", minimum=1, required=True)
-        escalation_after_days = parse_int(data.get("escalation_after_days", 7), field="escalation_after_days", minimum=0, required=True)
+        escalation_after_days = parse_int(
+            data.get("escalation_after_days", 7), field="escalation_after_days", minimum=0, required=True
+        )
     except ValidationError as exc:
         return error_response(exc.error, field=exc.field, details=exc.details)
 
@@ -298,29 +314,40 @@ def update_rule(rule_id: int):
     if "delivery_adapter" in data:
         adapter = data.get("delivery_adapter")
         if adapter not in VALID_ADAPTERS:
-            return error_response(f"delivery_adapter must be one of {sorted(VALID_ADAPTERS)}", field="delivery_adapter", details={"allowed": sorted(VALID_ADAPTERS)})
+            return error_response(
+                f"delivery_adapter must be one of {sorted(VALID_ADAPTERS)}",
+                field="delivery_adapter",
+                details={"allowed": sorted(VALID_ADAPTERS)},
+            )
         rule.delivery_adapter = adapter
 
     if "severity_threshold" in data:
         severity_threshold = data.get("severity_threshold")
         if severity_threshold not in VALID_SEVERITIES:
-            return error_response(f"severity_threshold must be one of {sorted(VALID_SEVERITIES)}", field="severity_threshold", details={"allowed": sorted(VALID_SEVERITIES)})
+            return error_response(
+                f"severity_threshold must be one of {sorted(VALID_SEVERITIES)}",
+                field="severity_threshold",
+                details={"allowed": sorted(VALID_SEVERITIES)},
+            )
         rule.severity_threshold = severity_threshold
 
     for field in ["is_enabled", "notify_on_status_change", "notify_on_assignment_change"]:
         if field in data:
             setattr(rule, field, bool(data.get(field)))
 
-
     if "frequency_days" in data:
         try:
-            rule.frequency_days = parse_int(data.get("frequency_days") or 1, field="frequency_days", minimum=1, required=True)
+            rule.frequency_days = parse_int(
+                data.get("frequency_days") or 1, field="frequency_days", minimum=1, required=True
+            )
         except ValidationError as exc:
             return error_response(exc.error, field=exc.field, details=exc.details)
 
     if "escalation_after_days" in data:
         try:
-            rule.escalation_after_days = parse_int(data.get("escalation_after_days") or 0, field="escalation_after_days", minimum=0, required=True)
+            rule.escalation_after_days = parse_int(
+                data.get("escalation_after_days") or 0, field="escalation_after_days", minimum=0, required=True
+            )
         except ValidationError as exc:
             return error_response(exc.error, field=exc.field, details=exc.details)
 
@@ -537,26 +564,29 @@ def list_delivery_logs():
     user = getattr(request, "user", None)
     if user is not None and user.role != "Admin":
         from ..services.team_scope import team_ids_for_user
+
         ids = team_ids_for_user(user)
         if ids:
-            base = base.join(
-                NotificationRule, NotificationDeliveryLog.rule_id == NotificationRule.id
-            ).filter(NotificationRule.team_id.in_(ids))
+            base = base.join(NotificationRule, NotificationDeliveryLog.rule_id == NotificationRule.id).filter(
+                NotificationRule.team_id.in_(ids)
+            )
         else:
             base = base.filter(False)
     rows = base.order_by(NotificationDeliveryLog.id.desc()).limit(limit).all()
-    return jsonify([
-        {
-            "id": row.id,
-            "rule_id": row.rule_id,
-            "vulnerability_id": row.vulnerability_id,
-            "finding_id": row.finding_id,
-            "event_type": row.event_type,
-            "delivery_adapter": row.delivery_adapter,
-            "success": row.success,
-            "response_payload": row.response_payload,
-            "error_message": row.error_message,
-            "created_at": row.created_at.isoformat() if row.created_at else None,
-        }
-        for row in rows
-    ])
+    return jsonify(
+        [
+            {
+                "id": row.id,
+                "rule_id": row.rule_id,
+                "vulnerability_id": row.vulnerability_id,
+                "finding_id": row.finding_id,
+                "event_type": row.event_type,
+                "delivery_adapter": row.delivery_adapter,
+                "success": row.success,
+                "response_payload": row.response_payload,
+                "error_message": row.error_message,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in rows
+        ]
+    )

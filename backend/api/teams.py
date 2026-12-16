@@ -51,12 +51,11 @@ def _team_json(team: Team, *, include_member_count: bool = False) -> dict:
 # /api/me/teams — list the caller's memberships
 # ---------------------------------------------------------------------------
 
+
 @bp.get("/me/teams")
 @login_required
 def list_my_teams():
-    memberships = (
-        UserTeam.query.filter_by(user_id=request.user.id).all()
-    )
+    memberships = UserTeam.query.filter_by(user_id=request.user.id).all()
     team_ids = [m.team_id for m in memberships]
     teams = {t.id: t for t in Team.query.filter(Team.id.in_(team_ids)).all()} if team_ids else {}
     # login_required runs after the before_request hook that stamps
@@ -93,6 +92,7 @@ def set_my_default_team():
 # ---------------------------------------------------------------------------
 # /api/teams — Admin-only CRUD
 # ---------------------------------------------------------------------------
+
 
 @bp.get("/teams")
 @admin_required
@@ -172,12 +172,14 @@ def delete_team(team_id: int):
     if any(owned.values()):
         return error_response(
             "this team still owns records; move or delete them first",
-            details=owned, status_code=409,
+            details=owned,
+            status_code=409,
         )
 
     # Its notes on shared CVEs go with it (v4.7.1): only its members could
     # read them. Explicit, since SQLite may not enforce the FK cascade.
     from ..models import VulnerabilityComment
+
     VulnerabilityComment.query.filter_by(team_id=team_id).delete(synchronize_session=False)
     db.session.delete(team)
     db.session.commit()
@@ -188,6 +190,7 @@ def delete_team(team_id: int):
 
 def _owned_record_counts(team_id: int) -> dict:
     from ..models import Finding, Product, System, Vulnerability
+
     return {
         "products": Product.query.filter_by(team_id=team_id).count(),
         "systems": System.query.filter_by(team_id=team_id).count(),
@@ -200,6 +203,7 @@ def _owned_record_counts(team_id: int) -> dict:
 # ---------------------------------------------------------------------------
 # Membership management (Admin-only)
 # ---------------------------------------------------------------------------
+
 
 @bp.get("/teams/<int:team_id>/members")
 @admin_required
@@ -245,8 +249,9 @@ def add_team_member(team_id: int):
     db.session.commit()
     _audit("team.add_member", "user_teams", membership.id, new_values={"user_id": user_id, "team_id": team_id})
     db.session.commit()
-    return jsonify({"user_id": user_id, "team_id": team_id, "already_member": False,
-                    "is_default": membership.is_default}), 201
+    return jsonify(
+        {"user_id": user_id, "team_id": team_id, "already_member": False, "is_default": membership.is_default}
+    ), 201
 
 
 @bp.delete("/teams/<int:team_id>/members/<int:user_id>")

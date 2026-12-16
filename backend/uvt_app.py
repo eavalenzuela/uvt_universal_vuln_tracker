@@ -8,7 +8,13 @@ from .database import init_database
 from .logging_config import configure_logging
 from .api import register_api
 from . import models  # ensures all models are registered before create_all()
-from .cli import run_notification_scan_cli, run_plugins_cli, seed_admin, purge_old_data_cli, sync_deployment_findings_cli
+from .cli import (
+    run_notification_scan_cli,
+    run_plugins_cli,
+    seed_admin,
+    purge_old_data_cli,
+    sync_deployment_findings_cli,
+)
 from .auth import enforce_scopes
 from .permissions import audit_route_scopes
 from .plugins import init_plugin_registry
@@ -80,6 +86,7 @@ def create_app():
     # it writes, and the tables it needs may not be there yet.
     if schema_status.ok:
         from .services.team_scope import ensure_default_team
+
         with app.app_context():
             ensure_default_team()
 
@@ -125,9 +132,7 @@ def create_app():
                 "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
             )
         if cfg.auth_cookie_secure:
-            response.headers["Strict-Transport-Security"] = (
-                "max-age=63072000; includeSubDomains"
-            )
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
     # Health endpoint with DB and Redis connectivity checks
@@ -170,6 +175,7 @@ def create_app():
         # Database connectivity
         try:
             from .database import db
+
             db.session.execute(db.text("SELECT 1"))
             checks["database"] = "ok"
         except Exception:
@@ -189,6 +195,7 @@ def create_app():
         if cfg.rate_limit_backend == "redis" or cfg.celery_enabled:
             try:
                 import redis as redis_lib
+
                 r = redis_lib.from_url(cfg.redis_url, socket_timeout=2)
                 r.ping()
                 checks["redis"] = "ok"
@@ -228,6 +235,7 @@ def create_app():
 
     return app
 
+
 def _worker_heartbeat_status(redis_url: str) -> dict:
     from datetime import datetime, timezone
 
@@ -235,6 +243,7 @@ def _worker_heartbeat_status(redis_url: str) -> dict:
 
     try:
         import redis as redis_lib
+
         raw = redis_lib.from_url(redis_url, socket_timeout=2).get(WORKER_HEARTBEAT_KEY)
     except Exception:
         return {"state": "unknown"}
@@ -250,5 +259,4 @@ def _worker_heartbeat_status(redis_url: str) -> dict:
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")),
-            debug=os.getenv("FLASK_ENV") == "development")
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=os.getenv("FLASK_ENV") == "development")

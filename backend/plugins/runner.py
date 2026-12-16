@@ -111,7 +111,13 @@ def _execute_plugin_run(
                 artifacts = result.get("artifacts")
             elif getattr(plugin, "artifact_descriptors", None):
                 artifacts = [vars(item) for item in plugin.artifact_descriptors]
-            save_plugin_run_result(run, status="success", finished_at=datetime.now(timezone.utc), stats=stats, artifact_descriptors=artifacts)
+            save_plugin_run_result(
+                run,
+                status="success",
+                finished_at=datetime.now(timezone.utc),
+                stats=stats,
+                artifact_descriptors=artifacts,
+            )
         except Exception as exc:  # noqa: BLE001 - record plugin errors and continue
             logger.exception("Plugin run failed for %s", plugin_id)
             save_plugin_run_result(
@@ -134,11 +140,13 @@ def enqueue_plugin_run(
     # Use Celery when enabled; fall back to ThreadPoolExecutor
     if app.config.get("CELERY_ENABLED"):
         from ..tasks import run_plugin_task
+
         result = run_plugin_task.apply_async(
             kwargs={"run_id": run.id, "plugin_id": plugin_id, "config": config},
         )
         run.celery_task_id = result.id
         from ..database import db
+
         db.session.commit()
     else:
         get_plugin_run_executor().submit(

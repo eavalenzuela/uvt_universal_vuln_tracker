@@ -88,7 +88,7 @@ class _V1AliasMiddleware:
     def __call__(self, environ, start_response):
         path = environ.get("PATH_INFO", "")
         if path.startswith(self._PREFIX):
-            environ["PATH_INFO"] = "/api/" + path[len(self._PREFIX):]
+            environ["PATH_INFO"] = "/api/" + path[len(self._PREFIX) :]
             environ["uvt.api_version"] = "v1"
         return self._wsgi_app(environ, start_response)
 

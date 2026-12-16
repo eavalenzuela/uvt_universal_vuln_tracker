@@ -1,4 +1,5 @@
 """v4.14.0: imports in bulk, dashboard counts in SQL, exports streamed and queued."""
+
 from __future__ import annotations
 
 import csv
@@ -36,15 +37,34 @@ def test_import_batches_and_keeps_its_records(app, admin_user):
 
     with app.app_context():
         team = ensure_default_team()
-        items = [NormalizedVuln(cve_id=f"CVE-2099-{i % 5:04d}", title=f"Bug {i % 5}", severity="High",
-                                package_name="libx", asset=AssetRef(system_type="host", hostname=f"h{i // 5}"))
-                 for i in range(60)]
+        items = [
+            NormalizedVuln(
+                cve_id=f"CVE-2099-{i % 5:04d}",
+                title=f"Bug {i % 5}",
+                severity="High",
+                package_name="libx",
+                asset=AssetRef(system_type="host", hostname=f"h{i // 5}"),
+            )
+            for i in range(60)
+        ]
         # The same CVE on the same host twice in one import, and one the
         # scanner then reports fixed, later in the same file.
-        items.append(NormalizedVuln(cve_id="CVE-2099-0000", title="Bug 0", severity="High",
-                                    asset=AssetRef(system_type="host", hostname="h0")))
-        items.append(NormalizedVuln(cve_id="CVE-2099-0001", title="Bug 1", state="resolved",
-                                    asset=AssetRef(system_type="host", hostname="h1")))
+        items.append(
+            NormalizedVuln(
+                cve_id="CVE-2099-0000",
+                title="Bug 0",
+                severity="High",
+                asset=AssetRef(system_type="host", hostname="h0"),
+            )
+        )
+        items.append(
+            NormalizedVuln(
+                cve_id="CVE-2099-0001",
+                title="Bug 1",
+                state="resolved",
+                asset=AssetRef(system_type="host", hostname="h1"),
+            )
+        )
         counter = _Statements()
         event.listen(db.engine, "before_cursor_execute", counter)
         old_chunk = finding_ingest._CHUNK
@@ -63,8 +83,12 @@ def test_import_batches_and_keeps_its_records(app, admin_user):
         creates = AuditLog.query.filter_by(action="finding.create").all()
         assert len(creates) == 60 and all(a.record_id for a in creates)
         assert AuditLog.query.filter_by(action="finding.resolved_at_source").count() == 1
-        resolved = (Finding.query.join(Vulnerability).join(System)
-                    .filter(Vulnerability.cve_id == "CVE-2099-0001", System.identifier == "h1").one())
+        resolved = (
+            Finding.query.join(Vulnerability)
+            .join(System)
+            .filter(Vulnerability.cve_id == "CVE-2099-0001", System.identifier == "h1")
+            .one()
+        )
         assert resolved.status == "Resolved"
         assert all(f.sla_due_at for f in Finding.query)
         # Was ~12 statements a result (~750 here); now mostly per vulnerability
@@ -91,21 +115,27 @@ def test_dashboard_counts_match_the_findings(app, client, auth_header, admin_use
         team = ensure_default_team()
         analyst = User(username="ana", email="ana@example.invalid", role="Analyst", password_hash="x")
         db.session.add(analyst)
-        vulns = [Vulnerability(title=f"V{i}", cve_id=f"CVE-2098-{i:04d}", severity=sev)
-                 for i, sev in enumerate(["Critical", "High", "Low", "Medium", None])]
+        vulns = [
+            Vulnerability(title=f"V{i}", cve_id=f"CVE-2098-{i:04d}", severity=sev)
+            for i, sev in enumerate(["Critical", "High", "Low", "Medium", None])
+        ]
         systems = [System(name=f"s{i}", system_type="host", identifier=f"s{i}", team_id=team.id) for i in range(3)]
         db.session.add_all(vulns + systems)
         db.session.flush()
         rows = []
         for i, v in enumerate(vulns):
             for j, s in enumerate(systems):
-                rows.append(Finding(
-                    vulnerability_id=v.id, system_id=s.id, team_id=team.id,
-                    status=["Open", "In Progress", "Resolved"][(i + j) % 3],
-                    severity_override="Critical" if (i, j) == (2, 1) else None,
-                    assigned_to=[None, admin_user.id, analyst.id][j],
-                    updated_at=now - timedelta(days=i + j * 7),
-                ))
+                rows.append(
+                    Finding(
+                        vulnerability_id=v.id,
+                        system_id=s.id,
+                        team_id=team.id,
+                        status=["Open", "In Progress", "Resolved"][(i + j) % 3],
+                        severity_override="Critical" if (i, j) == (2, 1) else None,
+                        assigned_to=[None, admin_user.id, analyst.id][j],
+                        updated_at=now - timedelta(days=i + j * 7),
+                    )
+                )
         db.session.add_all(rows)
         db.session.commit()
         user = db.session.get(User, admin_user.id)
@@ -117,8 +147,11 @@ def test_dashboard_counts_match_the_findings(app, client, auth_header, admin_use
                 sev = _effective(f)
                 expect_sev[sev] = expect_sev.get(sev, 0) + 1
                 expect_status[f.status] = expect_status.get(f.status, 0) + 1
-                key = {"Severity": sev, "Status": f.status,
-                       "Assignee": f.assignee.username if f.assignee else "Unassigned"}[group_by]
+                key = {
+                    "Severity": sev,
+                    "Status": f.status,
+                    "Assignee": f.assignee.username if f.assignee else "Unassigned",
+                }[group_by]
                 expect_group[key] = expect_group.get(key, 0) + 1
             assert agg["total"] == 15
             assert agg["by_severity"] == expect_sev
@@ -160,14 +193,18 @@ def test_csv_exports_go_to_the_worker_when_there_is_one(app, client, auth_header
     try:
         resp = client.get("/api/reports/findings/export?format=csv", headers=headers)
         assert resp.status_code == 202
-        final = client.get(f"/api/reports/artifacts/{resp.get_json()['artifact']['id']}", headers=headers).get_json()["artifact"]
+        final = client.get(f"/api/reports/artifacts/{resp.get_json()['artifact']['id']}", headers=headers).get_json()[
+            "artifact"
+        ]
         assert final["status"] == "ready" and final["format"] == "csv" and final["content_type"] == "text/csv"
         body = client.get(final["download_url"], headers=headers).get_data(as_text=True)
         assert len(list(csv.DictReader(io.StringIO(body)))) == len(sample_findings)
 
         resp = client.get("/api/reports/vulnerabilities/export?format=json", headers=headers)
         assert resp.status_code == 202
-        final = client.get(f"/api/reports/artifacts/{resp.get_json()['artifact']['id']}", headers=headers).get_json()["artifact"]
+        final = client.get(f"/api/reports/artifacts/{resp.get_json()['artifact']['id']}", headers=headers).get_json()[
+            "artifact"
+        ]
         assert final["status"] == "ready"
         assert isinstance(json.loads(client.get(final["download_url"], headers=headers).get_data()), list)
 

@@ -35,6 +35,7 @@ class _RequestIdFilter(logging.Filter):
 def _has_request_context():
     try:
         from flask import has_request_context
+
         return has_request_context()
     except Exception:
         return False

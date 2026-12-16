@@ -31,6 +31,7 @@ Inspector network reachability) become advisories keyed by type/control, so
 repeated detections on one resource are one finding; the occurrence-specific
 title/description goes on the finding's details.
 """
+
 from __future__ import annotations
 
 import json
@@ -47,8 +48,12 @@ class AwsPayloadError(ValueError):
 
 _CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
 _LABEL_SEVERITY = {
-    "CRITICAL": "Critical", "HIGH": "High", "MEDIUM": "Medium", "LOW": "Low",
-    "INFORMATIONAL": "None", "UNTRIAGED": "Medium",
+    "CRITICAL": "Critical",
+    "HIGH": "High",
+    "MEDIUM": "Medium",
+    "LOW": "Low",
+    "INFORMATIONAL": "None",
+    "UNTRIAGED": "Medium",
 }
 
 
@@ -98,11 +103,22 @@ def _lambda_arn(arn: str) -> str:
     return ":".join(parts[:7]) if len(parts) > 7 else arn
 
 
-def ecr_asset(*, account: str | None, repository: str, digest: str | None, tags=(), region: str | None = None,
-              arn: str | None = None) -> AssetRef:
+def ecr_asset(
+    *,
+    account: str | None,
+    repository: str,
+    digest: str | None,
+    tags=(),
+    region: str | None = None,
+    arn: str | None = None,
+) -> AssetRef:
     tags = [t for t in (tags or []) if t]
     uri = f"{account}.dkr.ecr.{region}.amazonaws.com/{repository}" if account and region else repository
-    ident = f"ecr:{account or 'unknown'}/{repository}@{digest}" if digest else f"ecr:{account or 'unknown'}/{repository}:{tags[0] if tags else 'latest'}"
+    ident = (
+        f"ecr:{account or 'unknown'}/{repository}@{digest}"
+        if digest
+        else f"ecr:{account or 'unknown'}/{repository}:{tags[0] if tags else 'latest'}"
+    )
     short = digest.split(":")[-1][:12] if digest else None
     label = f"{repository}:{tags[0]}" if tags else repository
     return AssetRef(
@@ -110,8 +126,11 @@ def ecr_asset(*, account: str | None, repository: str, digest: str | None, tags=
         name=f"{label} ({short})" if short else label,
         image_ref=f"{uri}@{digest}" if digest else f"{uri}:{tags[0] if tags else 'latest'}",
         identifier=ident,
-        cloud_provider="aws", cloud_account_id=account, cloud_region=region,
-        cloud_resource_type="AwsEcrContainerImage", cloud_resource_id=arn,
+        cloud_provider="aws",
+        cloud_account_id=account,
+        cloud_region=region,
+        cloud_resource_type="AwsEcrContainerImage",
+        cloud_resource_id=arn,
     )
 
 
@@ -129,7 +148,9 @@ def _envelope(payload: Any, *, list_keys: tuple[str, ...], single_marker) -> lis
             return [p for p in payload[key] if isinstance(p, Mapping)]
     if single_marker(payload):
         return [payload]
-    raise AwsPayloadError(f"no findings found (expected one of {', '.join(list_keys)}, an EventBridge event, or a finding)")
+    raise AwsPayloadError(
+        f"no findings found (expected one of {', '.join(list_keys)}, an EventBridge event, or a finding)"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -157,8 +178,14 @@ def asff_asset(resource: Mapping, *, account: str | None, region: str | None) ->
     if rtype == "AwsEcrContainerImage":
         d = details.get("AwsEcrContainerImage") or {}
         repo = d.get("RepositoryName") or _arn_tail(rid)
-        return ecr_asset(account=d.get("RegistryId") or account, repository=repo, digest=d.get("ImageDigest"),
-                         tags=d.get("ImageTags") or [], region=region, arn=rid)
+        return ecr_asset(
+            account=d.get("RegistryId") or account,
+            repository=repo,
+            digest=d.get("ImageDigest"),
+            tags=d.get("ImageTags") or [],
+            region=region,
+            arn=rid,
+        )
     ident = rid
     name = _arn_tail(rid)
     hostname = None
@@ -174,9 +201,15 @@ def asff_asset(resource: Mapping, *, account: str | None, region: str | None) ->
         name = _arn_tail(ident)
     return AssetRef(
         system_type=_ASFF_SYSTEM_TYPES.get(rtype, "cloud_resource"),
-        name=name, hostname=hostname, ip_addresses=ips, identifier=ident,
-        cloud_provider="aws", cloud_account_id=account, cloud_region=region,
-        cloud_resource_type=rtype, cloud_resource_id=rid if rid.startswith("arn:") else ident,
+        name=name,
+        hostname=hostname,
+        ip_addresses=ips,
+        identifier=ident,
+        cloud_provider="aws",
+        cloud_account_id=account,
+        cloud_region=region,
+        cloud_resource_type=rtype,
+        cloud_resource_id=rid if rid.startswith("arn:") else ident,
     )
 
 
@@ -191,8 +224,9 @@ def _asff_state(finding: Mapping) -> str | None:
 
 
 def parse_securityhub(payload: Any) -> Iterable[NormalizedVuln]:
-    findings = _envelope(payload, list_keys=("Findings", "findings"),
-                         single_marker=lambda p: "SchemaVersion" in p and "Resources" in p)
+    findings = _envelope(
+        payload, list_keys=("Findings", "findings"), single_marker=lambda p: "SchemaVersion" in p and "Resources" in p
+    )
     for f in findings:
         state = _asff_state(f)
         if state is None:
@@ -201,8 +235,18 @@ def parse_securityhub(payload: Any) -> Iterable[NormalizedVuln]:
         severity = _LABEL_SEVERITY.get(str((f.get("Severity") or {}).get("Label") or "").upper())
         title = (f.get("Title") or "").strip()
         description = f.get("Description")
-        product = f.get("ProductName") or (f.get("ProductFields") or {}).get("aws/securityhub/ProductName") or "Security Hub"
-        assets = [a for a in (asff_asset(r, account=account, region=region) for r in f.get("Resources") or [] if isinstance(r, Mapping)) if a]
+        product = (
+            f.get("ProductName") or (f.get("ProductFields") or {}).get("aws/securityhub/ProductName") or "Security Hub"
+        )
+        assets = [
+            a
+            for a in (
+                asff_asset(r, account=account, region=region)
+                for r in f.get("Resources") or []
+                if isinstance(r, Mapping)
+            )
+            if a
+        ]
         if not assets:
             continue
         finding_id = f.get("Id")
@@ -217,15 +261,23 @@ def parse_securityhub(payload: Any) -> Iterable[NormalizedVuln]:
                     pkg = next((p for p in v.get("VulnerablePackages") or [] if isinstance(p, Mapping)), {})
                     cvss = next((c for c in v.get("Cvss") or [] if isinstance(c, Mapping)), {})
                     yield NormalizedVuln(
-                        cve_id=cve, title=(title if cve else vid) or vid, description=description,
-                        severity=severity, cvss_score=_float(cvss.get("BaseScore")),
-                        cvss_vector=cvss.get("BaseVector"), cvss_version=cvss.get("Version"),
+                        cve_id=cve,
+                        title=(title if cve else vid) or vid,
+                        description=description,
+                        severity=severity,
+                        cvss_score=_float(cvss.get("BaseScore")),
+                        cvss_vector=cvss.get("BaseVector"),
+                        cvss_version=cvss.get("Version"),
                         references=tuple(v.get("ReferenceUrls") or ()) or None,
                         published_date=_date(v.get("VendorCreatedAt")),
                         raw_payload={"product": product, "finding_id": finding_id, "generator": f.get("GeneratorId")},
-                        asset=asset, package_name=pkg.get("Name"), installed_version=pkg.get("Version"),
-                        fixed_version=pkg.get("FixedInVersion"), location=pkg.get("FilePath"),
-                        source_ref=finding_id, state=state,
+                        asset=asset,
+                        package_name=pkg.get("Name"),
+                        installed_version=pkg.get("Version"),
+                        fixed_version=pkg.get("FixedInVersion"),
+                        location=pkg.get("FilePath"),
+                        source_ref=finding_id,
+                        state=state,
                     )
                 continue
             if severity == "None" and state == "open":
@@ -239,16 +291,21 @@ def parse_securityhub(payload: Any) -> Iterable[NormalizedVuln]:
             else:
                 key = title or str(f.get("GeneratorId") or "Security Hub finding")
             yield NormalizedVuln(
-                cve_id=None, title=key[:255], severity=severity,
+                cve_id=None,
+                title=key[:255],
+                severity=severity,
                 raw_payload={"product": product, "finding_id": finding_id, "types": types},
-                asset=asset, details=f"{title}\n\n{description or ''}".strip() or None,
-                source_ref=finding_id, state=state,
+                asset=asset,
+                details=f"{title}\n\n{description or ''}".strip() or None,
+                source_ref=finding_id,
+                state=state,
             )
 
 
 # ---------------------------------------------------------------------------
 # GuardDuty
 # ---------------------------------------------------------------------------
+
 
 def _guardduty_severity(value: Any) -> str:
     score = _float(value) or 0.0
@@ -273,9 +330,16 @@ def guardduty_asset(resource: Mapping, *, account: str | None, region: str | Non
                 if _g(nic, key):
                     ips.append(_g(nic, key))
         arn = _ec2_arn(iid, region, account)
-        return AssetRef(system_type="vm", name=iid, hostname=_g(instance, "PrivateDnsName") or None,
-                        ip_addresses=tuple(ips[:10]), identifier=arn, cloud_resource_type="AwsEc2Instance",
-                        cloud_resource_id=arn, **base)
+        return AssetRef(
+            system_type="vm",
+            name=iid,
+            hostname=_g(instance, "PrivateDnsName") or None,
+            ip_addresses=tuple(ips[:10]),
+            identifier=arn,
+            cloud_resource_type="AwsEc2Instance",
+            cloud_resource_id=arn,
+            **base,
+        )
     ecs = _g(resource, "EcsClusterDetails")
     if rtype == "ECSCluster" and isinstance(ecs, Mapping):
         cluster_arn = _g(ecs, "Arn")
@@ -285,41 +349,88 @@ def guardduty_asset(resource: Mapping, *, account: str | None, region: str | Non
         if isinstance(group, str) and group.startswith("service:") and cluster_name:
             service = group.split(":", 1)[1]
             arn = f"arn:aws:ecs:{region}:{account}:service/{cluster_name}/{service}"
-            return AssetRef(system_type="service", name=f"{cluster_name}/{service}", identifier=arn,
-                            cloud_resource_type="AwsEcsService", cloud_resource_id=arn, **base)
+            return AssetRef(
+                system_type="service",
+                name=f"{cluster_name}/{service}",
+                identifier=arn,
+                cloud_resource_type="AwsEcsService",
+                cloud_resource_id=arn,
+                **base,
+            )
         if cluster_arn:
-            return AssetRef(system_type="cloud_resource", name=cluster_name, identifier=cluster_arn,
-                            cloud_resource_type="AwsEcsCluster", cloud_resource_id=cluster_arn, **base)
+            return AssetRef(
+                system_type="cloud_resource",
+                name=cluster_name,
+                identifier=cluster_arn,
+                cloud_resource_type="AwsEcsCluster",
+                cloud_resource_id=cluster_arn,
+                **base,
+            )
     eks = _g(resource, "EksClusterDetails")
     if rtype == "EKSCluster" and isinstance(eks, Mapping) and _g(eks, "Arn"):
         arn = _g(eks, "Arn")
-        return AssetRef(system_type="cloud_resource", name=_g(eks, "Name") or _arn_tail(arn), identifier=arn,
-                        cloud_resource_type="AwsEksCluster", cloud_resource_id=arn, **base)
+        return AssetRef(
+            system_type="cloud_resource",
+            name=_g(eks, "Name") or _arn_tail(arn),
+            identifier=arn,
+            cloud_resource_type="AwsEksCluster",
+            cloud_resource_id=arn,
+            **base,
+        )
     buckets = _g(resource, "S3BucketDetails")
     if rtype == "S3Bucket" and isinstance(buckets, list) and buckets and _g(buckets[0], "Arn"):
         arn = _g(buckets[0], "Arn")
-        return AssetRef(system_type="cloud_resource", name=_g(buckets[0], "Name") or _arn_tail(arn), identifier=arn,
-                        cloud_resource_type="AwsS3Bucket", cloud_resource_id=arn, **base)
+        return AssetRef(
+            system_type="cloud_resource",
+            name=_g(buckets[0], "Name") or _arn_tail(arn),
+            identifier=arn,
+            cloud_resource_type="AwsS3Bucket",
+            cloud_resource_id=arn,
+            **base,
+        )
     lam = _g(resource, "LambdaDetails")
     if rtype == "Lambda" and isinstance(lam, Mapping) and _g(lam, "FunctionArn"):
         arn = _lambda_arn(_g(lam, "FunctionArn"))
-        return AssetRef(system_type="service", name=_g(lam, "FunctionName") or _arn_tail(arn), identifier=arn,
-                        cloud_resource_type="AwsLambdaFunction", cloud_resource_id=arn, **base)
+        return AssetRef(
+            system_type="service",
+            name=_g(lam, "FunctionName") or _arn_tail(arn),
+            identifier=arn,
+            cloud_resource_type="AwsLambdaFunction",
+            cloud_resource_id=arn,
+            **base,
+        )
     rds = _g(resource, "RdsDbInstanceDetails")
     if isinstance(rds, Mapping) and _g(rds, "DbInstanceArn"):
         arn = _g(rds, "DbInstanceArn")
-        return AssetRef(system_type="cloud_resource", name=_g(rds, "DbInstanceIdentifier") or _arn_tail(arn),
-                        identifier=arn, cloud_resource_type="AwsRdsDbInstance", cloud_resource_id=arn, **base)
+        return AssetRef(
+            system_type="cloud_resource",
+            name=_g(rds, "DbInstanceIdentifier") or _arn_tail(arn),
+            identifier=arn,
+            cloud_resource_type="AwsRdsDbInstance",
+            cloud_resource_id=arn,
+            **base,
+        )
     key = _g(resource, "AccessKeyDetails")
     if rtype == "AccessKey" and isinstance(key, Mapping):
         user = _g(key, "UserName")
         principal = f"arn:aws:iam::{account}:user/{user}" if user and _g(key, "UserType") in (None, "IAMUser") else None
         ident = principal or f"aws-access-key:{account}:{_g(key, 'AccessKeyId')}"
-        return AssetRef(system_type="cloud_resource", name=user or _g(key, "AccessKeyId"), identifier=ident,
-                        cloud_resource_type="AwsIamAccessKey", cloud_resource_id=principal, **base)
+        return AssetRef(
+            system_type="cloud_resource",
+            name=user or _g(key, "AccessKeyId"),
+            identifier=ident,
+            cloud_resource_type="AwsIamAccessKey",
+            cloud_resource_id=principal,
+            **base,
+        )
     # Unknown resource type: one system per account/region/type.
-    return AssetRef(system_type="cloud_resource", name=f"{rtype} in {account}/{region}",
-                    identifier=f"aws:{account}:{region}:{rtype}", cloud_resource_type=str(rtype), **base)
+    return AssetRef(
+        system_type="cloud_resource",
+        name=f"{rtype} in {account}/{region}",
+        identifier=f"aws:{account}:{region}:{rtype}",
+        cloud_resource_type=str(rtype),
+        **base,
+    )
 
 
 def _guardduty_location(resource: Mapping) -> str | None:
@@ -334,8 +445,11 @@ def _guardduty_location(resource: Mapping) -> str | None:
 
 
 def parse_guardduty(payload: Any) -> Iterable[NormalizedVuln]:
-    findings = _envelope(payload, list_keys=("Findings", "findings"),
-                         single_marker=lambda p: bool(_g(p, "Type")) and isinstance(_g(p, "Resource"), Mapping))
+    findings = _envelope(
+        payload,
+        list_keys=("Findings", "findings"),
+        single_marker=lambda p: bool(_g(p, "Type")) and isinstance(_g(p, "Resource"), Mapping),
+    )
     for f in findings:
         ftype = _g(f, "Type")
         resource = _g(f, "Resource")
@@ -346,11 +460,16 @@ def parse_guardduty(payload: Any) -> Iterable[NormalizedVuln]:
         archived = bool(_g(_g(f, "Service") or {}, "Archived"))
         title, description = _g(f, "Title") or ftype, _g(f, "Description") or ""
         yield NormalizedVuln(
-            cve_id=None, title=f"GuardDuty: {ftype}"[:255], severity=_guardduty_severity(_g(f, "Severity")),
+            cve_id=None,
+            title=f"GuardDuty: {ftype}"[:255],
+            severity=_guardduty_severity(_g(f, "Severity")),
             description=f"Amazon GuardDuty finding type {ftype}.",
             raw_payload={"finding_id": _g(f, "Id"), "arn": _g(f, "Arn"), "type": ftype},
-            asset=asset, details=f"{title}\n\n{description}".strip(), location=_guardduty_location(resource),
-            source_ref=_g(f, "Arn") or _g(f, "Id"), state="resolved" if archived else "open",
+            asset=asset,
+            details=f"{title}\n\n{description}".strip(),
+            location=_guardduty_location(resource),
+            source_ref=_g(f, "Arn") or _g(f, "Id"),
+            state="resolved" if archived else "open",
         )
 
 
@@ -358,8 +477,12 @@ def parse_guardduty(payload: Any) -> Iterable[NormalizedVuln]:
 # Inspector v2 (also ECR enhanced scanning)
 # ---------------------------------------------------------------------------
 
-_INSPECTOR_SYSTEM_TYPES = {"AWS_EC2_INSTANCE": "vm", "AWS_ECR_CONTAINER_IMAGE": "image",
-                           "AWS_LAMBDA_FUNCTION": "service", "AWS_ECR_REPOSITORY": "cloud_resource"}
+_INSPECTOR_SYSTEM_TYPES = {
+    "AWS_EC2_INSTANCE": "vm",
+    "AWS_ECR_CONTAINER_IMAGE": "image",
+    "AWS_LAMBDA_FUNCTION": "service",
+    "AWS_ECR_REPOSITORY": "cloud_resource",
+}
 
 
 def inspector_asset(resource: Mapping, *, account: str | None) -> AssetRef | None:
@@ -371,20 +494,40 @@ def inspector_asset(resource: Mapping, *, account: str | None) -> AssetRef | Non
     if rtype == "AWS_ECR_CONTAINER_IMAGE":
         d = details.get("awsEcrContainerImage") or {}
         registry = d.get("registry") or account
-        return ecr_asset(account=registry, repository=d.get("repositoryName") or _arn_tail(rid),
-                         digest=d.get("imageHash"), tags=d.get("imageTags") or [], region=region,
-                         arn=rid if rid.startswith("arn:") else None)
+        return ecr_asset(
+            account=registry,
+            repository=d.get("repositoryName") or _arn_tail(rid),
+            digest=d.get("imageHash"),
+            tags=d.get("imageTags") or [],
+            region=region,
+            arn=rid if rid.startswith("arn:") else None,
+        )
     if rtype == "AWS_EC2_INSTANCE":
         d = details.get("awsEc2Instance") or {}
         arn = _ec2_arn(rid, region, account)
-        return AssetRef(system_type="vm", name=_arn_tail(arn), ip_addresses=tuple((d.get("ipV4Addresses") or [])[:10]),
-                        operating_system=d.get("platform"), identifier=arn, cloud_provider="aws",
-                        cloud_account_id=account, cloud_region=region, cloud_resource_type="AwsEc2Instance",
-                        cloud_resource_id=arn)
+        return AssetRef(
+            system_type="vm",
+            name=_arn_tail(arn),
+            ip_addresses=tuple((d.get("ipV4Addresses") or [])[:10]),
+            operating_system=d.get("platform"),
+            identifier=arn,
+            cloud_provider="aws",
+            cloud_account_id=account,
+            cloud_region=region,
+            cloud_resource_type="AwsEc2Instance",
+            cloud_resource_id=arn,
+        )
     ident = _lambda_arn(rid) if rtype == "AWS_LAMBDA_FUNCTION" else rid
-    return AssetRef(system_type=_INSPECTOR_SYSTEM_TYPES.get(rtype, "cloud_resource"), name=_arn_tail(ident),
-                    identifier=ident, cloud_provider="aws", cloud_account_id=account, cloud_region=region,
-                    cloud_resource_type=str(rtype or "Other"), cloud_resource_id=ident if ident.startswith("arn:") else None)
+    return AssetRef(
+        system_type=_INSPECTOR_SYSTEM_TYPES.get(rtype, "cloud_resource"),
+        name=_arn_tail(ident),
+        identifier=ident,
+        cloud_provider="aws",
+        cloud_account_id=account,
+        cloud_region=region,
+        cloud_resource_type=str(rtype or "Other"),
+        cloud_resource_id=ident if ident.startswith("arn:") else None,
+    )
 
 
 def _inspector_findings(findings: Iterable[Mapping]) -> Iterable[NormalizedVuln]:
@@ -396,7 +539,11 @@ def _inspector_findings(findings: Iterable[Mapping]) -> Iterable[NormalizedVuln]
         account = f.get("awsAccountId")
         severity = _LABEL_SEVERITY.get(str(f.get("severity") or "").upper())
         title, description = (f.get("title") or "").strip(), f.get("description")
-        assets = [a for a in (inspector_asset(r, account=account) for r in f.get("resources") or [] if isinstance(r, Mapping)) if a]
+        assets = [
+            a
+            for a in (inspector_asset(r, account=account) for r in f.get("resources") or [] if isinstance(r, Mapping))
+            if a
+        ]
         if not assets:
             continue
         arn = f.get("findingArn")
@@ -409,35 +556,50 @@ def _inspector_findings(findings: Iterable[Mapping]) -> Iterable[NormalizedVuln]
                 pkgs = [p for p in pvd.get("vulnerablePackages") or [] if isinstance(p, Mapping)] or [{}]
                 pkg = pkgs[0]
                 yield NormalizedVuln(
-                    cve_id=cve, title=(title if cve else vid) or vid, description=description, severity=severity,
-                    cvss_score=_float(cvss.get("baseScore")), cvss_vector=cvss.get("scoringVector"),
-                    cvss_version=cvss.get("version"), references=tuple(pvd.get("referenceUrls") or ()) or None,
+                    cve_id=cve,
+                    title=(title if cve else vid) or vid,
+                    description=description,
+                    severity=severity,
+                    cvss_score=_float(cvss.get("baseScore")),
+                    cvss_vector=cvss.get("scoringVector"),
+                    cvss_version=cvss.get("version"),
+                    references=tuple(pvd.get("referenceUrls") or ()) or None,
                     published_date=_date(pvd.get("vendorCreatedAt")),
                     raw_payload={"finding_arn": arn, "inspector_score": f.get("inspectorScore"), "type": f.get("type")},
-                    asset=asset, package_name=pkg.get("name"), installed_version=pkg.get("version"),
-                    fixed_version=pkg.get("fixedInVersion"), location=pkg.get("filePath"),
-                    source_ref=arn, state=state,
+                    asset=asset,
+                    package_name=pkg.get("name"),
+                    installed_version=pkg.get("version"),
+                    fixed_version=pkg.get("fixedInVersion"),
+                    location=pkg.get("filePath"),
+                    source_ref=arn,
+                    state=state,
                 )
             else:
                 if severity == "None" and state == "open":
                     continue
                 kind = str(f.get("type") or "FINDING").replace("_", " ").lower()
                 yield NormalizedVuln(
-                    cve_id=None, title=f"Inspector {kind}: {title}"[:255], description=description, severity=severity,
-                    raw_payload={"finding_arn": arn, "type": f.get("type")}, asset=asset,
-                    details=description, source_ref=arn, state=state,
+                    cve_id=None,
+                    title=f"Inspector {kind}: {title}"[:255],
+                    description=description,
+                    severity=severity,
+                    raw_payload={"finding_arn": arn, "type": f.get("type")},
+                    asset=asset,
+                    details=description,
+                    source_ref=arn,
+                    state=state,
                 )
 
 
 def parse_inspector(payload: Any) -> Iterable[NormalizedVuln]:
-    findings = _envelope(payload, list_keys=("findings", "Findings"),
-                         single_marker=lambda p: "findingArn" in p)
+    findings = _envelope(payload, list_keys=("findings", "Findings"), single_marker=lambda p: "findingArn" in p)
     yield from _inspector_findings(findings)
 
 
 # ---------------------------------------------------------------------------
 # ECR basic scanning
 # ---------------------------------------------------------------------------
+
 
 def parse_ecr_scan(payload: Any, *, region: str | None = None) -> Iterable[NormalizedVuln]:
     if isinstance(payload, Mapping) and payload.get("detail-type") == "ECR Image Scan":
@@ -453,22 +615,30 @@ def parse_ecr_scan(payload: Any, *, region: str | None = None) -> Iterable[Norma
     if enhanced:
         yield from _inspector_findings(enhanced)
     image = payload.get("imageId") or {}
-    asset = ecr_asset(account=payload.get("registryId"), repository=payload.get("repositoryName") or "unknown",
-                      digest=image.get("imageDigest"), tags=[image.get("imageTag")] if image.get("imageTag") else [],
-                      region=region)
+    asset = ecr_asset(
+        account=payload.get("registryId"),
+        repository=payload.get("repositoryName") or "unknown",
+        digest=image.get("imageDigest"),
+        tags=[image.get("imageTag")] if image.get("imageTag") else [],
+        region=region,
+    )
     for f in scan.get("findings") or []:
         if not isinstance(f, Mapping) or not f.get("name"):
             continue
         attrs = {a.get("key"): a.get("value") for a in f.get("attributes") or [] if isinstance(a, Mapping)}
         cve = _cve_or_none(f["name"])
         yield NormalizedVuln(
-            cve_id=cve, title=f["name"], description=f.get("description"),
+            cve_id=cve,
+            title=f["name"],
+            description=f.get("description"),
             severity=_LABEL_SEVERITY.get(str(f.get("severity") or "").upper()),
             cvss_score=_float(attrs.get("CVSS3_SCORE") or attrs.get("CVSS2_SCORE")),
             cvss_vector=attrs.get("CVSS3_VECTOR") or attrs.get("CVSS2_VECTOR"),
             references=(f["uri"],) if f.get("uri") else None,
-            raw_payload={"ecr_finding": f.get("name")}, asset=asset,
-            package_name=attrs.get("package_name"), installed_version=attrs.get("package_version"),
+            raw_payload={"ecr_finding": f.get("name")},
+            asset=asset,
+            package_name=attrs.get("package_name"),
+            installed_version=attrs.get("package_version"),
             source_ref=f"{payload.get('repositoryName')}@{image.get('imageDigest')}",
         )
 

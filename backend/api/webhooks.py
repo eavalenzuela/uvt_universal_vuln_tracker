@@ -36,13 +36,17 @@ def _get_endpoint_or_404(endpoint_id: int):
     """Admin-scoped, but team-filtered so the endpoint also matches where
     used: Admins bypass, members see only their teams' endpoints."""
     from flask import abort
+
     scoped = team_scope(
-        WebhookEndpoint.query, WebhookEndpoint, getattr(request, "user", None),
+        WebhookEndpoint.query,
+        WebhookEndpoint,
+        getattr(request, "user", None),
     ).filter(WebhookEndpoint.id == endpoint_id)
     row = scoped.first()
     if row is None:
         abort(404)
     return row
+
 
 bp = Blueprint("webhooks_api", __name__, url_prefix="/api")
 
@@ -59,16 +63,25 @@ AUTH_MODES = ("hmac", "api_key")
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _hash_secret(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 # nessus/qualys are allowed by the column constraint but were never parseable
 # from a JSON webhook (their exports are XML/CSV): use /api/imports instead.
-WEBHOOK_SOURCE_TYPES = frozenset({
-    "generic", "github", "dependabot", "trivy",
-    "aws_securityhub", "aws_guardduty", "aws_inspector", "aws_ecr",
-})
+WEBHOOK_SOURCE_TYPES = frozenset(
+    {
+        "generic",
+        "github",
+        "dependabot",
+        "trivy",
+        "aws_securityhub",
+        "aws_guardduty",
+        "aws_inspector",
+        "aws_ecr",
+    }
+)
 
 
 def _parse_system_id(data: dict, team_id):
@@ -154,11 +167,14 @@ def _log_delivery(
 # CRUD (Admin-only)
 # ---------------------------------------------------------------------------
 
+
 @bp.get("/webhooks")
 @admin_required
 def list_webhooks():
     query = team_scope(
-        WebhookEndpoint.query, WebhookEndpoint, getattr(request, "user", None),
+        WebhookEndpoint.query,
+        WebhookEndpoint,
+        getattr(request, "user", None),
     )
     endpoints = query.order_by(desc(WebhookEndpoint.created_at)).all()
     return jsonify({"items": [_endpoint_json(e) for e in endpoints]})
@@ -176,7 +192,9 @@ def create_webhook():
     source_type = (data.get("source_type") or "generic").strip().lower()
     if source_type not in WEBHOOK_SOURCE_TYPES:
         return error_response(
-            "unsupported source_type", field="source_type", details={"supported": sorted(WEBHOOK_SOURCE_TYPES)},
+            "unsupported source_type",
+            field="source_type",
+            details={"supported": sorted(WEBHOOK_SOURCE_TYPES)},
         )
 
     auth_mode = data.get("auth_mode") or "hmac"
@@ -263,8 +281,12 @@ def update_webhook(endpoint_id: int):
         "webhook.update",
         "webhook_endpoints",
         endpoint.id,
-        new_values={"name": endpoint.name, "is_enabled": endpoint.is_enabled, "system_id": endpoint.system_id,
-                    "auth_mode": endpoint.auth_mode},
+        new_values={
+            "name": endpoint.name,
+            "is_enabled": endpoint.is_enabled,
+            "system_id": endpoint.system_id,
+            "auth_mode": endpoint.auth_mode,
+        },
     )
     db.session.commit()
     return jsonify(_endpoint_json(endpoint))
@@ -303,21 +325,23 @@ def list_webhook_deliveries(endpoint_id: int):
         .limit(100)
         .all()
     )
-    return jsonify({
-        "items": [
-            {
-                "id": log.id,
-                "status": log.status,
-                "status_code": log.status_code,
-                "payload_bytes": log.payload_bytes,
-                "vulnerabilities_ingested": log.vulnerabilities_ingested,
-                "error_message": log.error_message,
-                "client_ip": log.client_ip,
-                "created_at": log.created_at.isoformat() if log.created_at else None,
-            }
-            for log in logs
-        ]
-    })
+    return jsonify(
+        {
+            "items": [
+                {
+                    "id": log.id,
+                    "status": log.status,
+                    "status_code": log.status_code,
+                    "payload_bytes": log.payload_bytes,
+                    "vulnerabilities_ingested": log.vulnerabilities_ingested,
+                    "error_message": log.error_message,
+                    "client_ip": log.client_ip,
+                    "created_at": log.created_at.isoformat() if log.created_at else None,
+                }
+                for log in logs
+            ]
+        }
+    )
 
 
 def _verify_hmac(endpoint: WebhookEndpoint, raw_body: bytes) -> str | None:
@@ -339,10 +363,7 @@ def _verify_hmac(endpoint: WebhookEndpoint, raw_body: bytes) -> str | None:
 
     skew = abs(int(datetime.now(timezone.utc).timestamp()) - sent_at)
     if skew > REPLAY_WINDOW_SECONDS:
-        return (
-            f"X-UVT-Timestamp is {skew}s away from server time "
-            f"(maximum {REPLAY_WINDOW_SECONDS}s)"
-        )
+        return f"X-UVT-Timestamp is {skew}s away from server time (maximum {REPLAY_WINDOW_SECONDS}s)"
 
     # The HMAC key is sha256(secret), which the sender derives from the raw
     # secret it holds.
@@ -397,6 +418,7 @@ def _stale_event(payload) -> str | None:
 # ---------------------------------------------------------------------------
 # Ingest (no session; HMAC-signed or, if the endpoint allows, a static key)
 # ---------------------------------------------------------------------------
+
 
 def _ingest_rate_key() -> str:
     view_args = request.view_args or {}

@@ -118,5 +118,5 @@ def test_backend_and_frontend_agree_on_the_skins():
     from backend.api.user_preferences import SKINS
 
     js = (Path(__file__).resolve().parents[3] / "frontend" / "src" / "state" / "skin.js").read_text()
-    block = js[js.index("export const SKINS"):js.index("];", js.index("export const SKINS"))]
+    block = js[js.index("export const SKINS") : js.index("];", js.index("export const SKINS"))]
     assert set(re.findall(r'value: "([a-z0-9-]+)"', block)) == SKINS

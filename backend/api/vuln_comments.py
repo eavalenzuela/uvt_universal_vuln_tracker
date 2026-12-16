@@ -223,7 +223,9 @@ def update_vulnerability_comment(vuln_id: int, comment_id: int):
         team_id=comment.team_id,
     )
 
-    record_audit("UPDATE", "vulnerability_comments", comment.id, old_values=old_values, new_values={"body": comment.body})
+    record_audit(
+        "UPDATE", "vulnerability_comments", comment.id, old_values=old_values, new_values={"body": comment.body}
+    )
     db.session.commit()
     return jsonify(_serialize_comment(comment))
 

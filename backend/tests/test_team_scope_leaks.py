@@ -4,6 +4,7 @@ Each endpoint here used an unscoped ``Vulnerability.query`` (or skipped the
 product-version visibility check), so a user in team A could read or modify
 team B's data. See uvt_fixup.md, Phase A5.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -170,6 +171,7 @@ def test_feed_plugin_url_rejects_file_and_loopback(app):
 # stay within the importing team.
 # ---------------------------------------------------------------------------
 
+
 def test_ingest_new_cve_does_not_hijack_same_titled_record(app, world):
     from backend.services.vuln_ingest import NormalizedVuln, upsert_vulnerability
 
@@ -211,6 +213,7 @@ def test_ingest_title_match_is_team_local(app, world):
 # ---------------------------------------------------------------------------
 # List sorting: severity/status by rank, NULLs last, stable paging.
 # ---------------------------------------------------------------------------
+
 
 def test_severity_sort_is_by_rank_not_alphabet(app, client, auth_header, admin_user):
     with app.app_context():
@@ -262,6 +265,7 @@ def test_cache_scope_key_separates_callers(app, world, admin_user):
 # Report schedules run on their own (beat) — previously only via "Run now".
 # ---------------------------------------------------------------------------
 
+
 def test_due_report_schedules_are_delivered_once_per_period(app, world, monkeypatch):
     from datetime import datetime, timedelta, timezone
 
@@ -269,9 +273,13 @@ def test_due_report_schedules_are_delivered_once_per_period(app, world, monkeypa
 
     with app.app_context():
         schedule = ReportSchedule(
-            name="daily", report_type="vulnerabilities", frequency="daily",
-            recipient="me@example.com", recipients_json=["me@example.com"],
-            created_by=world["analyst"].id, team_id=world["team_a"],
+            name="daily",
+            report_type="vulnerabilities",
+            frequency="daily",
+            recipient="me@example.com",
+            recipients_json=["me@example.com"],
+            created_by=world["analyst"].id,
+            team_id=world["team_a"],
         )
         db.session.add(schedule)
         db.session.commit()
@@ -298,12 +306,19 @@ CYCLONEDX_MIN = {
 
 def test_sbom_import_cannot_target_other_teams_version(app, client, auth_header, world):
     from backend.models import AuditLog, SoftwareComponent
+
     h = auth_header(world["analyst"])
-    other = client.post(f"/api/product_versions/{world['version_b']}/sbom",
-                        json={"format": "cyclonedx", "sbom": CYCLONEDX_MIN}, headers=h)
+    other = client.post(
+        f"/api/product_versions/{world['version_b']}/sbom",
+        json={"format": "cyclonedx", "sbom": CYCLONEDX_MIN},
+        headers=h,
+    )
     assert other.status_code == 404
-    own = client.post(f"/api/product_versions/{world['version_a']}/sbom",
-                      json={"format": "cyclonedx", "sbom": CYCLONEDX_MIN}, headers=h)
+    own = client.post(
+        f"/api/product_versions/{world['version_a']}/sbom",
+        json={"format": "cyclonedx", "sbom": CYCLONEDX_MIN},
+        headers=h,
+    )
     assert own.status_code == 200, own.get_json()
     with app.app_context():
         assert SoftwareComponent.query.filter_by(product_version_id=world["version_b"]).count() == 0

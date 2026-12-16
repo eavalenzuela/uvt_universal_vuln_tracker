@@ -14,8 +14,7 @@ from flask import abort, request
 # v4.7.1: an attack vector not tied to an app version describes the CVE
 # itself; on a shared CVE only an Admin may add, change or remove one.
 _CATALOG_LEVEL_ADMIN_ONLY = (
-    "Only an Admin can change the attack vectors of a shared CVE itself. "
-    "Tie it to one of your app versions instead."
+    "Only an Admin can change the attack vectors of a shared CVE itself. Tie it to one of your app versions instead."
 )
 
 
@@ -27,6 +26,7 @@ def _check_catalog_level(vuln, product_version_id) -> None:
 # ---------------------------------------------------------------------------
 # AttackVector CRUD
 # ---------------------------------------------------------------------------
+
 
 def list_attack_vectors() -> list[AttackVector]:
     """Return all attack vectors ordered by name."""
@@ -71,7 +71,9 @@ def delete_attack_vector(vector_id: int) -> dict:
     vector = AttackVector.query.get_or_404(vector_id)
     snapshot = {"name": vector.name, "description": vector.description}
     record_audit(
-        "DELETE", "attack_vectors", vector.id,
+        "DELETE",
+        "attack_vectors",
+        vector.id,
         old_values=snapshot,
     )
     db.session.delete(vector)
@@ -83,11 +85,15 @@ def delete_attack_vector(vector_id: int) -> dict:
 # VulnerabilityAttackVector mappings
 # ---------------------------------------------------------------------------
 
+
 def list_vulnerability_attack_vectors(vuln_id: int) -> list[VulnerabilityAttackVector]:
     """Return all attack-vector mappings for a given vulnerability."""
     get_vulnerability_or_404(vuln_id)
-    return [m for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=vuln_id).all()
-            if product_version_visible(m.product_version_id)]
+    return [
+        m
+        for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=vuln_id).all()
+        if product_version_visible(m.product_version_id)
+    ]
 
 
 def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> int:
@@ -107,7 +113,10 @@ def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> i
             raise ValidationError(error="attack_vector_id is required", field="attack_vector_id")
 
         parsed_attack_vector_id = parse_int(
-            attack_vector_id, field="attack_vector_id", minimum=1, required=True,
+            attack_vector_id,
+            field="attack_vector_id",
+            minimum=1,
+            required=True,
         )
         vector = db.session.get(AttackVector, parsed_attack_vector_id)
         if not vector:
@@ -138,11 +147,13 @@ def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> i
         if existing:
             continue
 
-        db.session.add(VulnerabilityAttackVector(
-            vulnerability_id=vuln_id,
-            attack_vector_id=vector.id,
-            product_version_id=pv_id,
-        ))
+        db.session.add(
+            VulnerabilityAttackVector(
+                vulnerability_id=vuln_id,
+                attack_vector_id=vector.id,
+                product_version_id=pv_id,
+            )
+        )
         added += 1
 
     db.session.commit()
@@ -150,7 +161,9 @@ def attach_vulnerability_attack_vectors(vuln_id: int, mappings: list[dict]) -> i
 
 
 def update_vulnerability_attack_vector(
-    vuln_id: int, mapping_id: int, data: dict,
+    vuln_id: int,
+    mapping_id: int,
+    data: dict,
 ) -> VulnerabilityAttackVector:
     """Update fields on a vulnerability ↔ attack-vector mapping.
 
@@ -158,7 +171,8 @@ def update_vulnerability_attack_vector(
     """
     vuln = get_vulnerability_or_404(vuln_id)
     mapping = VulnerabilityAttackVector.query.filter_by(
-        id=mapping_id, vulnerability_id=vuln_id,
+        id=mapping_id,
+        vulnerability_id=vuln_id,
     ).first_or_404()
     if not product_version_visible(mapping.product_version_id):
         abort(404)
@@ -166,11 +180,7 @@ def update_vulnerability_attack_vector(
 
     if "attack_vector_id" in data:
         vector_id = data.get("attack_vector_id")
-        parsed_vector_id = (
-            parse_int(vector_id, field="attack_vector_id", minimum=1)
-            if vector_id
-            else None
-        )
+        parsed_vector_id = parse_int(vector_id, field="attack_vector_id", minimum=1) if vector_id else None
         vector = db.session.get(AttackVector, parsed_vector_id) if parsed_vector_id else None
         if not vector:
             raise ValidationError(
@@ -186,7 +196,10 @@ def update_vulnerability_attack_vector(
             mapping.product_version_id = None
         else:
             parsed_pv_id = parse_int(
-                pv_id, field="product_version_id", minimum=1, required=True,
+                pv_id,
+                field="product_version_id",
+                minimum=1,
+                required=True,
             )
             pv = db.session.get(ProductVersion, parsed_pv_id)
             if not pv or not product_version_visible(parsed_pv_id):
@@ -204,7 +217,8 @@ def delete_vulnerability_attack_vector(vuln_id: int, mapping_id: int) -> None:
     """Delete a vulnerability ↔ attack-vector mapping."""
     vuln = get_vulnerability_or_404(vuln_id)
     mapping = VulnerabilityAttackVector.query.filter_by(
-        id=mapping_id, vulnerability_id=vuln_id,
+        id=mapping_id,
+        vulnerability_id=vuln_id,
     ).first_or_404()
     if not product_version_visible(mapping.product_version_id):
         abort(404)
@@ -217,16 +231,13 @@ def delete_vulnerability_attack_vector(vuln_id: int, mapping_id: int) -> None:
 # Serialization helper
 # ---------------------------------------------------------------------------
 
+
 def serialize_mapping(mapping: VulnerabilityAttackVector) -> dict:
     """Serialize a VulnerabilityAttackVector mapping to a JSON-friendly dict.
 
     Resolves the associated ProductVersion to include product details.
     """
-    pv = (
-        db.session.get(ProductVersion, mapping.product_version_id)
-        if mapping.product_version_id
-        else None
-    )
+    pv = db.session.get(ProductVersion, mapping.product_version_id) if mapping.product_version_id else None
     return {
         "id": mapping.id,
         "vulnerability_id": mapping.vulnerability_id,

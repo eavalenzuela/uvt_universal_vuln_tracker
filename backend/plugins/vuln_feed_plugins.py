@@ -111,10 +111,7 @@ class KevVulnerabilityFeedPlugin(VulnerabilityFeedPlugin):
                 "name": "feed_url",
                 "label": "Catalog URL",
                 "type": "string",
-                "default": (
-                    "https://www.cisa.gov/sites/default/files/feeds/"
-                    "known_exploited_vulnerabilities.json"
-                ),
+                "default": ("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"),
             },
             {
                 "name": "only_flag_existing",
@@ -146,12 +143,16 @@ class KevVulnerabilityFeedPlugin(VulnerabilityFeedPlugin):
             from ..models import Vulnerability
 
             cve_ids = [item.cve_id for item in normalized if item.cve_id]
-            existing = {
-                row[0]
-                for row in Vulnerability.query.with_entities(Vulnerability.cve_id)
-                .filter(Vulnerability.cve_id.in_(cve_ids))
-                .all()
-            } if cve_ids else set()
+            existing = (
+                {
+                    row[0]
+                    for row in Vulnerability.query.with_entities(Vulnerability.cve_id)
+                    .filter(Vulnerability.cve_id.in_(cve_ids))
+                    .all()
+                }
+                if cve_ids
+                else set()
+            )
             skipped = len(normalized)
             normalized = [item for item in normalized if item.cve_id in existing]
             skipped -= len(normalized)

@@ -54,8 +54,7 @@ def _hash_recovery_code(code: str) -> str:
 def _generate_recovery_codes() -> tuple[list[str], list[str]]:
     """Return (plaintext codes shown once, hashes to persist)."""
     plaintext = [
-        f"{secrets.token_hex(2)}-{secrets.token_hex(2)}-{secrets.token_hex(2)}"
-        for _ in range(RECOVERY_CODE_COUNT)
+        f"{secrets.token_hex(2)}-{secrets.token_hex(2)}-{secrets.token_hex(2)}" for _ in range(RECOVERY_CODE_COUNT)
     ]
     return plaintext, [_hash_recovery_code(code) for code in plaintext]
 
@@ -127,10 +126,12 @@ def consume_recovery_code(user: User, code: str) -> bool:
 
 def issue_mfa_challenge(user: User) -> str:
     """Mint the short-lived token that stands between password and session."""
-    return _serializer().dumps({
-        "user_id": user.id,
-        "token_version": int(user.token_version or 1),
-    })
+    return _serializer().dumps(
+        {
+            "user_id": user.id,
+            "token_version": int(user.token_version or 1),
+        }
+    )
 
 
 def resolve_mfa_challenge(token: str) -> User:

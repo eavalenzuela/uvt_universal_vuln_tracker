@@ -1,5 +1,6 @@
 """v4.0.1: optional owner and SLA due date on vulnerability ↔ product-version
 links (app level). Blank by default and never set automatically."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -25,8 +26,9 @@ def link(app, user_factory, admin_user):
         db.session.add(product)
         db.session.flush()
         version = ProductVersion(product_id=product.id, version="3.1")
-        vuln = Vulnerability(title="Deserialization in widget lib", cve_id="CVE-2099-2001",
-                             severity="High", team_id=team_a.id)
+        vuln = Vulnerability(
+            title="Deserialization in widget lib", cve_id="CVE-2099-2001", severity="High", team_id=team_a.id
+        )
         db.session.add_all([version, vuln])
         db.session.flush()
         mapping = VulnerabilityVersion(vulnerability_id=vuln.id, product_version_id=version.id)
@@ -80,8 +82,13 @@ def test_set_and_clear_owner_and_sla(app, client, auth_header, link):
     assert cleared["owner"] is None and cleared["sla_due_at"] is None and cleared["sla_state"] is None
 
     with app.app_context():
-        audit = next(a for a in AuditLog.query.filter_by(table_name="vulnerability_versions", action="UPDATE").order_by(AuditLog.id)
-                     if (a.new_values or {}).get("mapping_id") == link["mapping"])
+        audit = next(
+            a
+            for a in AuditLog.query.filter_by(table_name="vulnerability_versions", action="UPDATE").order_by(
+                AuditLog.id
+            )
+            if (a.new_values or {}).get("mapping_id") == link["mapping"]
+        )
         assert audit.new_values["owner_id"] == link["analyst"].id
 
 

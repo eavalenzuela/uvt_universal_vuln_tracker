@@ -54,9 +54,7 @@ class LiveNotificationHub:
         queue: Queue[dict[str, Any] | None] = Queue()
         with self._lock:
             if len(self._subscribers.get(user_id, ())) >= MAX_STREAMS_PER_USER:
-                raise TooManyStreamsError(
-                    f"At most {MAX_STREAMS_PER_USER} live notification streams per user"
-                )
+                raise TooManyStreamsError(f"At most {MAX_STREAMS_PER_USER} live notification streams per user")
             self._subscribers[user_id].add(queue)
         return queue
 
@@ -105,8 +103,10 @@ def publish_user_event(*, user_id: int, event_type: str, payload: dict[str, Any]
     if url:
         try:
             import redis as redis_lib
+
             redis_lib.from_url(url, socket_timeout=2).publish(
-                LIVE_EVENTS_CHANNEL, json.dumps({"user_id": user_id, "event": event}),
+                LIVE_EVENTS_CHANNEL,
+                json.dumps({"user_id": user_id, "event": event}),
             )
             return
         except Exception:

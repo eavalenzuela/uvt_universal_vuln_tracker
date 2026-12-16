@@ -150,17 +150,19 @@ def list_product_versions():
         q = q.filter(ProductVersion.is_active.is_(True))
 
     versions = q.order_by(asc(Product.name), asc(ProductVersion.version)).all()
-    return jsonify([
-        {
-            "id": pv.id,
-            "product_id": pv.product_id,
-            "product_name": pv.product.name if pv.product else None,
-            "version": pv.version,
-            "release_date": pv.release_date.isoformat() if pv.release_date else None,
-            "is_active": pv.is_active,
-        }
-        for pv in versions
-    ])
+    return jsonify(
+        [
+            {
+                "id": pv.id,
+                "product_id": pv.product_id,
+                "product_name": pv.product.name if pv.product else None,
+                "version": pv.version,
+                "release_date": pv.release_date.isoformat() if pv.release_date else None,
+                "is_active": pv.is_active,
+            }
+            for pv in versions
+        ]
+    )
 
 
 @bp.get("/vulnerabilities")
@@ -353,7 +355,10 @@ def list_vulnerabilities():
     from werkzeug.datastructures import MultiDict
     from sqlalchemy import desc as _desc, func as _func
     from ..services.vuln_catalog import (
-        CATALOG_SORTS, affected_version_counts, finding_stats_for, open_finding_stats_subquery,
+        CATALOG_SORTS,
+        affected_version_counts,
+        finding_stats_for,
+        open_finding_stats_subquery,
     )
 
     # Catalog extras (v4): sort by how many of the caller's systems a
@@ -395,8 +400,12 @@ def list_vulnerabilities():
     user = getattr(request, "user", None)
     # Filtering by another team's product would reveal which CVEs it has.
     if query_meta.get("product_ids"):
-        visible = {pid for (pid,) in _team_scope(db.session.query(Product.id), Product, user)
-                   .filter(Product.id.in_(query_meta["product_ids"])).all()}
+        visible = {
+            pid
+            for (pid,) in _team_scope(db.session.query(Product.id), Product, user)
+            .filter(Product.id.in_(query_meta["product_ids"]))
+            .all()
+        }
         if visible != set(query_meta["product_ids"]):
             q = q.filter(False)
     if catalog_sort or in_environment:
@@ -407,8 +416,12 @@ def list_vulnerabilities():
             key = _func.coalesce(getattr(stats.c, catalog_sort), 0)
             direction = asc if (args.get("order") or "desc") == "asc" else _desc
             # Ties: the more severe first, then id so pages are stable.
-            q = q.order_by(None).order_by(direction(key), _desc(Vulnerability.cvss_score.isnot(None)),
-                                          _desc(Vulnerability.cvss_score), direction(Vulnerability.id))
+            q = q.order_by(None).order_by(
+                direction(key),
+                _desc(Vulnerability.cvss_score.isnot(None)),
+                _desc(Vulnerability.cvss_score),
+                direction(Vulnerability.id),
+            )
         query_meta["sort"] = catalog_sort or query_meta["sort"]
 
     # Eager-load affected_components so the per-row affected_components_count below
@@ -421,38 +434,44 @@ def list_vulnerabilities():
     version_counts = affected_version_counts(page_ids, user)
     no_findings = {"open_findings": 0, "total_findings": 0, "affected_systems": 0}
 
-    return jsonify({
-        "items": [{
-            "id": v.id,
-            "cve_id": v.cve_id,
-            "title": v.title,
-            "severity": v.severity,
-            "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-            "cvss_vector": v.cvss_vector,
-            "cvss_version": v.cvss_version,
-            "cwe_id": v.cwe_id,
-            "references_json": v.references_json or [],
-            "known_exploited": bool(v.known_exploited),
-            "kev_date_added": v.kev_date_added.isoformat() if v.kev_date_added else None,
-            "epss_score": float(v.epss_score) if v.epss_score is not None else None,
-            "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
-            "attack_complexity": v.attack_complexity,
-            "confidentiality_impact": v.confidentiality_impact,
-            "integrity_impact": v.integrity_impact,
-            "availability_impact": v.availability_impact,
-            "team_id": v.team_id,
-            "published_date": v.published_date.isoformat() if v.published_date else None,
-            "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
-            "created_at": v.created_at.isoformat(),
-            "updated_at": v.updated_at.isoformat(),
-            "affected_components_count": len(v.affected_components or []),
-            "affected_versions_count": version_counts.get(v.id, 0),
-            "findings": finding_stats.get(v.id, no_findings),
-        } for v in items.items],
-        "page": page,
-        "page_size": page_size,
-        "total": items.total
-    })
+    return jsonify(
+        {
+            "items": [
+                {
+                    "id": v.id,
+                    "cve_id": v.cve_id,
+                    "title": v.title,
+                    "severity": v.severity,
+                    "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
+                    "cvss_vector": v.cvss_vector,
+                    "cvss_version": v.cvss_version,
+                    "cwe_id": v.cwe_id,
+                    "references_json": v.references_json or [],
+                    "known_exploited": bool(v.known_exploited),
+                    "kev_date_added": v.kev_date_added.isoformat() if v.kev_date_added else None,
+                    "epss_score": float(v.epss_score) if v.epss_score is not None else None,
+                    "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
+                    "attack_complexity": v.attack_complexity,
+                    "confidentiality_impact": v.confidentiality_impact,
+                    "integrity_impact": v.integrity_impact,
+                    "availability_impact": v.availability_impact,
+                    "team_id": v.team_id,
+                    "published_date": v.published_date.isoformat() if v.published_date else None,
+                    "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
+                    "created_at": v.created_at.isoformat(),
+                    "updated_at": v.updated_at.isoformat(),
+                    "affected_components_count": len(v.affected_components or []),
+                    "affected_versions_count": version_counts.get(v.id, 0),
+                    "findings": finding_stats.get(v.id, no_findings),
+                }
+                for v in items.items
+            ],
+            "page": page,
+            "page_size": page_size,
+            "total": items.total,
+        }
+    )
+
 
 @bp.post("/vulnerabilities")
 @role_required("Admin", "Analyst")
@@ -541,14 +560,22 @@ def create_vulnerability():
         db.session.rollback()
         return error_response(exc.error, field=exc.field, details=exc.details)
 
-    record_audit("CREATE", "vulnerabilities", v.id, old_values=None, new_values={
-        "cve_id": v.cve_id, "title": v.title, "severity": v.severity,
-        "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-        "attack_complexity": v.attack_complexity,
-        "confidentiality_impact": v.confidentiality_impact,
-        "integrity_impact": v.integrity_impact,
-        "availability_impact": v.availability_impact,
-    })
+    record_audit(
+        "CREATE",
+        "vulnerabilities",
+        v.id,
+        old_values=None,
+        new_values={
+            "cve_id": v.cve_id,
+            "title": v.title,
+            "severity": v.severity,
+            "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
+            "attack_complexity": v.attack_complexity,
+            "confidentiality_impact": v.confidentiality_impact,
+            "integrity_impact": v.integrity_impact,
+            "availability_impact": v.availability_impact,
+        },
+    )
 
     try:
         db.session.commit()
@@ -558,6 +585,7 @@ def create_vulnerability():
         return error_response("Failed to create vulnerability (duplicate CVE? invalid data?)", status_code=400)
 
     return jsonify({"id": v.id}), 201
+
 
 @bp.get("/vulnerabilities/<int:vuln_id>")
 @login_required
@@ -591,108 +619,132 @@ def get_vulnerability(vuln_id: int):
     # Stable order: on PostgreSQL an UPDATE moves the row, so an unordered
     # query made a just-saved version jump to another position.
     # CVE rows are shared across teams; links to app versions are not (v4).
-    mappings = [m for m in VulnerabilityVersion.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityVersion.id).all()
-                if product_version_visible(m.product_version_id)]
+    mappings = [
+        m
+        for m in VulnerabilityVersion.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityVersion.id).all()
+        if product_version_visible(m.product_version_id)
+    ]
     version_rows = []
     for m in mappings:
         pv = db.session.get(ProductVersion, m.product_version_id)
-        version_rows.append({
-            "id": m.id,
-            "product_version_id": m.product_version_id,
-            "affected": m.affected,
-            "fixed_in_version": m.fixed_in_version,
-            "mitigation_status": m.mitigation_status,
-            "notes": m.notes,
-            "product_id": pv.product_id if pv else None,
-            "product_name": pv.product.name if getattr(pv, "product", None) else None,
-            "version": pv.version if pv else None,
-            "release_date": pv.release_date.isoformat() if getattr(pv, "release_date", None) else None,
-            **app_link_json(m),
-        })
+        version_rows.append(
+            {
+                "id": m.id,
+                "product_version_id": m.product_version_id,
+                "affected": m.affected,
+                "fixed_in_version": m.fixed_in_version,
+                "mitigation_status": m.mitigation_status,
+                "notes": m.notes,
+                "product_id": pv.product_id if pv else None,
+                "product_name": pv.product.name if getattr(pv, "product", None) else None,
+                "version": pv.version if pv else None,
+                "release_date": pv.release_date.isoformat() if getattr(pv, "release_date", None) else None,
+                **app_link_json(m),
+            }
+        )
 
-    attack_vector_mappings = [m for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityAttackVector.id).all()
-                              if product_version_visible(m.product_version_id)]
+    attack_vector_mappings = [
+        m
+        for m in VulnerabilityAttackVector.query.filter_by(vulnerability_id=v.id)
+        .order_by(VulnerabilityAttackVector.id)
+        .all()
+        if product_version_visible(m.product_version_id)
+    ]
     attack_vector_rows = []
     for mapping in attack_vector_mappings:
         pv = db.session.get(ProductVersion, mapping.product_version_id) if mapping.product_version_id else None
-        attack_vector_rows.append({
-            "id": mapping.id,
-            "attack_vector_id": mapping.attack_vector_id,
-            "attack_vector_name": mapping.attack_vector.name if mapping.attack_vector else None,
-            "attack_vector_description": mapping.attack_vector.description if mapping.attack_vector else None,
-            "product_version_id": mapping.product_version_id,
-            "product_id": pv.product_id if pv else None,
-            "product_name": pv.product.name if getattr(pv, "product", None) else None,
-            "version": pv.version if pv else None,
-            "release_date": pv.release_date.isoformat() if getattr(pv, "release_date", None) else None,
-        })
+        attack_vector_rows.append(
+            {
+                "id": mapping.id,
+                "attack_vector_id": mapping.attack_vector_id,
+                "attack_vector_name": mapping.attack_vector.name if mapping.attack_vector else None,
+                "attack_vector_description": mapping.attack_vector.description if mapping.attack_vector else None,
+                "product_version_id": mapping.product_version_id,
+                "product_id": pv.product_id if pv else None,
+                "product_name": pv.product.name if getattr(pv, "product", None) else None,
+                "version": pv.version if pv else None,
+                "release_date": pv.release_date.isoformat() if getattr(pv, "release_date", None) else None,
+            }
+        )
 
-    terminal_impact_mappings = VulnerabilityTerminalImpact.query.filter_by(vulnerability_id=v.id).order_by(VulnerabilityTerminalImpact.id).all()
+    terminal_impact_mappings = (
+        VulnerabilityTerminalImpact.query.filter_by(vulnerability_id=v.id)
+        .order_by(VulnerabilityTerminalImpact.id)
+        .all()
+    )
     terminal_impact_rows = []
     for mapping in terminal_impact_mappings:
-        terminal_impact_rows.append({
-            "id": mapping.id,
-            "terminal_impact_id": mapping.terminal_impact_id,
-            "terminal_impact_name": mapping.terminal_impact.name if mapping.terminal_impact else None,
-            "terminal_impact_description": mapping.terminal_impact.description if mapping.terminal_impact else None,
-        })
+        terminal_impact_rows.append(
+            {
+                "id": mapping.id,
+                "terminal_impact_id": mapping.terminal_impact_id,
+                "terminal_impact_name": mapping.terminal_impact.name if mapping.terminal_impact else None,
+                "terminal_impact_description": mapping.terminal_impact.description if mapping.terminal_impact else None,
+            }
+        )
 
     component_rows = []
     for mapping in v.affected_components:
         component = mapping.component
-        component_rows.append({
-            "id": mapping.id,
-            "component_id": component.id if component else None,
-            "name": component.name if component else None,
-            "version": component.version if component else None,
-            "ecosystem": component.ecosystem if component else None,
-            "purl": component.purl if component else None,
-            "cpe": component.cpe if component else None,
-            "source": mapping.source,
-            "match_type": mapping.match_type,
-            "dependency_path": mapping.dependency_path,
-            "transitive_depth": mapping.transitive_depth,
-        })
+        component_rows.append(
+            {
+                "id": mapping.id,
+                "component_id": component.id if component else None,
+                "name": component.name if component else None,
+                "version": component.version if component else None,
+                "ecosystem": component.ecosystem if component else None,
+                "purl": component.purl if component else None,
+                "cpe": component.cpe if component else None,
+                "source": mapping.source,
+                "match_type": mapping.match_type,
+                "dependency_path": mapping.dependency_path,
+                "transitive_depth": mapping.transitive_depth,
+            }
+        )
 
-    return jsonify({
-        "id": v.id,
-        "cve_id": v.cve_id,
-        "title": v.title,
-        "description": v.description,
-        "severity": v.severity,
-        "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-        "cvss_vector": v.cvss_vector,
-        "cvss_version": v.cvss_version,
-        "cwe_id": v.cwe_id,
-        "references_json": v.references_json or [],
-        "known_exploited": bool(v.known_exploited),
-        "kev_date_added": v.kev_date_added.isoformat() if v.kev_date_added else None,
-        "epss_score": float(v.epss_score) if v.epss_score is not None else None,
-        "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
-        "epss_updated_at": v.epss_updated_at.isoformat() if v.epss_updated_at else None,
-        "severity_consistency": check_severity_consistency(v.severity, v.cvss_score),
-        "attack_complexity": v.attack_complexity,
-        "confidentiality_impact": v.confidentiality_impact,
-        "integrity_impact": v.integrity_impact,
-        "availability_impact": v.availability_impact,
-        "published_date": v.published_date.isoformat() if v.published_date else None,
-        "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
-        "created_by": v.created_by if person_visible(request.user, v.created_by) else None,
-        "creator_username": (v.creator.username if person_visible(request.user, v.created_by) else OTHER_TEAM_LABEL)
-        if v.creator else None,
-        "can_edit": can_edit_vulnerability(request.user, v),
-        "created_at": v.created_at.isoformat(),
-        "updated_at": v.updated_at.isoformat(),
-        "team_id": getattr(v, "team_id", None),
-        "team_name": v.team.name if getattr(v, "team", None) else None,
-        "affected_versions": version_rows,
-        # v4: how many of the caller's systems have it (team-scoped).
-        "findings": _finding_stats_for([v.id], getattr(request, "user", None)).get(
-            v.id, {"open_findings": 0, "total_findings": 0, "affected_systems": 0}),
-        "attack_vectors": attack_vector_rows,
-        "terminal_impacts": terminal_impact_rows,
-        "affected_components": component_rows,
-    })
+    return jsonify(
+        {
+            "id": v.id,
+            "cve_id": v.cve_id,
+            "title": v.title,
+            "description": v.description,
+            "severity": v.severity,
+            "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
+            "cvss_vector": v.cvss_vector,
+            "cvss_version": v.cvss_version,
+            "cwe_id": v.cwe_id,
+            "references_json": v.references_json or [],
+            "known_exploited": bool(v.known_exploited),
+            "kev_date_added": v.kev_date_added.isoformat() if v.kev_date_added else None,
+            "epss_score": float(v.epss_score) if v.epss_score is not None else None,
+            "epss_percentile": float(v.epss_percentile) if v.epss_percentile is not None else None,
+            "epss_updated_at": v.epss_updated_at.isoformat() if v.epss_updated_at else None,
+            "severity_consistency": check_severity_consistency(v.severity, v.cvss_score),
+            "attack_complexity": v.attack_complexity,
+            "confidentiality_impact": v.confidentiality_impact,
+            "integrity_impact": v.integrity_impact,
+            "availability_impact": v.availability_impact,
+            "published_date": v.published_date.isoformat() if v.published_date else None,
+            "last_modified_date": v.last_modified_date.isoformat() if v.last_modified_date else None,
+            "created_by": v.created_by if person_visible(request.user, v.created_by) else None,
+            "creator_username": (v.creator.username if person_visible(request.user, v.created_by) else OTHER_TEAM_LABEL)
+            if v.creator
+            else None,
+            "can_edit": can_edit_vulnerability(request.user, v),
+            "created_at": v.created_at.isoformat(),
+            "updated_at": v.updated_at.isoformat(),
+            "team_id": getattr(v, "team_id", None),
+            "team_name": v.team.name if getattr(v, "team", None) else None,
+            "affected_versions": version_rows,
+            # v4: how many of the caller's systems have it (team-scoped).
+            "findings": _finding_stats_for([v.id], getattr(request, "user", None)).get(
+                v.id, {"open_findings": 0, "total_findings": 0, "affected_systems": 0}
+            ),
+            "attack_vectors": attack_vector_rows,
+            "terminal_impacts": terminal_impact_rows,
+            "affected_components": component_rows,
+        }
+    )
 
 
 @bp.get("/vulnerabilities/<int:vuln_id>/activity")
@@ -902,13 +954,19 @@ def update_vulnerability(vuln_id: int):
     # Findings take their SLA from the (effective) severity.
     if old["severity"] != v.severity:
         recompute_open_finding_slas(v.id)
-    notify_vulnerability_event(NotificationEvent(
-        event_type="updated", vulnerability_id=v.id, actor_id=request.user.id,
-        old_values=old, new_values=new_values,
-    ))
+    notify_vulnerability_event(
+        NotificationEvent(
+            event_type="updated",
+            vulnerability_id=v.id,
+            actor_id=request.user.id,
+            old_values=old,
+            new_values=new_values,
+        )
+    )
 
     db.session.commit()
     return jsonify({"ok": True})
+
 
 @bp.delete("/vulnerabilities/<int:vuln_id>")
 @role_required("Admin", "Analyst")
@@ -1045,19 +1103,23 @@ def enrich_vulnerability(vuln_id: int):
         return error_response(exc.error, field=exc.field, details=exc.details)
 
     if not v.cve_id:
-        return jsonify({
-            "ok": False,
-            "enrichment": {
-                "status": "error",
-                "error": "vulnerability has no cve_id",
-                "applied_fields": [],
-            },
-        }), 400
+        return jsonify(
+            {
+                "ok": False,
+                "enrichment": {
+                    "status": "error",
+                    "error": "vulnerability has no cve_id",
+                    "applied_fields": [],
+                },
+            }
+        ), 400
 
     try:
         enriched = fetch_cve_enrichment(v.cve_id)
     except CveNotFoundError as exc:
-        return jsonify({"ok": False, "enrichment": {"status": "not_found", "error": str(exc), "applied_fields": []}}), 404
+        return jsonify(
+            {"ok": False, "enrichment": {"status": "not_found", "error": str(exc), "applied_fields": []}}
+        ), 404
     except CveUpstreamTimeoutError as exc:
         return jsonify({"ok": False, "enrichment": {"status": "timeout", "error": str(exc), "applied_fields": []}}), 504
     except CveUpstreamRequestError as exc:
@@ -1117,27 +1179,34 @@ def enrich_vulnerability(vuln_id: int):
     }
 
     record_audit("ENRICH", "vulnerabilities", v.id, old_values=old, new_values=new_values)
-    notify_vulnerability_event(NotificationEvent(
-        event_type="updated", vulnerability_id=v.id, actor_id=request.user.id,
-        old_values=old, new_values=new_values,
-    ))
+    notify_vulnerability_event(
+        NotificationEvent(
+            event_type="updated",
+            vulnerability_id=v.id,
+            actor_id=request.user.id,
+            old_values=old,
+            new_values=new_values,
+        )
+    )
 
     db.session.commit()
-    return jsonify({
-        "ok": True,
-        "enrichment": {
-            "status": "enriched",
-            "error": None,
-            "force": force,
-            "applied_fields": applied_fields,
-        },
-        "vulnerability": {
-            "id": v.id,
-            "severity": v.severity,
-            "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
-            "cvss_vector": v.cvss_vector,
-            "cvss_version": v.cvss_version,
-            "cwe_id": v.cwe_id,
-            "references_json": v.references_json or [],
-        },
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "enrichment": {
+                "status": "enriched",
+                "error": None,
+                "force": force,
+                "applied_fields": applied_fields,
+            },
+            "vulnerability": {
+                "id": v.id,
+                "severity": v.severity,
+                "cvss_score": float(v.cvss_score) if v.cvss_score is not None else None,
+                "cvss_vector": v.cvss_vector,
+                "cvss_version": v.cvss_version,
+                "cwe_id": v.cwe_id,
+                "references_json": v.references_json or [],
+            },
+        }
+    )

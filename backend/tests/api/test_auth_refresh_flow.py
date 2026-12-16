@@ -84,8 +84,6 @@ def test_logout_clears_auth_cookie_with_or_without_refresh_token(client, admin_u
     assert "Max-Age=0" in without_token_cookie
 
 
-
-
 def test_logout_all_revokes_access_token_and_refresh_tokens(client, admin_user):
     login = client.post("/api/auth/login", json={"username": "admin", "password": "secret-pass-12"})
     payload = login.get_json()

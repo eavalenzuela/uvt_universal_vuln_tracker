@@ -26,6 +26,7 @@ def test_sla_bar_returns_none_when_empty():
 
 def test_trend_line_returns_data_uri():
     from backend.services.pdf_charts import trend_line
+
     buckets = [
         {"date": "2026-04-14", "count": 2},
         {"date": "2026-04-15", "count": 5},
@@ -39,5 +40,6 @@ def test_trend_line_returns_data_uri():
 
 def test_trend_line_returns_none_when_empty():
     from backend.services.pdf_charts import trend_line
+
     assert trend_line([]) is None
     assert trend_line([{"date": "2026-04-14", "count": 0}]) is None

@@ -27,23 +27,23 @@ DOCS_IMAGES = REPO_ROOT / "docs" / "images"
 
 # Pages to capture — (filename, hash_route, needs_auth)
 PAGES = [
-    ("01-login",                       "/login",                       False),
-    ("02-dashboard",                   "/",                            True),
-    ("03-vulnerabilities",             "/vulnerabilities",             True),
-    ("04-products",                    "/products",                    True),
-    ("05-controls",                    "/controls",                    True),
-    ("06-notifications",               "/notifications",               True),
-    ("07-admin-users",                 "/admin/users",                 True),
-    ("08-admin-plugins",               "/admin/plugins",               True),
-    ("09-reports",                     "/reports",                     True),
-    ("10-admin-logs",                  "/admin/logs",                  True),
-    ("11-admin-notification-rules",    "/admin/notification-rules",    True),
+    ("01-login", "/login", False),
+    ("02-dashboard", "/", True),
+    ("03-vulnerabilities", "/vulnerabilities", True),
+    ("04-products", "/products", True),
+    ("05-controls", "/controls", True),
+    ("06-notifications", "/notifications", True),
+    ("07-admin-users", "/admin/users", True),
+    ("08-admin-plugins", "/admin/plugins", True),
+    ("09-reports", "/reports", True),
+    ("10-admin-logs", "/admin/logs", True),
+    ("11-admin-notification-rules", "/admin/notification-rules", True),
     ("12-admin-notification-delivery", "/admin/notification-delivery", True),
-    ("13-admin-api-tokens",            "/admin/api-tokens",            True),
-    ("14-admin-teams",                 "/admin/teams",                 True),
-    ("15-admin-branding",              "/admin/branding",              True),
-    ("16-admin-sla-policy",            "/admin/sla-policy",            True),
-    ("17-admin-webhooks",              "/admin/webhooks",              True),
+    ("13-admin-api-tokens", "/admin/api-tokens", True),
+    ("14-admin-teams", "/admin/teams", True),
+    ("15-admin-branding", "/admin/branding", True),
+    ("16-admin-sla-policy", "/admin/sla-policy", True),
+    ("17-admin-webhooks", "/admin/webhooks", True),
 ]
 
 
@@ -70,11 +70,7 @@ def take_screenshots(
     page_list = list(PAGES)
     if pages:
         page_set = {p.strip().lower() for p in pages}
-        page_list = [
-            entry for entry in PAGES
-            if entry[0] in page_set
-            or entry[0].split("-", 1)[-1] in page_set
-        ]
+        page_list = [entry for entry in PAGES if entry[0] in page_set or entry[0].split("-", 1)[-1] in page_set]
 
     captured: list[Path] = []
 
@@ -88,21 +84,23 @@ def take_screenshots(
         # Set UVT_API_BASE in the environment to inject window.__UVT_API_BASE__
         # before frontend bootstrap runs.
         import os as _os
+
         _api_base = _os.environ.get("UVT_API_BASE")
         if _api_base:
-            context.add_init_script(
-                f"window.__UVT_API_BASE__ = {_api_base!r};"
-            )
+            context.add_init_script(f"window.__UVT_API_BASE__ = {_api_base!r};")
         page = context.new_page()
 
         # Capture console errors for debugging
         _console_errors = []
-        page.on("console", lambda msg: _console_errors.append(
-            f"  [console.{msg.type}] {msg.text}"
-        ) if msg.type in ("error", "warning") else None)
-        page.on("pageerror", lambda err: _console_errors.append(
-            f"  [pageerror] {err}"
-        ))
+        page.on(
+            "console",
+            lambda msg: (
+                _console_errors.append(f"  [console.{msg.type}] {msg.text}")
+                if msg.type in ("error", "warning")
+                else None
+            ),
+        )
+        page.on("pageerror", lambda err: _console_errors.append(f"  [pageerror] {err}"))
 
         def _wait_ready(pg, timeout_ms=5000):
             """Wait for JS views to render into #app-main."""
@@ -131,11 +129,7 @@ def take_screenshots(
             inputs = page.locator("input")
             inputs.nth(0).fill(admin_user)
             inputs.nth(1).fill(admin_pass)
-            page.locator(
-                "button[type='submit'], "
-                "button:has-text('Log in'), "
-                "button:has-text('Sign in')"
-            ).first.click()
+            page.locator("button[type='submit'], button:has-text('Log in'), button:has-text('Sign in')").first.click()
             _wait_ready(page, 3000)
 
             # ── Capture authenticated pages ──
@@ -162,7 +156,8 @@ def main():
         description="Screenshot UVT frontend pages for visual review.",
     )
     parser.add_argument(
-        "--url", default=DEFAULT_URL,
+        "--url",
+        default=DEFAULT_URL,
         help=f"Base URL of the running app (default: {DEFAULT_URL})",
     )
     parser.add_argument("--pages", help="Comma-separated page names to capture (default: all)")
@@ -186,8 +181,13 @@ def main():
 
     print(f"\n[1/2] Capturing screenshots → {output_dir}/")
     captured = take_screenshots(
-        args.url, output_dir, page_filter, args.user, args.password,
-        viewport_width=args.width, viewport_height=args.height,
+        args.url,
+        output_dir,
+        page_filter,
+        args.user,
+        args.password,
+        viewport_width=args.width,
+        viewport_height=args.height,
     )
 
     # Optionally copy to docs/images/<label>/

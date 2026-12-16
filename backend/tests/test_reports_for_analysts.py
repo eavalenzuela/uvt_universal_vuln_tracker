@@ -1,5 +1,6 @@
 """Reports are no longer Admin-only in the UI; the API must hold the line on
 ownership, and failure reasons must be readable."""
+
 from backend.database import db
 from backend.models import ReportSchedule
 
@@ -30,16 +31,28 @@ def test_analyst_manages_own_schedules_only(app, client, user_factory, auth_head
     assert [s["id"] for s in listed] == [mine["id"]]
     assert listed[0]["filters"]["sla_state"] == "breached,due_soon"
 
-    assert client.patch(f"/api/reports/schedules/{theirs['id']}", json={"name": "x"},
-                        headers=auth_header(alice)).status_code in (403, 404)
+    assert client.patch(
+        f"/api/reports/schedules/{theirs['id']}", json={"name": "x"}, headers=auth_header(alice)
+    ).status_code in (403, 404)
     assert client.delete(f"/api/reports/schedules/{theirs['id']}", headers=auth_header(alice)).status_code in (403, 404)
-    assert client.patch(f"/api/reports/schedules/{mine['id']}", json={"frequency": "daily"},
-                        headers=auth_header(alice)).status_code == 200
+    assert (
+        client.patch(
+            f"/api/reports/schedules/{mine['id']}", json={"frequency": "daily"}, headers=auth_header(alice)
+        ).status_code
+        == 200
+    )
 
     # Viewers can download but not schedule.
-    assert client.post("/api/reports/schedules", json={"name": "v", "recipients": ["v@example.com"]},
-                       headers=auth_header(viewer)).status_code == 403
-    assert client.get("/api/reports/vulnerabilities/export?format=csv", headers=auth_header(viewer)).status_code in (200, 202)
+    assert (
+        client.post(
+            "/api/reports/schedules", json={"name": "v", "recipients": ["v@example.com"]}, headers=auth_header(viewer)
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/reports/vulnerabilities/export?format=csv", headers=auth_header(viewer)).status_code in (
+        200,
+        202,
+    )
 
     # Admin sees both.
     ids = {s["id"] for s in client.get("/api/reports/schedules", headers=auth_header(admin_user)).get_json()["items"]}
@@ -48,15 +61,23 @@ def test_analyst_manages_own_schedules_only(app, client, user_factory, auth_head
 
 def test_catalog_schedule_refuses_finding_filters(client, user_factory, auth_header):
     h = auth_header(user_factory(role="Analyst"))
-    body = {"name": "x", "report_type": "vulnerabilities", "frequency": "weekly", "delivery_channel": "email",
-            "recipients": ["secops@example.com"], "filters": {"status": "Open", "severity": "High"}}
+    body = {
+        "name": "x",
+        "report_type": "vulnerabilities",
+        "frequency": "weekly",
+        "delivery_channel": "email",
+        "recipients": ["secops@example.com"],
+        "filters": {"status": "Open", "severity": "High"},
+    }
     refused = client.post("/api/reports/schedules", json=body, headers=h)
     assert refused.status_code == 400
     assert refused.get_json()["field"] == "filters"
     ok = _create(client, h, report_type="vulnerabilities", filters={"severity": "High", "in_environment": "true"})
     # Switching a findings schedule to the catalog with finding filters is refused too.
     findings = _create(client, h, name="f")
-    switched = client.patch(f"/api/reports/schedules/{findings['id']}", json={"report_type": "vulnerabilities"}, headers=h)
+    switched = client.patch(
+        f"/api/reports/schedules/{findings['id']}", json={"report_type": "vulnerabilities"}, headers=h
+    )
     assert switched.status_code == 400
     assert ok["report_type"] == "vulnerabilities"
 
@@ -66,7 +87,10 @@ def test_failure_reason_is_the_message_not_json(app, client, user_factory, auth_
     schedule = _create(client, auth_header(alice))
     monkeypatch.setattr(
         "backend.api.report_schedules._deliver_report",
-        lambda schedule, content: {"ok": False, "error": {"code": "smtp_unconfigured", "message": "SMTP is not configured", "metadata": {}}},
+        lambda schedule, content: {
+            "ok": False,
+            "error": {"code": "smtp_unconfigured", "message": "SMTP is not configured", "metadata": {}},
+        },
     )
     res = client.post(f"/api/reports/schedules/{schedule['id']}/run", headers=auth_header(alice))
     body = res.get_json()
@@ -76,7 +100,9 @@ def test_failure_reason_is_the_message_not_json(app, client, user_factory, auth_
         assert db.session.get(ReportSchedule, schedule["id"]).last_run_status == "retrying"
 
 
-def test_sla_policy_change_can_recompute_open_findings(app, client, admin_user, user_factory, auth_header, sample_findings):
+def test_sla_policy_change_can_recompute_open_findings(
+    app, client, admin_user, user_factory, auth_header, sample_findings
+):
     from datetime import timedelta, timezone
     from backend.models import Finding
 
@@ -86,7 +112,11 @@ def test_sla_policy_change_can_recompute_open_findings(app, client, admin_user, 
     with app.app_context():
         before = {f.id: (f.sla_due_at, f.updated_at) for f in Finding.query.all()}
     h = auth_header(admin_user)
-    policy = {"global": {"Critical": 3, "High": 10, "Medium": 30, "Low": 60, "None": 90}, "overrides": [], "due_soon_days": 5}
+    policy = {
+        "global": {"Critical": 3, "High": 10, "Medium": 30, "Low": 60, "None": 90},
+        "overrides": [],
+        "due_soon_days": 5,
+    }
 
     res = client.put("/api/sla_policy", json=policy, headers=h)
     assert res.status_code == 200 and "recomputed_count" not in res.get_json()

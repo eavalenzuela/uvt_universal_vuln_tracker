@@ -1,6 +1,7 @@
 """v4.7.0 team membership: nobody joins a team automatically, a user's first
 team is their default and they can change it, records always have a team, a
 CVE never has one, and OIDC groups can drive membership of mapped teams."""
+
 from __future__ import annotations
 
 import pytest
@@ -25,14 +26,26 @@ def _memberships(app, user_id):
 
 # -- nobody is enrolled automatically -----------------------------------------
 
+
 def test_registered_and_admin_created_users_join_no_team(app, client, admin_user, auth_header):
-    reg = client.post("/api/auth/register", json={
-        "username": "newbie", "email": "newbie@example.com", "password": "A-long-enough-pass-1",
-    })
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": "newbie",
+            "email": "newbie@example.com",
+            "password": "A-long-enough-pass-1",
+        },
+    )
     assert reg.status_code in (200, 201), reg.get_json()
-    created = client.post("/api/users", json={
-        "username": "plain", "email": "plain@example.com", "password": "A-long-enough-pass-1",
-    }, headers=auth_header(admin_user))
+    created = client.post(
+        "/api/users",
+        json={
+            "username": "plain",
+            "email": "plain@example.com",
+            "password": "A-long-enough-pass-1",
+        },
+        headers=auth_header(admin_user),
+    )
     assert created.status_code == 201, created.get_json()
     with app.app_context():
         for name in ("newbie", "plain"):
@@ -43,11 +56,22 @@ def test_registered_and_admin_created_users_join_no_team(app, client, admin_user
 def test_admin_can_place_a_new_user_in_teams(app, client, admin_user, auth_header):
     alpha, bravo = _team(app, "alpha"), _team(app, "bravo")
     h = auth_header(admin_user)
-    bad = client.post("/api/users", json={"username": "x1", "email": "x1@example.com",
-                                          "password": "A-long-enough-pass-1", "team_ids": [99999]}, headers=h)
+    bad = client.post(
+        "/api/users",
+        json={"username": "x1", "email": "x1@example.com", "password": "A-long-enough-pass-1", "team_ids": [99999]},
+        headers=h,
+    )
     assert bad.status_code == 400 and bad.get_json()["field"] == "team_ids"
-    resp = client.post("/api/users", json={"username": "x2", "email": "x2@example.com",
-                                           "password": "A-long-enough-pass-1", "team_ids": [bravo, alpha]}, headers=h)
+    resp = client.post(
+        "/api/users",
+        json={
+            "username": "x2",
+            "email": "x2@example.com",
+            "password": "A-long-enough-pass-1",
+            "team_ids": [bravo, alpha],
+        },
+        headers=h,
+    )
     assert resp.status_code == 201, resp.get_json()
     assert _memberships(app, resp.get_json()["id"]) == {bravo: True, alpha: False}
 
@@ -61,7 +85,10 @@ def test_boot_does_not_enroll_teamless_users(app, user_factory):
 
 # -- a user in no team sees the CVE catalog only --------------------------------
 
-def test_teamless_user_sees_cves_but_no_team_records_and_cannot_create(app, client, auth_header, user_factory, sample_findings):
+
+def test_teamless_user_sees_cves_but_no_team_records_and_cannot_create(
+    app, client, auth_header, user_factory, sample_findings
+):
     loner = user_factory(role="Analyst", team=None)
     h = auth_header(loner)
     with app.app_context():
@@ -75,9 +102,11 @@ def test_teamless_user_sees_cves_but_no_team_records_and_cannot_create(app, clie
     assert client.get("/api/findings", headers=h).get_json()["items"] == []
     assert client.get("/api/systems", headers=h).get_json()["items"] == []
 
-    for path, body in (("/api/products", {"name": "Mine"}),
-                       ("/api/systems", {"name": "host-x", "system_type": "host"}),
-                       ("/api/vulnerabilities", {"title": "Internal check"})):
+    for path, body in (
+        ("/api/products", {"name": "Mine"}),
+        ("/api/systems", {"name": "host-x", "system_type": "host"}),
+        ("/api/vulnerabilities", {"title": "Internal check"}),
+    ):
         resp = client.post(path, json=body, headers=h)
         assert resp.status_code == 400, (path, resp.get_json())
         assert "not in any team" in resp.get_json()["error"], path
@@ -92,6 +121,7 @@ def test_admin_in_no_team_creates_in_the_default_team(app, client, auth_header, 
 
 
 # -- default team ---------------------------------------------------------------
+
 
 def test_first_team_is_default_and_user_can_switch(app, client, admin_user, auth_header, user_factory):
     alpha, bravo = _team(app, "alpha"), _team(app, "bravo")
@@ -147,6 +177,7 @@ def test_a_team_that_owns_records_cannot_be_deleted(app, client, admin_user, aut
 
 # -- CVEs are shared; advisories belong to a team ----------------------------------
 
+
 def test_manual_cve_is_shared_and_advisory_is_the_creators(app, client, auth_header, user_factory):
     alpha, bravo = _team(app, "alpha"), _team(app, "bravo")
     a_user, b_user = user_factory(team=alpha), user_factory(team=bravo)
@@ -177,8 +208,11 @@ def test_manual_create_cannot_link_another_teams_app_version(app, client, auth_h
         db.session.add(pv)
         db.session.commit()
         pv_id = pv.id
-    resp = client.post("/api/vulnerabilities", json={"title": "x", "cve_id": "CVE-2026-5153",
-                                                     "affected_versions": [pv_id]}, headers=auth_header(a_user))
+    resp = client.post(
+        "/api/vulnerabilities",
+        json={"title": "x", "cve_id": "CVE-2026-5153", "affected_versions": [pv_id]},
+        headers=auth_header(a_user),
+    )
     assert resp.status_code == 400 and resp.get_json()["field"] == "affected_versions"
 
 
@@ -195,13 +229,16 @@ def test_ingest_makes_a_team_stamped_cve_shared(app):
 
 # -- OIDC groups drive membership of mapped teams ------------------------------------
 
+
 def test_oidc_group_mapping_syncs_mapped_teams_only(app, user_factory):
     from backend.services.oidc import sync_oidc_teams
 
     alpha, bravo, charlie = _team(app, "alpha"), _team(app, "bravo"), _team(app, "charlie")
     user = user_factory(team=charlie)  # set by an Admin; charlie is not in the mapping
-    config = {"OIDC_GROUPS_CLAIM": "groups",
-              "OIDC_TEAM_MAPPING": '{"eng-alpha": "alpha", "eng-bravo": "bravo", "eng-ghost": "ghost"}'}
+    config = {
+        "OIDC_GROUPS_CLAIM": "groups",
+        "OIDC_TEAM_MAPPING": '{"eng-alpha": "alpha", "eng-bravo": "bravo", "eng-ghost": "ghost"}',
+    }
     with app.app_context():
         u = db.session.get(User, user.id)
         result = sync_oidc_teams(u, {"groups": ["eng-alpha", "eng-ghost", "unrelated"]}, config)

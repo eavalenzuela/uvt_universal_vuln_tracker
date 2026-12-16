@@ -67,6 +67,7 @@ VISIBILITY_OPTIONS = {"private", "team"}
 # Shared helper functions
 # ---------------------------------------------------------------------------
 
+
 def _merged_schedule_settings(schedule):
     template = schedule.report_template
     payload = {
@@ -90,6 +91,7 @@ def _merged_schedule_settings(schedule):
         # Default columns follow the report type: findings have their own.
         if payload["report_type"] == "findings":
             from ..services.finding_reports import FINDING_EXPORT_FIELDS
+
             payload["fields"] = FINDING_EXPORT_FIELDS
         else:
             payload["fields"] = EXPORT_FIELDS
@@ -100,6 +102,7 @@ def _parse_recipients(payload):
     recipients = payload.get("recipients")
     if recipients is None:
         from .validation import required_string
+
         return [required_string(payload, "recipient")]
 
     if not isinstance(recipients, list):
@@ -144,7 +147,6 @@ def _mark_schedule_delivery_state(schedule, *, ok, failure_reason=None):
     delay_minutes = _retry_window_minutes(next_retry_count)
     schedule.next_retry_at = now + timedelta(minutes=delay_minutes)
     schedule.last_run_status = "retrying" if next_retry_count < 5 else "failed"
-
 
 
 def _parse_csv_ints(value):
@@ -283,6 +285,7 @@ def _pdf_bytes(report_type, payload, *, filters=None, layout="default", user=Non
 
     if layout == "executive_summary" and report_type == "findings":
         from ..services.pdf_charts import trend_line
+
         context = {
             "title": "UVT Executive Summary",
             "report_type": report_type,
@@ -296,6 +299,7 @@ def _pdf_bytes(report_type, payload, *, filters=None, layout="default", user=Non
         context["trend_chart"] = trend_line(exec_data.get("trend_buckets") or [], primary)
         context["top_components"] = exec_data.get("top_components") or []
         from ..services.finding_reports import finding_row
+
         context["rows"] = [finding_row(f) for f in exec_data["findings"]]
         summary = _filters_summary(filters)
         if summary:
@@ -340,6 +344,7 @@ def _export_chunks(report_type, export_format, payload, *, filters, pdf_layout, 
             fieldnames, rows = ["metric", "group", "value"], _summary_rows(payload)
         elif report_type == "findings":
             from ..services.finding_reports import FINDING_EXPORT_FIELDS
+
             fieldnames, rows = FINDING_EXPORT_FIELDS, payload
         else:
             fieldnames, rows = EXPORT_FIELDS, payload
@@ -374,8 +379,9 @@ def _write_export_file(report_type, export_format, payload, *, filters, pdf_layo
     digest, size = hashlib.sha256(), 0
     try:
         with open(storage_path, "wb") as handle:
-            for chunk in _export_chunks(report_type, export_format, payload, filters=filters,
-                                        pdf_layout=pdf_layout, user=user):
+            for chunk in _export_chunks(
+                report_type, export_format, payload, filters=filters, pdf_layout=pdf_layout, user=user
+            ):
                 handle.write(chunk)
                 digest.update(chunk)
                 size += len(chunk)
@@ -386,9 +392,16 @@ def _write_export_file(report_type, export_format, payload, *, filters, pdf_layo
     return storage_path, digest.hexdigest(), size
 
 
-def _build_export_artifact(*, report_type, export_format, filters, payload, filename_prefix, created_by_user_id=None, pdf_layout="default"):
+def _build_export_artifact(
+    *, report_type, export_format, filters, payload, filename_prefix, created_by_user_id=None, pdf_layout="default"
+):
     storage_path, digest, size = _write_export_file(
-        report_type, export_format, payload, filters=filters, pdf_layout=pdf_layout, user=request.user,
+        report_type,
+        export_format,
+        payload,
+        filters=filters,
+        pdf_layout=pdf_layout,
+        user=request.user,
         filename_prefix=filename_prefix,
     )
     artifact = ReportArtifact(
@@ -456,10 +469,14 @@ def _summary_rows(summary):
 def _queue_export(*, report_type, export_format, filters, pdf_layout):
     """Hand the export to the worker; the client polls the artifact (202)."""
     artifact = _create_pending_artifact(
-        report_type=report_type, export_format=export_format, filters=filters,
-        pdf_layout=pdf_layout, created_by_user_id=request.user.id,
+        report_type=report_type,
+        export_format=export_format,
+        filters=filters,
+        pdf_layout=pdf_layout,
+        created_by_user_id=request.user.id,
     )
     from ..tasks import generate_report_task
+
     async_result = generate_report_task.delay(artifact_id=artifact.id)
     artifact.celery_task_id = async_result.id
     db.session.commit()
@@ -468,7 +485,8 @@ def _queue_export(*, report_type, export_format, filters, pdf_layout):
 
 def _goes_to_worker(report_type, export_format):
     return bool(current_app.config.get("CELERY_ENABLED")) and (
-        export_format == "pdf" or report_type in ASYNC_REPORT_TYPES)
+        export_format == "pdf" or report_type in ASYNC_REPORT_TYPES
+    )
 
 
 def _create_pending_artifact(*, report_type, filters, pdf_layout, created_by_user_id, export_format="pdf"):
@@ -499,6 +517,7 @@ def _finalize_artifact(artifact_id):
     request context inside the worker.
     """
     from ..models import User
+
     artifact = ReportArtifact.query.filter_by(id=artifact_id).first()
     if artifact is None:
         return None
@@ -514,13 +533,20 @@ def _finalize_artifact(artifact_id):
             payload = summary_counts(filters, user=owner)
         elif artifact.report_type == "findings":
             from ..services.finding_reports import iter_finding_rows
+
             payload = iter_finding_rows(filters, owner)
         else:
             from ..services.vuln_catalog import catalog_export_query
+
             payload = iter_catalog_rows(catalog_export_query(filters, owner), owner)
 
         storage_path, digest, size = _write_export_file(
-            artifact.report_type, artifact.format or "pdf", payload, filters=filters, pdf_layout=layout, user=owner,
+            artifact.report_type,
+            artifact.format or "pdf",
+            payload,
+            filters=filters,
+            pdf_layout=layout,
+            user=owner,
         )
         artifact.storage_path = storage_path
         artifact.checksum = digest
@@ -601,6 +627,7 @@ def _deliver_report(schedule, content):
 # Route: resolve template helper (used by export routes)
 # ---------------------------------------------------------------------------
 
+
 def _resolve_template_for_user(template_id, *, user, required=False):
     from ..models import ReportTemplate
     from sqlalchemy import or_
@@ -631,6 +658,7 @@ def _resolve_template_for_user(template_id, *, user, required=False):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
+
 
 @bp.get("/reports/vulnerabilities/export")
 @login_required
@@ -694,13 +722,12 @@ def export_vulnerabilities():
         return error_response("format must be one of csv, json, pdf", status_code=400)
     pdf_layout = (request.args.get("pdf_layout") or "default").lower()
     if pdf_layout not in PDF_LAYOUTS:
-        return error_response(
-            f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout"
-        )
+        return error_response(f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout")
     if pdf_layout == "executive_summary":
         return error_response(
             "The executive summary is a findings report: use /api/reports/findings/export",
-            status_code=400, field="pdf_layout",
+            status_code=400,
+            field="pdf_layout",
         )
     filters = request.args.to_dict(flat=True)
     filters.pop("format", None)
@@ -715,13 +742,15 @@ def export_vulnerabilities():
         export_format = template.export_format or export_format
 
     from ..services.vuln_catalog import catalog_export_query
+
     try:
         items = catalog_export_query(filters, request.user)  # bad filters raise here, before queueing
     except ValueError as exc:
         return error_response(str(exc), status_code=400)
     if _goes_to_worker("vulnerabilities", export_format):
-        return _queue_export(report_type="vulnerabilities", export_format=export_format,
-                             filters=filters, pdf_layout=pdf_layout)
+        return _queue_export(
+            report_type="vulnerabilities", export_format=export_format, filters=filters, pdf_layout=pdf_layout
+        )
     rows = iter_catalog_rows(items, request.user)  # collections are joined-loaded: no yield_per
     artifact = _build_export_artifact(
         report_type="vulnerabilities",
@@ -736,7 +765,9 @@ def export_vulnerabilities():
 
 @bp.get("/reports/findings/export")
 @login_required
-@rate_limit("RATE_LIMIT_VULN_EXPORT_LIMIT", "RATE_LIMIT_VULN_EXPORT_WINDOW_SECONDS", identifier="report_findings_export")
+@rate_limit(
+    "RATE_LIMIT_VULN_EXPORT_LIMIT", "RATE_LIMIT_VULN_EXPORT_WINDOW_SECONDS", identifier="report_findings_export"
+)
 def export_findings():
     """Export findings (a vulnerability in a system) as CSV, JSON, or PDF.
     ---
@@ -800,9 +831,7 @@ def export_findings():
         return error_response("format must be one of csv, json, pdf", status_code=400)
     pdf_layout = (request.args.get("pdf_layout") or "default").lower()
     if pdf_layout not in PDF_LAYOUTS:
-        return error_response(
-            f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout"
-        )
+        return error_response(f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout")
     filters = request.args.to_dict(flat=True)
     filters.pop("format", None)
     filters.pop("pdf_layout", None)
@@ -817,18 +846,25 @@ def export_findings():
 
     rows = iter_finding_rows(filters, request.user)  # bad filters raise here, before queueing
     if _goes_to_worker("findings", export_format):
-        return _queue_export(report_type="findings", export_format=export_format,
-                             filters=filters, pdf_layout=pdf_layout)
+        return _queue_export(
+            report_type="findings", export_format=export_format, filters=filters, pdf_layout=pdf_layout
+        )
     artifact = _build_export_artifact(
-        report_type="findings", export_format=export_format, filters=filters,
-        payload=rows, filename_prefix="findings_export", pdf_layout=pdf_layout,
+        report_type="findings",
+        export_format=export_format,
+        filters=filters,
+        payload=rows,
+        filename_prefix="findings_export",
+        pdf_layout=pdf_layout,
     )
     return jsonify({"artifact": _report_artifact_json(artifact)})
 
 
 @bp.get("/reports/dashboard/export")
 @login_required
-@rate_limit("RATE_LIMIT_VULN_EXPORT_LIMIT", "RATE_LIMIT_VULN_EXPORT_WINDOW_SECONDS", identifier="report_dashboard_export")
+@rate_limit(
+    "RATE_LIMIT_VULN_EXPORT_LIMIT", "RATE_LIMIT_VULN_EXPORT_WINDOW_SECONDS", identifier="report_dashboard_export"
+)
 def export_dashboard_summary():
     """Export dashboard summary as CSV, JSON, or PDF.
     ---
@@ -876,9 +912,7 @@ def export_dashboard_summary():
         return error_response("format must be one of csv, json, pdf", status_code=400)
     pdf_layout = (request.args.get("pdf_layout") or "default").lower()
     if pdf_layout not in PDF_LAYOUTS:
-        return error_response(
-            f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout"
-        )
+        return error_response(f"pdf_layout must be one of {sorted(PDF_LAYOUTS)}", status_code=400, field="pdf_layout")
     filters = request.args.to_dict(flat=True)
     filters.pop("format", None)
     filters.pop("pdf_layout", None)
@@ -892,8 +926,9 @@ def export_dashboard_summary():
         export_format = template.export_format or export_format
 
     if _goes_to_worker("dashboard_summary", export_format):
-        return _queue_export(report_type="dashboard_summary", export_format=export_format,
-                             filters=filters, pdf_layout=pdf_layout)
+        return _queue_export(
+            report_type="dashboard_summary", export_format=export_format, filters=filters, pdf_layout=pdf_layout
+        )
 
     try:
         summary = _dashboard_summary(filters)
@@ -908,8 +943,6 @@ def export_dashboard_summary():
         pdf_layout=pdf_layout,
     )
     return jsonify({"artifact": _report_artifact_json(artifact)})
-
-
 
 
 @bp.get("/reports/artifacts/<int:artifact_id>")
@@ -1035,6 +1068,7 @@ def download_report_artifact(artifact_id):
         download_name=filename,
     )
 
+
 @bp.get("/dashboard/summary")
 @login_required
 @rate_limit("RATE_LIMIT_VULN_LIST_LIMIT", "RATE_LIMIT_VULN_LIST_WINDOW_SECONDS", identifier="dashboard_summary")
@@ -1078,6 +1112,7 @@ def dashboard_summary():
                 $ref: '#/components/schemas/Error'
     """
     from ..cache import cache_get, cache_set, request_scope_key
+
     filters = request.args
     group_by = request.args.get("group_by") or "Severity"
     range_value = request.args.get("range") or "Last 14 days"
