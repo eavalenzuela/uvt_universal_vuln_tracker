@@ -1,4 +1,4 @@
-import { el } from "../../ui/dom/el.js";
+import { el, fieldLabel } from "../../ui/dom/el.js";
 import { toast } from "../../ui/components/toast.js";
 import { confirmModal } from "../../ui/components/modal.js";
 import {
@@ -16,12 +16,12 @@ export async function AdminBrandingView() {
   );
 
   const colorInput = el("input", { type: "color", class: "input", style: "max-width: 120px;" });
-  const colorHexInput = el("input", { type: "text", class: "input", maxlength: "7", placeholder: "#2563eb", style: "max-width: 120px;" });
+  const colorHexInput = el("input", { type: "text", class: "input", maxlength: "7", placeholder: "#2563eb", style: "max-width: 120px;", "aria-label": "Primary color (hex)" });
   const footerInput = el("input", { type: "text", class: "input", maxlength: "255", placeholder: "Confidential — do not redistribute" });
   const saveBtn = el("button", { class: "btn primary", type: "button" }, "Save settings");
 
   const logoStatus = el("p", { class: "muted" }, "No logo uploaded.");
-  const logoFileInput = el("input", { type: "file", accept: ".png,.svg,.jpg,.jpeg,image/png,image/svg+xml,image/jpeg" });
+  const logoFileInput = el("input", { type: "file", "aria-label": "Logo file", accept: ".png,.svg,.jpg,.jpeg,image/png,image/svg+xml,image/jpeg" });
   const uploadBtn = el("button", { class: "btn", type: "button" }, "Upload logo");
   const removeBtn = el("button", { class: "btn", type: "button" }, "Remove logo");
 
@@ -105,12 +105,12 @@ export async function AdminBrandingView() {
   const settingsCard = el("div", { class: "card" },
     el("h2", { class: "page-subtitle", text: "Theme" }),
     el("div", { class: "flex-col-6" },
-      el("label", {}, "Primary color"),
+      fieldLabel("Primary color", colorInput, { className: "" }),
       el("div", { class: "row gap-8 flex-wrap" }, colorInput, colorHexInput),
       el("p", { class: "muted", text: "Used for KPI tile borders, chart accents, and the header rule on every PDF." }),
     ),
     el("div", { class: "flex-col-6 mt-12" },
-      el("label", {}, "Footer text"),
+      fieldLabel("Footer text", footerInput, { className: "" }),
       footerInput,
       el("p", { class: "muted", text: "Optional. Appears bottom-left of every page. Page number always shown bottom-right." }),
     ),

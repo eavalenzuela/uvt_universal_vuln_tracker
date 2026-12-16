@@ -1,5 +1,24 @@
 # Changelog
 
+## v4.11.0 — Dashboard data first; real form labels
+
+- **Dashboard:** the widgets now come first. Layout presets, the hide/move
+  buttons and the drag handles show only after **Edit layout** (press
+  **Done** to put them away); the export options moved into an **Export**
+  menu. Widgets sit in three columns on a desktop and two on a laptop instead
+  of four narrow ones that wrapped every title.
+- **Labels:** every form control has a label that screen readers announce
+  and that focuses the control when clicked. A browser audit of every page
+  and the main edit dialogs found seven places where a caption was only text
+  beside the control: the vulnerability page's app-version, attack-vector
+  and impact cards, component diff, notification delivery, API tokens and
+  PDF branding.
+
+| Before | After |
+|--------|-------|
+| ![before](images/v4.11.0-before/dashboard.png) | ![after](images/v4.11.0-after/dashboard.png) |
+| | ![editing](images/v4.11.0-after/dashboard-edit.png) |
+
 ## v4.10.0 — SLA by system environment and criticality
 
 The SLA policy page (Admin → SLA policy) has a new **By system** section: a

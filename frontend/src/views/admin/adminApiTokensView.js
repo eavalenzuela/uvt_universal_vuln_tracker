@@ -1,4 +1,4 @@
-import { el } from "../../ui/dom/el.js";
+import { el, fieldLabel } from "../../ui/dom/el.js";
 import { copyText } from "../../ui/dom/clipboard.js";
 import { toast } from "../../ui/components/toast.js";
 import { confirmModal } from "../../ui/components/modal.js";
@@ -91,11 +91,11 @@ export async function AdminApiTokensView() {
 
   const createBtn = el("button", { class: "btn primary", type: "submit" }, "Create token");
   const createForm = el("form", { class: "flex-col-8" },
-    el("div", { class: "muted", text: "Token name" }),
+    fieldLabel("Token name", tokenNameInput),
     tokenNameInput,
-    el("div", { class: "muted", text: "Scopes (choose one or more)" }),
+    fieldLabel("Scopes (choose one or more)", scopesSelect),
     scopesSelect,
-    el("div", { class: "muted", text: "Expiration" }),
+    fieldLabel("Expiration (days)", expiresInput),
     expiresInput,
     el("div", { class: "row flex-end" }, createBtn),
   );
@@ -103,6 +103,7 @@ export async function AdminApiTokensView() {
   const generatedTokenInput = el("input", {
     class: "input text-mono",
     readonly: "true",
+    "aria-label": "New token",
     placeholder: "A newly-created token will appear here once",
   });
   const copyBtn = el("button", { class: "btn", type: "button" }, "Copy token");

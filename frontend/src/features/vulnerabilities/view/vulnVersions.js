@@ -1,4 +1,4 @@
-import { el } from "../../../ui/dom/el.js";
+import { el, fieldLabel } from "../../../ui/dom/el.js";
 import { toast } from "../../../ui/components/toast.js";
 import { confirmModal } from "../../../ui/components/modal.js";
 import {
@@ -129,8 +129,8 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
         affectedToggle,
         el("span", { text: "Affected" }),
       ),
-      el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "Fixed in" }), fixedInput),
-      el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "Mitigation" }), mitigationSelect),
+      el("div", { class: "flex-1", style: "min-width: 180px;" }, fieldLabel("Fixed in", fixedInput), fixedInput),
+      el("div", { class: "flex-1", style: "min-width: 180px;" }, fieldLabel("Mitigation", mitigationSelect), mitigationSelect),
     ),
     el(
       "div",
@@ -138,7 +138,7 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
       el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "Owner (optional)" }), ownerSelect),
       el("div", { class: "flex-1", style: "min-width: 180px;" }, el("div", { class: "muted", text: "SLA due (optional)" }), slaInput),
     ),
-    el("div", {}, el("div", { class: "muted", text: "Notes" }), notesInput),
+    el("div", {}, fieldLabel("Notes", notesInput), notesInput),
   );
 }
 
@@ -203,7 +203,7 @@ export function renderVersionsSection(detailData, vulnId, reloadDetails, canEdit
       el(
         "div",
         { class: "flex-col-8" },
-        el("div", { class: "muted", text: "Link additional product versions" }),
+        fieldLabel("Link additional product versions", select),
         select,
         el("div", { class: "row flex-end" }, addBtn),
       )

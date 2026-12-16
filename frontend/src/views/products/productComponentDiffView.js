@@ -1,4 +1,4 @@
-import { el } from "../../ui/dom/el.js";
+import { el, fieldLabel } from "../../ui/dom/el.js";
 import { listProductVersions } from "../../api/vulnerabilities.js";
 import { compareProductVersionComponents } from "../../api/components.js";
 import { toast } from "../../ui/components/toast.js";
@@ -168,8 +168,8 @@ export function ProductComponentDiffView() {
     { class: "card p-12" },
     el("h3", { text: "Select Versions" }),
     el("div", { class: "row gap-8 items-end flex-wrap" },
-      el("div", {}, el("div", { class: "muted", text: "From version" }), fromSelect),
-      el("div", {}, el("div", { class: "muted", text: "To version" }), toSelect),
+      el("div", {}, fieldLabel("From version", fromSelect), fromSelect),
+      el("div", {}, fieldLabel("To version", toSelect), toSelect),
       compareBtn,
     ),
     el("div", { class: "muted mt-8" }, summary),

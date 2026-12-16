@@ -27,3 +27,13 @@ export function setChildren(node, ...children) {
   node.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
   return node;
 }
+
+let _fieldSeq = 0;
+/**
+ * A real <label> for a control (v4.11.0): clicking it focuses the control and
+ * screen readers announce the caption. Gives the control an id if it has none.
+ */
+export function fieldLabel(text, control, { className = "muted field-caption" } = {}) {
+  if (!control.id) control.id = `uvt-field-${++_fieldSeq}`;
+  return el("label", { class: className, for: control.id, text });
+}

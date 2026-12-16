@@ -1,4 +1,4 @@
-import { el } from "../../../ui/dom/el.js";
+import { el, fieldLabel } from "../../../ui/dom/el.js";
 import { toast } from "../../../ui/components/toast.js";
 import { confirmModal } from "../../../ui/components/modal.js";
 import {
@@ -171,9 +171,9 @@ export function renderAttackVectorsSection(detailData, vulnId, reloadDetails, ca
       el(
         "div",
         { class: "flex-col-8" },
-        el("div", { class: "muted", text: "Link an attack vector" }),
+        fieldLabel("Link an attack vector", vectorSelect),
         vectorSelect,
-        el("div", { class: "muted", text: canEditCatalog ? "Map to a product version (optional)" : "Map to one of your app versions" }),
+        fieldLabel(canEditCatalog ? "Map to a product version (optional)" : "Map to one of your app versions", versionSelect),
         versionSelect,
         el("div", { class: "row flex-end" }, addBtn),
       )

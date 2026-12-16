@@ -117,7 +117,7 @@ export async function AdminNotificationDeliveryView() {
     { class: "stack" },
     el("h1", { text: "Admin · Notification Delivery" }),
     el("p", { class: "muted", text: "Monitor recent notification attempts and trigger guarded retry/replay actions." }),
-    el("div", { class: "row flex-row-8" }, failedOnlyToggle, el("span", {}, "Show failed only"), densityToggle, refreshBtn),
+    el("div", { class: "row flex-row-8" }, el("label", { class: "row gap-8 items-center" }, failedOnlyToggle, el("span", {}, "Show failed only")), densityToggle, refreshBtn),
     tableContainer,
   );
 }

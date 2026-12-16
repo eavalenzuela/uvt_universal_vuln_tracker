@@ -129,9 +129,10 @@ with findings (v4 plan step 1).
 
 ## Phase C — Analyst workflow & UI (v3.x)
 
-- [~] Vulnerability list → dense sortable/paged **table** (shared `dataTable` exists);
+- [x] Vulnerability list → dense sortable/paged **table** (shared `dataTable` exists);
   collapse filter/saved-filter/bulk toolbars; ~~filters in the URL~~ _(done, batch 8:
-  reload, back button and copied links keep the view)_.
+  reload, back button and copied links keep the view)_. _(the v4 catalog and
+  Findings lists are dense sortable tables with filters behind "More filters")_
 - [x] Vulnerability detail: action bar (status, assignee, severity, SLA, accept risk);
   cap merge candidates (top 5, min score) in a collapsible section; render history
   as a readable timeline instead of raw JSON; confirm comment delete.
@@ -139,14 +140,18 @@ with findings (v4 plan step 1).
   PUT ignores `sla_due_at` although its OpenAPI lists it — SLA is policy-derived,
   so the bar shows it read-only; SLA still shows "breached" while risk is
   accepted — belongs to the risk-acceptance workflow item below.)_
-- [ ] Single-item edit form gains assignee; real `<label>`s on all edit forms.
+- [x] ~~Single-item edit form gains assignee~~ (obsolete in v4: assignment is per
+  finding, set from the finding's action bar); real `<label>`s on all edit forms.
+  _(v4.11.0: a browser audit of every page and the main edit dialogs found 7
+  places with captions not tied to their controls; all fixed with `fieldLabel()`,
+  audit now clean)_
 - [x] Import UI: SBOM upload per product version; scanner import (Nessus/Qualys/Trivy).
   _(found while fixing: a webhook's product version was stored but never applied,
   and imported findings never got an SLA due date)_
 - [x] UIs for webhooks and SLA policy. _(saving the policy can also re-date open
   findings; before, a policy change only affected new ones)_
-- [ ] Dashboard: data first; move layout/preset controls behind an "Edit layout" toggle;
-  wider widgets / 2–3 column grid.
+- [x] Dashboard: data first; move layout/preset controls behind an "Edit layout" toggle;
+  wider widgets / 2–3 column grid. _(v4.11.0; export moved into an "Export" menu)_
 - [x] Navigation: grouped sections (Work / Inventory / Reports / Admin) with icons;
   fix ≤1024px first-letter collapse; real `href`s + `aria-current`.
 - [x] Products list: fix "Components: –", add open-vuln counts by severity; remove
@@ -638,3 +643,11 @@ _(updated as items land)_
   defaults 1. System edits re-date open findings. SLA page "By system"
   card with a live example. Backend 643 passed on SQLite and PostgreSQL;
   frontend 74.
+- **2026-12-16 — v4.11.0** (Phase C analyst workflow, the remaining UI items).
+  Dashboard data first: "Edit layout" toggle hides presets and widget
+  hide/move/drag controls (CSS on `.dashboard.is-editing-layout`), Export
+  menu, 3/2-column grid (`minmax(340px)`). Labels: `fieldLabel()` in
+  `ui/dom/el.js`; a Playwright audit (no accessible name on any visible
+  input/select/textarea across 24 pages and the main edit dialogs) went from
+  7 places to none. Frontend-only; frontend 75 passed, plus the backend tests
+  that read frontend files.

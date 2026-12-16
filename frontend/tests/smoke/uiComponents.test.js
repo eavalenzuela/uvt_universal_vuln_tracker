@@ -100,3 +100,17 @@ test('toast variant is inferred from legacy titles', async () => {
   assert.equal(inferVariant('Product updated'), 'info');
   assert.equal(inferVariant('Welcome'), 'info');
 });
+
+test('fieldLabel ties a real <label> to its control (v4.11.0)', async () => {
+  const { fieldLabel } = await import('../../src/ui/dom/el.js');
+  const select = document.createElement('select');
+  const label = fieldLabel('Mitigation', select);
+  assert.equal(label.tagName, 'label');
+  assert.ok(select.id.startsWith('uvt-field-'));
+  assert.equal(label.getAttribute('for'), select.id);
+  assert.equal(label.textContent, 'Mitigation');
+  const other = document.createElement('input');
+  other.id = 'kept';
+  assert.equal(fieldLabel('Name', other).getAttribute('for'), 'kept');
+  assert.notEqual(fieldLabel('Again', document.createElement('input')).getAttribute('for'), select.id);
+});

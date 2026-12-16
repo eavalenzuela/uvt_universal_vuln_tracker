@@ -51,7 +51,9 @@ export async function DashboardView() {
     settings: { ...savedState.settings },
   };
 
-  const container = el("div", { class: "card flex-col-16" });
+  // Data first (v4.11.0): layout controls (presets, hide, move, drag) only
+  // show while "Edit layout" is on.
+  const container = el("div", { class: "card flex-col-16 dashboard" });
 
   const exportStatusSelect = el("select", { class: "input", style: "max-width: 180px;", "aria-label": "Filter export by status" },
     el("option", { value: "", text: "All statuses" }),
@@ -99,18 +101,53 @@ export async function DashboardView() {
     }
   });
 
+  const editLayoutBtn = el("button", {
+    class: "btn", type: "button", "aria-pressed": "false", "data-testid": "edit-layout",
+    "aria-controls": "dashboard-layout-controls",
+  }, "Edit layout");
+  const exportMenu = el("details", { class: "dashboard-export" },
+    el("summary", { class: "btn" }, "Export"),
+    el("div", { class: "dashboard-export-panel" },
+      el("p", { class: "muted m-0 text-sm", text: "A summary of the findings you can see." }),
+      el("div", { class: "row flex-wrap gap-8" }, exportStatusSelect, exportSeveritySelect, exportFormatSelect),
+      el("div", { class: "row flex-end" }, exportBtn),
+    ),
+  );
+  // Close the export panel on an outside click; the listener goes away with the page.
+  const closeExport = (event) => {
+    if (!exportMenu.isConnected) { document.removeEventListener("click", closeExport); return; }
+    if (exportMenu.open && !exportMenu.contains(event.target)) exportMenu.open = false;
+  };
+  document.addEventListener("click", closeExport);
+  const editHint = el("p", { class: "muted m-0 dashboard-edit-only", text: "Drag a widget by its handle, or use the arrows, to reorder. Hidden widgets are listed below the grid. Your layout saves as you go." });
+
   const header = el(
     "div",
     { class: "flex-col-6" },
-    el("h1", { class: "page-title", text: "Dashboard" }),
-    el("p", { class: "muted", text: `Signed in as ${user?.username || "?"} (${user?.role || "?"}).` }),
-    el("p", { class: "muted", text: "Drag widgets to reorder or use the move controls for keyboard access." }),
-    el("div", { class: "row flex-wrap" }, exportStatusSelect, exportSeveritySelect, exportFormatSelect, exportBtn),
+    el("div", { class: "row flex-between items-center gap-8 flex-wrap" },
+      el("h1", { class: "page-title m-0", text: "Dashboard" }),
+      el("div", { class: "row gap-8 items-center" }, editLayoutBtn, exportMenu),
+    ),
+    editHint,
   );
+
+  function setEditing(on) {
+    container.classList.toggle("is-editing-layout", on);
+    editLayoutBtn.setAttribute("aria-pressed", String(on));
+    editLayoutBtn.textContent = on ? "Done" : "Edit layout";
+    renderEmptyHint();
+  }
+  editLayoutBtn.addEventListener("click", () => setEditing(!container.classList.contains("is-editing-layout")));
 
   const gridWrapper = el("div", { class: "flex-col-12" });
   const grid = el("div", { class: "widget-grid" });
-  const hiddenList = el("div", { class: "flex-col-8" });
+  const hiddenList = el("div", { class: "flex-col-8 dashboard-edit-only" });
+  const emptyHint = el("p", { class: "muted", hidden: "true", "data-testid": "dashboard-empty" },
+    "Every widget is hidden. Choose Edit layout to show some.");
+  function renderEmptyHint() {
+    const anyVisible = layoutState.order.some((id) => widgetById.has(id) && (layoutState.visibility[id] ?? true));
+    emptyHint.hidden = anyVisible || container.classList.contains("is-editing-layout");
+  }
 
   const presetSelect = el("select", { class: "input", style: "max-width: 260px;", "aria-label": "Dashboard layout preset" });
   const presetNameInput = el("input", { class: "input", type: "text", placeholder: "Preset name", style: "max-width: 220px;", "aria-label": "Preset name" });
@@ -523,6 +560,7 @@ export async function DashboardView() {
       card.append(headerRow, details);
       grid.append(card);
     });
+    renderEmptyHint();
 
     const hiddenWidgets = layoutState.order.filter((id) => !(layoutState.visibility[id] ?? true));
     if (hiddenWidgets.length) {
@@ -562,7 +600,7 @@ export async function DashboardView() {
 
   const controlsRow = el(
     "div",
-    { class: "flex-between gap-8 flex-wrap" },
+    { class: "flex-between gap-8 flex-wrap dashboard-edit-only", id: "dashboard-layout-controls" },
     el("h2", { text: "Widget layout" }),
     el(
       "div",
@@ -619,6 +657,7 @@ export async function DashboardView() {
 
   gridWrapper.append(
     controlsRow,
+    emptyHint,
     grid,
     hiddenList,
   );
