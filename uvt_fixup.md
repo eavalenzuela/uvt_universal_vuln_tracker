@@ -631,3 +631,10 @@ _(updated as items land)_
   cascade). Browser-checked: deploying Mobile App 1.0.0 on Web-01 made 7
   findings, removing it resolved all 7. Backend 637 passed on SQLite and
   PostgreSQL; frontend 72.
+- **2026-12-16 — v4.10.0** (the v4 plan's last open item: system
+  criticality/environment influencing SLA). Policy `system_factors`
+  multiply base days (severity default or shortest product override) by
+  the system's environment and criticality factors, rounded up, ≥1 day;
+  defaults 1. System edits re-date open findings. SLA page "By system"
+  card with a live example. Backend 643 passed on SQLite and PostgreSQL;
+  frontend 74.

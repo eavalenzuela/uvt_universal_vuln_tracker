@@ -7,6 +7,7 @@ See docs/plans/v4-vulnerabilities-findings-systems.md.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -18,7 +19,7 @@ from ..database import db
 from ..models import Finding, ProductVersion, System, SystemDeployment, Vulnerability
 from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES
 from ..models.systems import CRITICALITIES, ENVIRONMENTS, SYSTEM_TYPES
-from .sla import DEFAULT_SLA_POLICY, get_sla_policy, normalize_sla_policy, risk_acceptance_active
+from .sla import DEFAULT_SLA_POLICY, get_sla_policy, normalize_sla_policy, risk_acceptance_active, system_sla_factor
 from .team_scope import team_scope
 
 SLA_STATES = ("breached", "due_soon", "on_track", "accepted", "met")
@@ -231,7 +232,27 @@ def resolve_finding_sla_days(finding: Finding, policy: dict | None = None) -> in
     for override in policy.get("overrides", []):
         if override.get("severity") == severity and override.get("product_id") in product_ids:
             days = min(days, int(override.get("days", days)))
+    # Then the system's environment and criticality scale it (v4.10.0);
+    # rounded up, never below a day.
+    system = finding.system if finding.system is not None else (
+        db.session.get(System, finding.system_id) if finding.system_id else None)
+    if system is not None:
+        factor = system_sla_factor(policy, system.environment, system.criticality)
+        if factor != 1.0:
+            days = max(1, math.ceil(round(days * factor, 6)))
     return days
+
+
+def recompute_system_finding_slas(system_id: int) -> int:
+    """Re-date a system's open findings after its environment or criticality
+    changed. The caller commits."""
+    policy = get_sla_policy()
+    findings = Finding.query.filter(
+        Finding.system_id == system_id, Finding.status.in_(OPEN_FINDING_STATUSES),
+    ).all()
+    for finding in findings:
+        recompute_finding_sla(finding, policy)
+    return len(findings)
 
 
 def recompute_finding_sla(finding: Finding, policy: dict | None = None) -> None:

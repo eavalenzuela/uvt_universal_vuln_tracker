@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from ..models import SlaPolicy
+from ..models.systems import CRITICALITIES, ENVIRONMENTS
 
 DEFAULT_SLA_POLICY = {
     "global": {
@@ -14,7 +15,15 @@ DEFAULT_SLA_POLICY = {
     },
     "overrides": [],
     "due_soon_days": 7,
+    # v4.10.0: a system's environment and criticality scale its findings'
+    # days to fix (x1 = no change; 2 = twice as long, 0.5 = half).
+    "system_factors": {
+        "environment": {env: 1.0 for env in ENVIRONMENTS},
+        "criticality": {crit: 1.0 for crit in CRITICALITIES},
+    },
 }
+
+FACTOR_MIN, FACTOR_MAX = 0.1, 10.0
 
 
 SEVERITIES = {"Critical", "High", "Medium", "Low", "None"}
@@ -58,11 +67,35 @@ def normalize_sla_policy(payload: dict | None) -> dict:
     if due_soon_days < 0:
         due_soon_days = DEFAULT_SLA_POLICY["due_soon_days"]
 
+    factors = {}
+    raw_factors = payload.get("system_factors") if isinstance(payload.get("system_factors"), dict) else {}
+    for kind, options in (("environment", ENVIRONMENTS), ("criticality", CRITICALITIES)):
+        given = raw_factors.get(kind) if isinstance(raw_factors.get(kind), dict) else {}
+        out = {}
+        for option in options:
+            try:
+                value = float(given.get(option, 1.0))
+            except (TypeError, ValueError):
+                value = 1.0
+            if value != value:  # NaN
+                value = 1.0
+            out[option] = round(min(max(value, FACTOR_MIN), FACTOR_MAX), 2)
+        factors[kind] = out
+
     return {
         "global": global_map,
         "overrides": overrides,
         "due_soon_days": due_soon_days,
+        "system_factors": factors,
     }
+
+
+def system_sla_factor(policy: dict, environment: str | None, criticality: str | None) -> float:
+    """How much a system's environment and criticality scale its days to fix."""
+    factors = policy.get("system_factors") or {}
+    env = (factors.get("environment") or {}).get(environment or "", 1.0)
+    crit = (factors.get("criticality") or {}).get(criticality or "", 1.0)
+    return float(env) * float(crit)
 
 
 def get_sla_policy() -> dict:

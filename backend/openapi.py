@@ -534,7 +534,13 @@ def _register_schemas(spec):
 
     spec.components.schema("SlaPolicy", {
         "type": "object",
-        "description": "SLA policy defining remediation deadlines per severity level",
+        "description": (
+            "SLA policy defining remediation deadlines per severity level. "
+            "global: days per severity; overrides: [{product_id, severity, days}], shortest wins; "
+            "due_soon_days; system_factors (v4.10.0): {environment: {<env>: factor}, "
+            "criticality: {<criticality>: factor}}, each 0.1-10 (default 1), multiplying the "
+            "days for findings on systems with that environment and criticality, rounded up."
+        ),
         "additionalProperties": True,
     })
 

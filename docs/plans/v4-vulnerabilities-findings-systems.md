@@ -194,6 +194,14 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
   sync of that system (Close it instead to dismiss it). A team's own advisory
   becomes a finding only on that team's systems.
 
+- 2026-12-16 (v4.10.0): system criticality and environment influence SLA as
+  multipliers in the policy (`system_factors`, default 1, range 0.1–10):
+  base days (severity default, or the shortest product override) times the
+  environment factor times the criticality factor, rounded up, at least one
+  day. Factors can loosen as well as tighten (e.g. development ×2). Changing
+  a system's environment or criticality re-dates its open findings; changing
+  the policy re-dates them only when "recalculate" is ticked, as before.
+
 ## Open (decide when reached)
 
-- System criticality / environment influencing SLA.
+- (none left from the v4 plan)

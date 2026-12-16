@@ -4,6 +4,25 @@ import { getSlaPolicy, updateSlaPolicy } from "../../api/slaPolicy.js";
 import { listProducts } from "../../api/products.js";
 
 const SEVERITIES = ["Critical", "High", "Medium", "Low", "None"];
+// v4.10.0: kept in step with ENVIRONMENTS / CRITICALITIES in backend/models/systems.py.
+export const FACTOR_KINDS = [
+  { key: "environment", title: "Environment", options: ["production", "staging", "development", "test", "other"] },
+  { key: "criticality", title: "Criticality", options: ["critical", "high", "medium", "low"] },
+];
+
+function factorInput(value, label) {
+  return el("input", {
+    class: "input max-w-120", type: "number", min: "0.1", max: "10", step: "0.1", required: "true",
+    value: String(value ?? 1), "aria-label": label,
+  });
+}
+
+/** Days to fix after scaling, as the server computes it (rounded up, at least 1). */
+export function scaledDays(days, factor) {
+  const f = Number(factor);
+  if (!(f > 0) || f === 1) return days;
+  return Math.max(1, Math.ceil(Math.round(days * f * 1e6) / 1e6));
+}
 
 function dayInput(value, label) {
   return el("input", {
@@ -34,6 +53,21 @@ export async function AdminSlaPolicyView() {
     class: "input max-w-120", type: "number", min: "0", max: "365", step: "1", required: "true",
     value: String(policy.due_soon_days ?? 7), "aria-label": "Due soon window (days)",
   });
+
+  const factorInputs = Object.fromEntries(FACTOR_KINDS.map((k) => [k.key, Object.fromEntries(
+    k.options.map((o) => [o, factorInput(policy.system_factors?.[k.key]?.[o] ?? 1, `${k.title} ${o} factor`)]),
+  )]));
+  const factorExample = el("p", { class: "muted mt-8", "data-testid": "sla-factor-example" });
+  const describeExample = () => {
+    const critDays = Number(globalInputs.Critical.value) || 0;
+    const dev = Number(factorInputs.environment.development.value) || 1;
+    const prodCrit = (Number(factorInputs.environment.production.value) || 1) * (Number(factorInputs.criticality.critical.value) || 1);
+    factorExample.textContent = `Example: a Critical finding (${critDays} days) on a development system is due in ${scaledDays(critDays, dev)} days; on a critical production system, in ${scaledDays(critDays, prodCrit)}.`;
+  };
+  for (const input of [globalInputs.Critical, ...FACTOR_KINDS.flatMap((k) => Object.values(factorInputs[k.key]))]) {
+    input.addEventListener("input", describeExample);
+  }
+  describeExample();
 
   const overrideRows = el("tbody", {});
   function addOverrideRow(o = {}) {
@@ -78,7 +112,7 @@ export async function AdminSlaPolicyView() {
         el("h2", { text: "Product overrides" }),
         el("button", { class: "btn", type: "button", onclick: () => addOverrideRow() }, "Add override"),
       ),
-      el("p", { class: "muted", text: "Stricter deadlines for specific products. When several apply, the shortest wins." }),
+      el("p", { class: "muted", text: "Stricter deadlines for specific products. When several apply, the shortest wins; the system factors below then scale it." }),
       el("div", { class: "data-table-wrap mt-8" },
         el("table", { class: "data-table compact" },
           el("thead", {}, el("tr", {},
@@ -87,6 +121,16 @@ export async function AdminSlaPolicyView() {
           overrideRows,
         ),
       ),
+    ),
+    el("section", { class: "card" },
+      el("h2", { text: "By system" }),
+      el("p", { class: "muted", text: "Scale the days to fix by where a finding is. 1 changes nothing, 2 gives twice as long, 0.5 half. A system's environment and criticality multiply together, after any product override, rounded up to whole days. Systems with neither set are not scaled." }),
+      ...FACTOR_KINDS.map((k) => el("div", { class: "mt-12" },
+        el("h3", { class: "m-0", text: k.title }),
+        el("div", { class: "row gap-12 flex-wrap mt-8" },
+          ...k.options.map((o) => el("label", { class: "flex-col-4" }, el("span", { class: "muted", text: o.charAt(0).toUpperCase() + o.slice(1) }), factorInputs[k.key][o])),
+        ))),
+      factorExample,
     ),
     el("section", { class: "card" },
       el("label", { class: "row gap-8 items-center", for: "sla-recompute" },
@@ -110,7 +154,15 @@ export async function AdminSlaPolicyView() {
       global: Object.fromEntries(SEVERITIES.map((s) => [s, Number(globalInputs[s].value)])),
       overrides,
       due_soon_days: Number(dueSoonInput.value),
+      system_factors: Object.fromEntries(FACTOR_KINDS.map((k) => [k.key, Object.fromEntries(
+        k.options.map((o) => [o, Number(factorInputs[k.key][o].value)]),
+      )])),
     };
+    const badFactor = Object.values(payload.system_factors).some((m) => Object.values(m).some((f) => !(f >= 0.1 && f <= 10)));
+    if (badFactor) {
+      toast({ title: "Check the system factors", message: "Each factor is between 0.1 and 10.", variant: "warning" });
+      return;
+    }
     saveBtn.disabled = true;
     try {
       const res = await updateSlaPolicy(payload, { recomputeOpen: recomputeBox.checked });

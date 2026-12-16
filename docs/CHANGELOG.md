@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.10.0 — SLA by system environment and criticality
+
+The SLA policy page (Admin → SLA policy) has a new **By system** section: a
+factor per environment (production, staging, development, test, other) and
+per criticality (critical, high, medium, low). A finding's days to fix (the
+severity default, or a shorter product override) are multiplied by its
+system's two factors and rounded up, never below a day. Everything starts at
+1, so nothing changes until you set a factor. For example, development 2 gives
+development systems twice as long, and critical 0.5 halves the time on
+critical systems; the page shows a worked example as you type.
+
+- Changing a system's environment or criticality re-dates its open findings.
+- Saving the policy re-dates open findings only when "recalculate" is
+  ticked, as before.
+- API: `system_factors` in `GET/PUT /api/sla_policy`.
+
 ## v4.9.0 — Findings from what systems run
 
 When a system runs a version of one of your apps that a vulnerability is

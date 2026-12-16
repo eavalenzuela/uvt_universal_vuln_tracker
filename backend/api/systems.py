@@ -18,6 +18,7 @@ from ..services.audit import record_audit
 from ..services.findings import (
     deployment_json,
     get_system_or_404,
+    recompute_system_finding_slas,
     set_system_team,
     system_identifier,
     system_json,
@@ -245,6 +246,9 @@ def update_system(system_id: int):
     changed = {k: new[k] for k in new if old.get(k) != new[k] and k != "updated_at"}
     record_audit("system.update", "systems", system.id, team_id=system.team_id,
                  old_values={k: old.get(k) for k in changed}, new_values=changed)
+    if {"environment", "criticality"} & set(changed):
+        # The SLA policy scales days to fix by both (v4.10.0).
+        recompute_system_finding_slas(system.id)
     db.session.commit()
     return jsonify(system_json(system, detail=True))
 
