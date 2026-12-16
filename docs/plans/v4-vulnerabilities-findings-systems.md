@@ -147,10 +147,15 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
    unscoped, both fixed.
    (Between steps 6 and 7, at the user's request: ✅ v4.8.0, the optional
    "Command console" skin pack; see docs/CHANGELOG.md.)
-7. **Deployments → findings** (approved 2026-12-13). When a system runs a product version
+7. ✅ **Deployments → findings** (v4.9.0; approved 2026-12-13). When a system runs a product version
    that is affected by a vulnerability, create the finding on the system
    automatically (source "deployment of App 1.2"), and resolve it when the
-   system moves to a fixed version.
+   system moves to a fixed version. Shipped as `services/deployment_findings.py`:
+   source `deployment:<App> <version>` (shown "Deployment of ..."); every
+   path that changes a deployment or a version link syncs the systems
+   involved, and a nightly task plus `flask sync-deployment-findings` re-run
+   it everywhere. "Mitigated" / "Not Applicable" / not affected on the link
+   count as not exposed.
 
 ## Decided along the way
 
@@ -179,6 +184,15 @@ endpoints, events older than 24 h refused). Operator guide: `docs/AWS.md`.
 - 2026-12-13: app-level vulnerability links (`vulnerability_versions`) get an
   optional **owner** and **SLA due date**, blank by default and never set
   automatically (v4.0.1).
+
+- 2026-12-16 (v4.9.0): deployment findings belong to deployments only. A
+  finding a scanner (or a person) already tracks is left to that source; a
+  Closed one is a human decision and stays closed. When the exposure goes
+  away an open deployment finding is resolved even if its risk was accepted,
+  since nothing on the system is affected any more. Resolving a deployment
+  finding by hand while the affected version still runs lasts until the next
+  sync of that system (Close it instead to dismiss it). A team's own advisory
+  becomes a finding only on that team's systems.
 
 ## Open (decide when reached)
 

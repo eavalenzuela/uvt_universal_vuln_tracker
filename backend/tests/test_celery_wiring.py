@@ -30,6 +30,7 @@ EXPECTED_TASKS = {
     "uvt.run_due_report_schedules",
     "uvt.expire_risk_acceptances",
     "uvt.worker_heartbeat",
+    "uvt.sync_deployment_findings",
 }
 
 

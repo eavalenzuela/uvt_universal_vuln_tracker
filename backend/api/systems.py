@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from ..auth import login_required, role_required
 from ..database import db
 from ..models import System, SystemDeployment, User
+from ..services.deployment_findings import sync_deployment_findings
 from ..models.systems import ENVIRONMENTS, SYSTEM_TYPES
 from ..services.audit import record_audit
 from ..services.findings import (
@@ -296,7 +297,10 @@ def add_deployment(system_id: int):
                 notes: {type: string}
       responses:
         201:
-          description: Created
+          description: >
+            Created. Also reports the findings this put on the system
+            (vulnerabilities marked as affecting the version): findings_created,
+            findings_reopened, findings_resolved.
         409:
           description: Already recorded
     """
@@ -317,8 +321,10 @@ def add_deployment(system_id: int):
     db.session.flush()
     record_audit("system.deployment_add", "system_deployments", dep.id, team_id=system.team_id,
                  new_values={"system_id": system.id, "product_version_id": pv_id})
+    # Running an affected version puts its vulnerabilities on this system (v4.9.0).
+    synced = sync_deployment_findings([system.id], actor_id=request.user.id)
     db.session.commit()
-    return jsonify(deployment_json(dep)), 201
+    return jsonify({**deployment_json(dep), **synced.as_dict()}), 201
 
 
 @bp.delete("/systems/<int:system_id>/deployments/<int:deployment_id>")
@@ -331,8 +337,11 @@ def remove_deployment(system_id: int, deployment_id: int):
       security:
         - BearerAuth: []
       responses:
-        204:
-          description: Removed
+        200:
+          description: >
+            Removed. Open findings the version brought to this system are
+            resolved; the counts are findings_created, findings_reopened and
+            findings_resolved.
     """
     system = get_system_or_404(system_id)
     dep = SystemDeployment.query.filter_by(id=deployment_id, system_id=system.id).first()
@@ -341,6 +350,8 @@ def remove_deployment(system_id: int, deployment_id: int):
     record_audit("system.deployment_remove", "system_deployments", dep.id, team_id=system.team_id,
                  old_values={"system_id": system.id, "product_version_id": dep.product_version_id})
     db.session.delete(dep)
+    # Moving off an affected version resolves what it brought (v4.9.0).
+    synced = sync_deployment_findings([system.id], actor_id=request.user.id)
     db.session.commit()
-    return "", 204
+    return jsonify(synced.as_dict()), 200
 

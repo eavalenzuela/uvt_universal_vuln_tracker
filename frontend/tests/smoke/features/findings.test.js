@@ -108,3 +108,20 @@ test("vulnerability references: only http(s) become links", async () => {
   const refs = referenceUrls(["https://nvd.nist.gov/x", { url: "javascript:alert(1)" }, { url: "http://a.example" }, null]);
   assert.deepEqual(refs.map((r) => r.linkable), [true, false, true]);
 });
+
+test("deployment sources read as what the system runs (v4.9.0)", () => {
+  const { findingSourceLabel, isDeploymentSource } = shared;
+  assert.equal(findingSourceLabel("deployment:Portal 1.0"), "Deployment of Portal 1.0");
+  assert.equal(findingSourceLabel("scanner:nessus"), "scanner:nessus");
+  assert.equal(findingSourceLabel(null), "-");
+  assert.equal(isDeploymentSource("deployment:x 1"), true);
+  assert.equal(isDeploymentSource("manual"), false);
+});
+
+test("deployment sync summary names only what changed", () => {
+  const { deploymentSyncSummary } = shared;
+  assert.equal(deploymentSyncSummary({ findings_created: 1, findings_reopened: 0, findings_resolved: 2 }), "1 new finding, 2 resolved");
+  assert.equal(deploymentSyncSummary({ findings_created: 3, findings_reopened: 1 }), "3 new findings, 1 reopened");
+  assert.equal(deploymentSyncSummary({ findings_created: 0 }), "");
+  assert.equal(deploymentSyncSummary(null), "");
+});

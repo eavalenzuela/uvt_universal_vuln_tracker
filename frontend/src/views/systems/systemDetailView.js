@@ -13,6 +13,7 @@ import { createFinding, listFindings } from "../../api/findings.js";
 import { listProductVersions } from "../../api/vulnerabilities.js";
 import {
   capitalize,
+  deploymentSyncSummary,
   findingsLink,
   formatDate,
   formatDateTime,
@@ -132,15 +133,22 @@ export async function SystemDetailView(params = {}) {
       if (!options.length) { toast({ title: "No product versions to add", message: "Create a product version first, or all are already listed.", variant: "warning" }); return; }
       const values = await formModal({
         title: `What runs on ${s.name}`, confirmText: "Add",
-        message: "Link a product version deployed here. Its per-product SLA overrides then apply to this system's findings.",
+        message: "Link a product version deployed here. Vulnerabilities marked as affecting that version become findings on this system, and its per-product SLA overrides apply.",
         fields: [{ name: "pv", label: "Product version", type: "select", options, value: options[0].value }],
         onSubmit: (v) => addDeployment(id, Number(v.pv)),
       });
-      if (values) await render();
+      if (values) {
+        const summary = deploymentSyncSummary(values);  // the API's reply
+        if (summary) toast({ title: "Findings updated", message: summary, variant: "success" });
+        await render();
+      }
     }
     async function undeploy(d) {
-      if (!(await confirmModal({ title: "Remove deployment", message: `${d.product_name} ${d.version} no longer runs on ${s.name}?`, confirmText: "Remove", danger: true }))) return;
-      try { await removeDeployment(id, d.id); } catch (e) { toast({ title: "Could not remove", message: e?.message || "", variant: "error" }); }
+      if (!(await confirmModal({ title: "Remove deployment", message: `${d.product_name} ${d.version} no longer runs on ${s.name}? Findings it brought to this system are resolved.`, confirmText: "Remove", danger: true }))) return;
+      try {
+        const summary = deploymentSyncSummary(await removeDeployment(id, d.id));
+        if (summary) toast({ title: "Findings updated", message: summary, variant: "success" });
+      } catch (e) { toast({ title: "Could not remove", message: e?.message || "", variant: "error" }); }
       await render();
     }
 

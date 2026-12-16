@@ -618,3 +618,16 @@ _(updated as items land)_
   docs/CHANGELOG.md. Backend 628 passed on SQLite and on PostgreSQL;
   frontend 70; 0012 applied on the dev stack, every main page checked in
   both skins in a browser.
+- **2026-12-16 — v4.9.0** (v4 step 7: deployments → findings). A system
+  running a product version linked to a vulnerability as affected (and not
+  Mitigated / Not Applicable) gets the finding, source
+  `deployment:<App> <version>`; moving off it resolves it, moving back
+  reopens it with a fresh SLA. `services/deployment_findings.py`, synced from
+  every deployment/link change (systems, vuln_versions, vulnerability create,
+  scan import with a version, version/product delete), plus a nightly beat
+  task and `flask sync-deployment-findings`. Scanner-owned and Closed
+  findings untouched; team advisories stay in their team. Version/product
+  delete now removes deployments explicitly (SQLite does not enforce the FK
+  cascade). Browser-checked: deploying Mobile App 1.0.0 on Web-01 made 7
+  findings, removing it resolved all 7. Backend 637 passed on SQLite and
+  PostgreSQL; frontend 72.

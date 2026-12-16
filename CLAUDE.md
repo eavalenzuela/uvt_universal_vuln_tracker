@@ -26,6 +26,7 @@ flask seed-admin --username admin --email admin@example.com --password 'CHOOSE-A
 flask run-plugins [--plugin-id ID] [--include-disabled] [--only-due]
 flask run-notification-scan [--dry-run]
 flask purge-old-data [--dry-run]   # data-retention purge of old audit/delivery/plugin/report rows
+flask sync-deployment-findings     # findings implied by what each system runs (also nightly)
 ```
 
 ### Frontend

@@ -11,6 +11,7 @@ from ..models import (
 from ..auth import role_required
 from ..services.team_scope import get_vulnerability_or_404, product_version_visible
 from ..services.audit import record_audit
+from ..services.deployment_findings import sync_for_product_versions
 from ..services.sla import app_link_json
 from .validation import ValidationError, error_response, parse_iso_datetime_field
 
@@ -118,9 +119,11 @@ def attach_versions(vuln_id: int):
         record_audit("ATTACH", "vulnerability_versions", v.id, old_values=None, new_values={
             "vulnerability_id": v.id, "added": added, "product_version_ids": added_ids,
         })
+    # Systems running those versions now have this vulnerability (v4.9.0).
+    synced = sync_for_product_versions(added_ids, actor_id=user.id)
 
     db.session.commit()
-    return jsonify({"ok": True, "added": added})
+    return jsonify({"ok": True, "added": added, **synced.as_dict()})
 
 
 @bp.patch("/vulnerabilities/<int:vuln_id>/versions/<int:mapping_id>")
@@ -252,6 +255,9 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
         "owner_id": mapping.owner_id,
         "sla_due_at": mapping.sla_due_at.isoformat() if mapping.sla_due_at else None,
     })
+    # "Not affected", "Mitigated" or "Not Applicable" resolve the findings
+    # this version brought to systems; undoing that reopens them (v4.9.0).
+    synced = sync_for_product_versions([mapping.product_version_id], actor_id=request.user.id)
 
     db.session.commit()
 
@@ -264,6 +270,7 @@ def update_vulnerability_version(vuln_id: int, mapping_id: int):
         "mitigation_status": mapping.mitigation_status,
         "notes": mapping.notes,
         **app_link_json(mapping),
+        **synced.as_dict(),
     })
 
 
@@ -314,6 +321,8 @@ def delete_vulnerability_version(vuln_id: int, mapping_id: int):
         "fixed_in_version": mapping.fixed_in_version,
     }, new_values=None)
 
+    pv_id = mapping.product_version_id
     db.session.delete(mapping)
+    synced = sync_for_product_versions([pv_id], actor_id=request.user.id)
     db.session.commit()
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, **synced.as_dict()})

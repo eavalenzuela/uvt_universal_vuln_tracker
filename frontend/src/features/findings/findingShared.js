@@ -30,6 +30,27 @@ export const CRITICALITIES = ["critical", "high", "medium", "low"];
 export const systemTypeLabel = (t) => SYSTEM_TYPES.find((x) => x.value === t)?.label || t || "-";
 export const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
 
+// v4.9.0: findings implied by what a system runs carry the source
+// "deployment:<App> <version>".
+const DEPLOYMENT_PREFIX = "deployment:";
+export const isDeploymentSource = (source) => typeof source === "string" && source.startsWith(DEPLOYMENT_PREFIX);
+export function findingSourceLabel(source) {
+  if (isDeploymentSource(source)) return `Deployment of ${source.slice(DEPLOYMENT_PREFIX.length)}`;
+  return source || "-";
+}
+
+/** "1 new finding, 2 resolved" from a deployment-sync response, or "". */
+export function deploymentSyncSummary(res) {
+  const parts = [];
+  const created = Number(res?.findings_created) || 0;
+  const reopened = Number(res?.findings_reopened) || 0;
+  const resolved = Number(res?.findings_resolved) || 0;
+  if (created) parts.push(`${created} new finding${created === 1 ? "" : "s"}`);
+  if (reopened) parts.push(`${reopened} reopened`);
+  if (resolved) parts.push(`${resolved} resolved`);
+  return parts.join(", ");
+}
+
 export function formatDate(value) {
   if (!value) return "-";
   const d = new Date(value);

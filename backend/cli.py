@@ -126,3 +126,19 @@ def purge_old_data_cli(dry_run):
         click.echo(f"  {prefix} {count} row(s) from {table}")
     total = sum(results.values())
     click.echo(f"\n{prefix} {total} total row(s).")
+
+
+@click.command("sync-deployment-findings")
+@with_appcontext
+def sync_deployment_findings_cli():
+    """
+    Create, reopen or resolve the findings implied by what each system runs
+    (its deployments and the vulnerabilities linked to those app versions).
+    Run once after upgrading to v4.9.0; also runs nightly.
+    """
+    from .services.deployment_findings import sync_all_deployment_findings
+
+    result = sync_all_deployment_findings()
+    db.session.commit()
+    click.echo("Deployment findings: {findings_created} created, {findings_reopened} reopened, "
+               "{findings_resolved} resolved.".format(**result.as_dict()))

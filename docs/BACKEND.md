@@ -237,6 +237,8 @@ Membership (v4.7.0): nobody joins a team automatically. Admins add people (Admin
 
 Shared CVEs (v4.7.1): only Admins change or delete a CVE row (`team_id` NULL) and its catalog-level attack vectors and impacts (`team_scope.can_edit_vulnerability`; the detail response carries `can_edit`). Notes on a vulnerability belong to a team (`vulnerability_comments.team_id`): each team sees its own, Admins all; mentions reach only people who can read the note. Watcher lists, activity and history show only the caller's teammates and Admins by name, and only the caller's app-version links (`services/vuln_activity.py`). `backend/tests/test_scope_review.py` holds the per-endpoint cross-team matrix: every route taking a team-owned id must answer another team with 404.
 
+Deployment findings (v4.9.0, `services/deployment_findings.py`): a system running a product version (`system_deployments`) is exposed to every vulnerability linked to that version as affected and not "Mitigated" or "Not Applicable". Each change that can alter that (adding or removing a deployment; attaching, editing or removing a version link; creating a vulnerability with versions; a scan import tied to a version; deleting a version or product) syncs the systems involved: a finding is created with source `deployment:<App> <version>`, a Resolved deployment finding is reopened with a fresh SLA, and open deployment findings no longer exposed are resolved (accepted risks included: the exposure is gone). Findings from other sources and Closed ones are never touched; a team's own advisory only reaches that team's systems. The endpoints return `findings_created`, `findings_reopened` and `findings_resolved`. No per-finding notifications, as with scanner imports. A nightly beat task (`uvt.sync_deployment_findings`, 03:10 UTC) and the CLI command re-run it for every system as a safety net.
+
 New records go through `team_for_new_record(requested)`: the requested team or the caller's active team; non-admins must be members; an Admin in no team falls back to the Default team. Products, systems and findings always have a team. A CVE row never has one (shared catalog data); a non-CVE advisory belongs to the creator's team. A team that still owns products, systems, findings or advisories cannot be deleted (409 with counts).
 
 ---
@@ -297,6 +299,7 @@ SSE (Server-Sent Events) real-time push:
 - `flask run-plugins` — execute plugins (with filtering options)
 - `flask run-notification-scan` — evaluate and deliver scheduled notifications
 - `flask purge-old-data` — apply retention policies (audit logs, plugin runs, report artifacts)
+- `flask sync-deployment-findings` — create, reopen or resolve the findings implied by what each system runs (run once after upgrading to v4.9.0; Celery beat also runs it nightly)
 
 ---
 

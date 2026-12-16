@@ -7,8 +7,16 @@ import {
   attachVulnerabilityVersions,
 } from "../../../api/vulnerabilities.js";
 import { formatDate } from "../selectors/formatters.js";
+import { deploymentSyncSummary } from "../../findings/findingShared.js";
 import { MITIGATION_OPTIONS, ensureProductVersions, slaBadge } from "./vulnShared.js";
 import { ensureActiveUsers } from "../../dashboard/view/dashboardConstants.js";
+
+// Linking, editing or removing an app version updates the findings of every
+// system running it (v4.9.0); say so when it did.
+function withSystems(message, res) {
+  const summary = deploymentSyncSummary(res);
+  return summary ? `${message} Systems running it: ${summary}.` : message;
+}
 
 // App-level owner and SLA are optional and start blank; the date picker
 // stores the end of the chosen day in UTC.
@@ -51,7 +59,7 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
       deleteBtn.disabled = true;
       saveBtn.textContent = "Saving...";
       try {
-        await updateVulnerabilityVersion(vulnId, mapping.id, {
+        const res = await updateVulnerabilityVersion(vulnId, mapping.id, {
           affected: affectedToggle.checked,
           fixed_in_version: fixedInput.value || undefined,
           mitigation_status: mitigationSelect.value || undefined,
@@ -59,7 +67,7 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
           owner_id: ownerSelect.value ? Number(ownerSelect.value) : null,
           sla_due_at: slaDateToIso(slaInput.value),
         });
-        toast({ title: "Mapping updated", message: `${mapping.version} updated.` });
+        toast({ title: "Mapping updated", message: withSystems(`${mapping.version} updated.`, res) });
         await reloadDetails();
       } catch (err) {
         toast({ title: "Failed", message: err?.message || "Unable to update mapping" });
@@ -75,8 +83,8 @@ function renderVersionRow(mapping, vulnId, reloadDetails, canEdit) {
       saveBtn.disabled = true;
       deleteBtn.disabled = true;
       try {
-        await deleteVulnerabilityVersion(vulnId, mapping.id);
-        toast({ title: "Version detached", message: `${mapping.version || "Version"} removed.` });
+        const res = await deleteVulnerabilityVersion(vulnId, mapping.id);
+        toast({ title: "Version detached", message: withSystems(`${mapping.version || "Version"} removed.`, res) });
         await reloadDetails();
       } catch (err) {
         toast({ title: "Failed", message: err?.message || "Unable to remove mapping" });
@@ -176,8 +184,8 @@ export function renderVersionsSection(detailData, vulnId, reloadDetails, canEdit
       addBtn.disabled = true;
       addBtn.textContent = "Attaching...";
       try {
-        await attachVulnerabilityVersions(vulnId, ids);
-        toast({ title: "Attached", message: `${ids.length} version(s) linked.` });
+        const res = await attachVulnerabilityVersions(vulnId, ids);
+        toast({ title: "Attached", message: withSystems(`${ids.length} version(s) linked.`, res) });
         await reloadDetails();
         await refreshOptions();
       } catch (err) {

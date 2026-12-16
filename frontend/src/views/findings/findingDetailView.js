@@ -33,6 +33,8 @@ import {
   slaBadge,
   statusPill,
   systemTypeLabel,
+  findingSourceLabel,
+  isDeploymentSource,
 } from "../../features/findings/findingShared.js";
 
 const DEFAULT_ACCEPTANCE_DAYS = 90;
@@ -210,7 +212,7 @@ export async function FindingDetailView(params = {}) {
       ["Installed", f.installed_version],
       ["Fixed in", f.fixed_version || (f.package_name ? "No fix listed" : null)],
       ["Location", f.location],
-      ["Source", f.source],
+      ["Source", findingSourceLabel(f.source)],
       ["First seen", formatDateTime(f.first_seen_at)],
       ["Last seen", `${formatDateTime(f.last_seen_at)} (${relativeTime(f.last_seen_at)})`],
       ["Resolved", f.resolved_at ? formatDateTime(f.resolved_at) : null],
@@ -251,8 +253,8 @@ export async function FindingDetailView(params = {}) {
     const sightings = card(`Sightings (${f.observation_count ?? (f.observations || []).length})`,
       (f.observations || []).length
         ? el("ul", { class: "timeline" }, ...(f.observations || []).map((o) => el("li", { class: "timeline-item" },
-            el("span", { class: "font-semibold", text: o.source }),
-            el("span", { class: "muted", text: ` · ${formatDateTime(o.observed_at)}${o.source_ref ? ` · ${o.source_ref}` : ""}` }))))
+            el("span", { class: "font-semibold", text: findingSourceLabel(o.source) }),
+            el("span", { class: "muted", text: ` · ${formatDateTime(o.observed_at)}${o.source_ref && !isDeploymentSource(o.source) ? ` · ${o.source_ref}` : ""}` }))))
         : el("p", { class: "muted", text: "Recorded by hand; no scanner has reported it." }));
 
     // --- comments and history ----------------------------------------------------

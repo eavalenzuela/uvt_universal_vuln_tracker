@@ -79,6 +79,12 @@ BEAT_SCHEDULE = {
         # healthy, because nothing checked that work actually ran.
         "schedule": 60.0,
     },
+    "deployment-findings": {
+        "task": "uvt.sync_deployment_findings",
+        # Every change to a deployment or version link syncs at once; this
+        # nightly pass catches anything a path missed. Idempotent.
+        "schedule": crontab(hour=3, minute=10),
+    },
     "purge-old-data": {
         "task": "uvt.purge_old_data",
         # Nightly, off-peak. Retention windows are measured in days, so more

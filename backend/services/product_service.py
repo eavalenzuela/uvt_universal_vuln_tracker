@@ -17,6 +17,7 @@ from ..models import (
     ProductOwner,
     ProductVersion,
     SoftwareComponent,
+    SystemDeployment,
     User,
     Vulnerability,
     VulnerabilityVersion,
@@ -24,6 +25,7 @@ from ..models import (
 from ..api.validation import ValidationError
 from ..services.audit import model_snapshot, record_audit
 from ..services.team_scope import team_for_new_record, team_scope
+from ..services.deployment_findings import sync_deployment_findings, systems_running
 
 
 def _parse_date(date_str):
@@ -237,12 +239,30 @@ def update_product(product_id: int, data: dict):
     return p
 
 
+def _drop_deployments(version_ids: list[int]) -> None:
+    """The database cascades these on PostgreSQL, but SQLite does not enforce
+    foreign keys here; the findings sync must not see them either way."""
+    if version_ids:
+        SystemDeployment.query.filter(SystemDeployment.product_version_id.in_(version_ids)).delete(
+            synchronize_session=False)
+
+
+def _actor_id() -> int | None:
+    user = getattr(request, "user", None) if request else None
+    return getattr(user, "id", None)
+
+
 def delete_product(product_id: int):
     """Delete a product and return a snapshot of the old record."""
     p = get_product(product_id)
     snapshot = model_snapshot(p)
     record_audit("DELETE", "products", p.id, old_values=snapshot)
+    version_ids = [v.id for v in p.versions]
+    running = systems_running(version_ids)
+    _drop_deployments(version_ids)
     db.session.delete(p)
+    db.session.flush()
+    sync_deployment_findings(running, actor_id=_actor_id())  # resolve what its versions brought
     db.session.commit()
     return snapshot
 
@@ -331,6 +351,10 @@ def delete_version(product_id: int, version_id: int):
     v = ProductVersion.query.filter_by(product_id=product_id, id=version_id).first_or_404()
     snapshot = model_snapshot(v)
     record_audit("DELETE", "product_versions", v.id, old_values=snapshot)
+    running = systems_running([v.id])
+    _drop_deployments([v.id])
     db.session.delete(v)
+    db.session.flush()
+    sync_deployment_findings(running, actor_id=_actor_id())  # resolve what this version brought
     db.session.commit()
     return snapshot

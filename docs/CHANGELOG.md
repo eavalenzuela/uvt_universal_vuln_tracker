@@ -1,5 +1,29 @@
 # Changelog
 
+## v4.9.0 — Findings from what systems run
+
+When a system runs a version of one of your apps that a vulnerability is
+marked as affecting, that vulnerability is now a finding on the system,
+without a scan. Moving the system to a fixed version resolves it.
+
+- **Where it comes from:** a system's "Runs" card (the app versions deployed
+  on it) and the vulnerability's "Your app versions" card (which versions are
+  affected). A link marked not affected, "Mitigated" or "Not Applicable"
+  does not count. The finding's source reads "Deployment of Portal 1.0", and
+  it gets its SLA from the policy like any other finding.
+- **Kept in step:** adding or removing a deployment, linking a vulnerability
+  to a version or changing that link, a scan import tied to a version, and
+  deleting a version all update the systems involved at once; the page says
+  what changed ("3 new findings, 1 resolved"). Going back to an affected
+  version reopens the finding with a fresh SLA clock. A nightly job re-checks
+  everything; after upgrading, run `flask sync-deployment-findings` once to
+  create findings for deployments recorded before this release.
+- **Left alone:** a finding a scanner (or a person) already tracks stays
+  with that source, and a Closed finding stays closed. A team's own advisory
+  (not a CVE) only becomes a finding on that team's systems.
+- No notification per finding, as with scanner imports: the scheduled scan
+  reports anything overdue or High/Critical.
+
 ## v4.8.0 — "Command console" skin pack
 
 An optional UI skin, chosen per account under **Settings → Skin**. The

@@ -8,7 +8,7 @@ from .database import init_database
 from .logging_config import configure_logging
 from .api import register_api
 from . import models  # ensures all models are registered before create_all()
-from .cli import run_notification_scan_cli, run_plugins_cli, seed_admin, purge_old_data_cli
+from .cli import run_notification_scan_cli, run_plugins_cli, seed_admin, purge_old_data_cli, sync_deployment_findings_cli
 from .auth import enforce_scopes
 from .permissions import audit_route_scopes
 from .plugins import init_plugin_registry
@@ -60,6 +60,7 @@ def create_app():
     app.cli.add_command(run_plugins_cli)
     app.cli.add_command(run_notification_scan_cli)
     app.cli.add_command(purge_old_data_cli)
+    app.cli.add_command(sync_deployment_findings_cli)
 
     # Structured logging with request ID correlation
     configure_logging(app)

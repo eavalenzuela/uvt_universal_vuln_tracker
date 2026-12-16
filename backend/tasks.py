@@ -162,6 +162,17 @@ def run_due_report_schedules_task(self):
     return result
 
 
+@celery.task(bind=True, name="uvt.sync_deployment_findings", max_retries=0)
+def sync_deployment_findings_task(self):
+    """Safety net for the deployment findings kept in step on every change."""
+    from .services.deployment_findings import sync_all_deployment_findings
+
+    result = sync_all_deployment_findings().as_dict()
+    db.session.commit()
+    logger.info("Deployment findings sync: %s", result)
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Data retention
 # ---------------------------------------------------------------------------

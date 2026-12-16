@@ -309,4 +309,12 @@ def ingest_results(
     if resolve_missing:
         result.findings_resolved += resolve_missing_findings(result.system_ids, source=source, seen_ids=seen,
                                                             now=now, actor_id=actor_id)
+    if product_version_id:
+        # Results linked to an app version reach every system running it (v4.9.0).
+        from .deployment_findings import sync_for_product_versions
+
+        synced = sync_for_product_versions([product_version_id], actor_id=actor_id)
+        result.findings_created += synced.created
+        result.findings_reopened += synced.reopened
+        result.findings_resolved += synced.resolved
     return result
