@@ -4,9 +4,14 @@ import { exportAuditLogsCsv, listAuditLogs } from "../../api/auditLogs.js";
 import { createDataTable, createDensityToggle, createTablePagination } from "../../ui/components/dataTable.js";
 
 export async function AdminLogsView() {
-  const pageSizeInput = el("input", { class: "input", type: "number", min: 1, max: 500, value: 100, "aria-label": "Page size" });
-  const actionInput = el("input", { class: "input", placeholder: "Action (optional)", "aria-label": "Filter by action" });
-  const tableInput = el("input", { class: "input", placeholder: "Table (optional)", "aria-label": "Filter by table" });
+  // Fixed widths keep the filters on one line with the buttons; .input alone
+  // is full-width, which stacked every filter on its own row.
+  const filterStyle = "width: 170px; flex: 0 0 auto;";
+  const pageSizeInput = el("input", { class: "input", type: "number", min: 1, max: 500, value: 100, "aria-label": "Page size", style: "width: 90px; flex: 0 0 auto;" });
+  const actionInput = el("input", { class: "input", placeholder: "Action", "aria-label": "Filter by action", style: filterStyle });
+  const tableInput = el("input", { class: "input", placeholder: "Table", "aria-label": "Filter by table", style: filterStyle });
+  const ipInput = el("input", { class: "input", placeholder: "IP address", "aria-label": "Filter by IP address", style: filterStyle });
+  const filtered = () => Boolean(actionInput.value.trim() || tableInput.value.trim() || ipInput.value.trim());
   const refreshBtn = el("button", { class: "btn" }, "Refresh logs");
   const exportBtn = el("button", { class: "btn" }, "Export CSV");
   const tableContainer = el("div", { class: "flex-col-8" });
@@ -37,9 +42,17 @@ export async function AdminLogsView() {
       render: (log) => log.user?.username || "Unknown",
     },
     {
+      key: "ip_address",
+      label: "Source",
+      // The IP the request came from; hover for the browser or client.
+      render: (log) => log.ip_address
+        ? el("span", { title: log.user_agent || "", text: log.ip_address })
+        : el("span", { class: "muted", title: "Background job or command line", text: "\u2014" }),
+    },
+    {
       key: "created_at",
       label: "Timestamp",
-      render: (log) => (log.created_at || "").replace("T", " ").slice(0, 19),
+      render: (log) => el("span", { style: "white-space: nowrap", text: (log.created_at || "").replace("T", " ").slice(0, 19) }),
     },
     {
       key: "details",
@@ -76,6 +89,7 @@ export async function AdminLogsView() {
         page_size: pageSize,
         action: actionInput.value.trim() || undefined,
         table: tableInput.value.trim() || undefined,
+        ip: ipInput.value.trim() || undefined,
       });
 
       const items = res?.items || [];
@@ -91,7 +105,7 @@ export async function AdminLogsView() {
         createDataTable({
           columns,
           rows: items,
-          emptyText: "No audit logs yet.",
+          emptyText: filtered() ? "No audit entries match these filters." : "No audit logs yet.",
           density,
         }),
       );
@@ -119,6 +133,13 @@ export async function AdminLogsView() {
     currentPage = 1;
     load();
   });
+  for (const input of [actionInput, tableInput, ipInput]) {
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      currentPage = 1;
+      load();
+    });
+  }
 
   exportBtn.addEventListener("click", async () => {
     exportBtn.disabled = true;
@@ -126,6 +147,7 @@ export async function AdminLogsView() {
       const blob = await exportAuditLogsCsv({
         action: actionInput.value.trim() || undefined,
         table: tableInput.value.trim() || undefined,
+        ip: ipInput.value.trim() || undefined,
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = el("a", { href: objectUrl, download: "audit-logs.csv" });
@@ -146,7 +168,7 @@ export async function AdminLogsView() {
   return el("div", { class: "flex-col-12" },
     el("div", { class: "card" },
       el("h1", { class: "page-title", text: "Admin: Logs" }),
-      el("p", { class: "muted", text: "Review sensitive admin actions including impersonation, access changes, and password resets." }),
+      el("p", { class: "muted", text: "Review sensitive actions, including sign-ins, impersonation, access changes and password resets, with the IP each came from." }),
     ),
     el("div", { class: "card" },
       el("div", { class: "row items-center gap-8 flex-wrap" },
@@ -155,6 +177,7 @@ export async function AdminLogsView() {
         el("div", { class: "spacer" }),
         actionInput,
         tableInput,
+        ipInput,
         el("label", { class: "muted", text: "Rows/page" }),
         pageSizeInput,
         densityToggle,

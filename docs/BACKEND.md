@@ -64,7 +64,7 @@ Blueprints (routes)  ->  Services (business logic)  ->  Models (data)
 | `users_crud.py` | `/api/users` | User CRUD, invite, impersonate, toggle active, export |
 | `users_tokens.py` | `/api/users` | API token management (personal + admin) |
 | `user_preferences.py` | `/api/users/me/preferences` | Per-user settings (timezone, default filter, channels) |
-| `audit_logs.py` | `/api/audit-logs` | Audit log listing |
+| `audit_logs.py` | `/api/audit-logs` | Audit log listing and CSV export; filters `action`, `table`, `record_id`, `ip`. CSV cells that would start a spreadsheet formula are prefixed with `'` |
 | `plugins.py` | `/api/plugins` | Plugin listing, run, config, artifact download, import |
 | `notification_rules.py` | `/api/notification-rules` | Notification rule CRUD, test-send (a dry run on the rule's team's latest finding), delivery logs |
 | `notification_delivery.py` | `/api` | Delivery attempt retry/replay: redelivers for real to the same rule and finding; pre-v4 attempts (no finding) get a 409 |
@@ -127,7 +127,7 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 - `User` — username, email, password_hash, role, token_version
 - `ApiToken` — hashed secret, scopes, expiry, usage tracking
 - `RefreshToken` — hashed token, expiry, revocation
-- `AuditLog` — action, table, record, old/new values (JSON), team_id
+- `AuditLog` — action, table, record, old/new values (JSON), team_id, and (v4.19.0) `ip_address` / `user_agent` of the request that wrote it, filled by `services/audit.log_audit_event` for every row written during a request (NULL for Celery tasks and CLI commands). Indexed by `(table_name, record_id)` for a record's history, by `created_at`, and by IP
 - `PasswordResetToken` — single-use, hashed, 60-minute TTL (F2)
 
 **Teams** (`models/teams.py`, F15):
@@ -158,7 +158,7 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 - `DashboardLayoutPreset` — dashboard widget layout presets
 
 **Systems and findings** (`models/systems.py`, `models/findings.py`, v4; see
-[the v4 plan](plans/v4-vulnerabilities-findings-systems.md)). A vulnerability is
+[the v4 plan](plans/done/v4-vulnerabilities-findings-systems.md)). A vulnerability is
 the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `System` — host / vm / container / image / cloud_resource / service / other; `identifier` (import matching key, unique per team and type), hostname, FQDN, IPs, image ref, cloud identity (`cloud_provider`, account, region, resource type, ARN in `cloud_resource_id`), environment, criticality; always owned by one team
 - `SystemDeployment` — a system runs a product version
@@ -305,7 +305,7 @@ SSE (Server-Sent Events) real-time push:
 - `flask setup-code` — the code the browser's first-run setup asks for (`services/first_run_setup.py`). While no active Admin exists, `GET /api/auth/setup` says `{needed: true}` and `POST /api/auth/setup` (username, email, password, `setup_code`) creates the first Admin in the Default team and signs them in; it returns 409 once an active Admin exists and 403 for a wrong code. The code is an HMAC of `SECRET_KEY`, so it is the same in every worker and pod without shared state, and the backend logs it at startup while setup is needed.
 - `flask run-plugins` — execute plugins (with filtering options)
 - `flask run-notification-scan` — evaluate and deliver scheduled notifications
-- `flask purge-old-data` — apply retention policies (audit logs, plugin runs, report artifacts)
+- `flask purge-old-data` — apply retention policies (audit logs, plugin runs, report artifacts); a purge that deletes anything writes a `DATA_PURGED` audit row
 - `flask sync-deployment-findings` — create, reopen or resolve the findings implied by what each system runs (run once after upgrading to v4.9.0; Celery beat also runs it nightly)
 - `flask seed-demo` — load demo data (`services/demo_data.py`): two teams of their own ("Demo: Payments", "Demo: Platform") with apps, systems, real CVEs and six months of findings. `--reset` reloads it, `--remove` deletes it (also CVEs the demo added, unless something outside the demo uses them by then), `--seed N` picks another random layout, `--yes` skips the question. Findings implied by deployments are made by the real deployment sync at their historical dates, so the nightly sync leaves them alone. The demo people are inactive with an unknown random password.
 

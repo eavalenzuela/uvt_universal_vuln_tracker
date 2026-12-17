@@ -384,6 +384,18 @@ def load_config() -> AppConfig:
                 "Set AUTH_COOKIE_SECURE=true once TLS is in front of the app."
             )
 
+        # The audit trail is what an investigation reads after the fact; common
+        # frameworks (PCI DSS 10.5.1, most SOC 2 auditors) expect a year. Not
+        # fatal: a deployment may ship its audit rows elsewhere first.
+        if 0 < cfg.retention_audit_log_days < 90:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "RETENTION_AUDIT_LOG_DAYS is %d: audit history older than that is deleted. "
+                "Most audits expect at least a year (365, the default); 0 keeps it forever.",
+                cfg.retention_audit_log_days,
+            )
+
     return cfg
 
 

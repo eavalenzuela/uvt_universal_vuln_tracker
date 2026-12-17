@@ -1,5 +1,47 @@
 # Changelog
 
+## v4.19.0 — Audit log and docs
+
+**Audit log**
+
+- **Every entry says where it came from.** The client IP and user agent are
+  now columns on every audit row written during a request, not only on
+  logins. They honour `RATE_LIMIT_TRUSTED_PROXIES`, so they name the real
+  client rather than the proxy. Background jobs and CLI commands leave them
+  empty. Existing login rows get theirs copied over by the migration.
+- **Find entries by IP or by record.** Admin → Audit log has a Source column
+  (hover for the user agent) and an IP filter. The API also filters by
+  `record_id`, and the CSV export has `ip_address` and `user_agent` columns.
+- **Faster history.** Indexes on `(table_name, record_id)`, which the finding
+  and vulnerability activity feeds read, on `created_at`, which the list and
+  the retention purge use, and on the IP.
+- **Safer CSV.** A cell that would start a spreadsheet formula (`=`, `+`,
+  `-`, `@`) is prefixed with `'`. The user agent is whatever the client sent,
+  even on a failed login, so an exported file could otherwise run a formula
+  when an Admin opened it.
+- **Retention, reviewed.** The 365-day default stays: it matches what most
+  audits ask for (PCI DSS 10.5.1, usual SOC 2 practice). The backend now warns
+  at startup when audit retention is under 90 days, `0` keeps it forever as
+  before, and every purge that deletes anything leaves a `DATA_PURGED` entry
+  saying what went.
+
+**Docs**
+
+- `docs/DEPLOYMENT.md` lists every setting the backend reads: new sections
+  for background jobs (Celery), caching, email (it was referenced but
+  missing), data retention and metrics, plus `OIDC_TEAM_MAPPING`,
+  `MAX_CONTENT_LENGTH_MB` and `PORT`. The security checklist covers
+  first-run setup, proxy hops, audit retention and `METRICS_TOKEN`.
+- `SECURITY.md`: how to report a vulnerability in UVT privately, what is
+  supported and what is in scope.
+- Finished plans (the feature roadmap, the security audit, the visual rework,
+  the v2.23 plan and the v4 plan) moved from the top level to
+  `docs/plans/done/`.
+
+| Before | After |
+|--------|-------|
+| ![before](images/v4.19.0-before/audit-log.png) | ![after](images/v4.19.0-after/audit-log.png) |
+
 ## v4.18.0 — First-run setup
 
 A fresh install no longer needs a command line to get in. While no active
@@ -286,7 +328,7 @@ standard look (light or dark) is unchanged and stays the default.
 | ![before](images/v4.8.0-before/vuln-kev.png) | ![after](images/v4.8.0-after/vuln-kev.png) |
 
 _(v3.x to v4.7.x are recorded in `uvt_fixup.md`, "Progress log", and in
-`docs/plans/v4-vulnerabilities-findings-systems.md`.)_
+`docs/plans/done/v4-vulnerabilities-findings-systems.md`.)_
 
 ## v2.24.0 — Adversarial review remediation
 

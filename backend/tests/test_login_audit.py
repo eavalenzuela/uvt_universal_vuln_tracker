@@ -21,7 +21,8 @@ def test_login_success_and_failure_are_audited(app, client, user_factory):
         success = AuditLog.query.filter_by(action="LOGIN_SUCCESS").one()
         assert failed.user_id is None
         assert success.user_id == user.id
-        assert "audited" in str(failed.new_values) and "pytest-agent" in str(failed.new_values)
+        assert "audited" in str(failed.new_values) and failed.user_agent == "pytest-agent"
+        assert failed.ip_address and success.ip_address
         for row in (failed, success):
             assert "wrong-password" not in str(row.new_values)
             assert "Correct-Horse" not in str(row.new_values)

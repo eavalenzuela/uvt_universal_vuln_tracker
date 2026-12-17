@@ -61,20 +61,18 @@ def _auth_response(user, access_token, refresh_token=None):
 
 
 def _audit_login(action: str, *, user=None, username: str | None = None, method: str = "password") -> None:
-    """Record a login attempt. Successful and failed logins were not audited at
-    all, which left no trail for credential-stuffing or account-sharing
-    investigations. Never records the password."""
+    """Record a login attempt, with the client's IP and user agent (as on every
+    audit row). Never records the password."""
     db.session.add(
         log_audit_event(
             actor_id=user.id if user is not None else None,
             action=action,
             resource="users",
             record_id=user.id if user is not None else None,
+            # The IP and user agent are columns on every row (v4.19.0).
             new_values={
                 "username": user.username if user is not None else (username or "")[:150],
                 "method": method,
-                "ip": get_client_ip(),
-                "user_agent": (request.headers.get("User-Agent") or "")[:300],
             },
         )
     )
@@ -562,7 +560,7 @@ def setup_first_admin():
                     action="SETUP_CODE_REJECTED",
                     resource="users",
                     record_id=None,
-                    new_values={"username": username[:150], "ip": get_client_ip()},
+                    new_values={"username": username[:150]},
                 )
             )
             db.session.commit()
@@ -577,7 +575,7 @@ def setup_first_admin():
             action="FIRST_ADMIN_CREATED",
             resource="users",
             record_id=user.id,
-            new_values={"username": user.username, "email": user.email, "role": "Admin", "ip": get_client_ip()},
+            new_values={"username": user.username, "email": user.email, "role": "Admin"},
         )
     )
     token = generate_token(user.id, user.username, user.role, user.token_version, user.last_revoked_at)

@@ -110,7 +110,7 @@ CVE knowledge record. Interim (Phase A-safe) fix: stop title-only matching.
 containers, images, …) are the deployed instances and have **findings**, one per
 system per vulnerability, carrying the workflow. Findings may override
 severity. No data migration ("start fresh"). Plan:
-[docs/plans/v4-vulnerabilities-findings-systems.md](docs/plans/v4-vulnerabilities-findings-systems.md).
+[docs/plans/done/v4-vulnerabilities-findings-systems.md](docs/plans/done/v4-vulnerabilities-findings-systems.md).
 
 ### B2. Team isolation semantics
 Every user is force-enrolled in Default on every boot, can't be removed, and new
@@ -181,10 +181,12 @@ with findings (v4 plan step 1).
 - [x] Live notifications via Redis pub/sub (today in-process only — events from Celery
   or other gunicorn workers never reach browsers).
 - [x] Beat schedule for report schedules (stored daily/weekly but never run).
-- [~] Audit: ~~login success/failure~~ _(done, with IP + user agent)_, ~~API token
+- [x] Audit: ~~login success/failure~~ _(done, with IP + user agent)_, ~~API token
   create/revoke, SBOM import, report schedules~~ _(done, batch 11, plus report
-  templates and PDF branding)_; still open: IP + user-agent as columns on every
-  row, `(table_name, record_id)` index, review the 365-day default retention.
+  templates and PDF branding)_, ~~IP + user-agent as columns on every row,
+  `(table_name, record_id)` index, review the 365-day default retention~~
+  _(v4.19.0: columns filled for every request, indexes on record, created_at
+  and IP; 365 kept, warning under 90 days, purges audited)_
 - [x] API tokens: default expiry.
 - [x] `RATE_LIMIT_TRUSTED_PROXIES` documented; default matches the documented
   Caddy→nginx (2-hop) topology. _(default stays 1 = the shipped compose, which
@@ -204,10 +206,12 @@ with findings (v4 plan step 1).
   _(v4.16.0: ruff lint + format and ESLint in CI; Trivy scans both images and
   the Dockerfile/Helm chart, failing on fixable HIGH/CRITICAL; every action,
   tool and CI image pinned by SHA, digest, checksum or hash)_
-- [~] Docs: _(README quick start + setup-dev scripts fixed in batch 4)_ fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
+- [x] Docs: _(README quick start + setup-dev scripts fixed in batch 4)_ ~~fix DEPLOYMENT quick-start + false "refuses to start" claim, complete the
   env-var table (Celery, CACHE, RETENTION, METRICS_TOKEN, SMTP…), fix
   `setup-dev.sh` dev.env path, README dev setup; archive stale root planning docs;
-  add LICENSE / SECURITY.md; tag releases.
+  add SECURITY.md~~ _(v4.19.0: every backend setting documented, SECURITY.md,
+  finished plans in docs/plans/done/)_. Not done, by choice: LICENSE (the user
+  keeps the repo unlicensed for now); git tags for releases (not asked for).
 - [x] Demo-data seeder (`flask seed-demo`). _(v4.17.0: two demo teams,
   real CVEs, deployment history run through the real sync; `--reset`,
   `--remove`)_
@@ -370,7 +374,7 @@ _(updated as items land)_
   alone. Webhook create/update reject a nonexistent version. First tests for
   webhook ingest and scanner import. Browser-verified; backend 504, frontend 58.
 - **2026-12-13 — v4.0.0** (findings model, step 1 of the
-  [v4 plan](docs/plans/v4-vulnerabilities-findings-systems.md)). Phase B
+  [v4 plan](docs/plans/done/v4-vulnerabilities-findings-systems.md)). Phase B
   decisions recorded above. New `systems`, `system_deployments`, `findings`,
   `finding_comments`, `finding_attachments`, `finding_observations` (migration
   0004, additive; up/down/up verified on PostgreSQL). `/api/systems` (CRUD,
@@ -742,3 +746,12 @@ _(updated as items land)_
   signs in and returns to the page first asked for, setup then sends a
   stranger to login. The local `build.sh` (gitignored, never committed) no
   longer holds credentials.
+- **2026-12-17 — v4.19.0** (audit log, docs). Migration 0014: `audit_logs`
+  gains `ip_address` / `user_agent` (filled by `log_audit_event` whenever there
+  is a request, honouring trusted proxies), indexes on `(table_name,
+  record_id)`, `created_at` and `ip_address`; login rows' values copied over
+  from `new_values`, which stay untouched. `/api/audit-logs` filters `ip` and
+  `record_id`; CSV export escapes formula cells. Purges write `DATA_PURGED`;
+  audit retention under 90 days warns at startup. DEPLOYMENT.md documents every
+  setting the backend reads; SECURITY.md added; finished plans moved to
+  `docs/plans/done/`. On the dev stack the migration filled 87 of 211 rows.

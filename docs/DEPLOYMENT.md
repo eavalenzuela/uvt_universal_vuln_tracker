@@ -92,7 +92,7 @@ or is shorter than 32 characters.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ALLOW_PUBLIC_REGISTRATION` | `false` | Set `true` only if you want open sign-ups. First registered user automatically becomes Admin. |
-| `REQUIRE_EMAIL_VERIFICATION` | `false` | When `true`, publicly-registered users must click an emailed verification link before they can log in. Requires a working email provider (see Email section). The bootstrap Admin (first user) is exempt. |
+| `REQUIRE_EMAIL_VERIFICATION` | `false` | When `true`, publicly-registered users must click an emailed verification link before they can log in. Requires a working email provider (see [Email](#email)). The bootstrap Admin (first user) is exempt. |
 | `REFRESH_TOKEN_LIFETIME_DAYS` | `30` | How long refresh tokens remain valid |
 | `AUTH_COOKIE_SECURE` | `true` (prod) | Set `false` only if not using HTTPS (not recommended) |
 | `AUTH_COOKIE_SAMESITE` | `Lax` | Cookie SameSite policy (`Lax`, `Strict`, or `None`) |
@@ -110,6 +110,7 @@ or is shorter than 32 characters.
 | `OIDC_SCOPES` | `openid profile email` | Space-separated scopes |
 | `OIDC_GROUPS_CLAIM` | `groups` | JWT claim containing user groups |
 | `OIDC_DEFAULT_ROLE` | `Viewer` | Role for users not matching any group mapping |
+| `OIDC_TEAM_MAPPING` | — | Group → team slug, as JSON (`{"payments-eng": "payments"}`) or pairs (`payments-eng:payments`). Each SSO login syncs membership of the mapped teams only; other memberships are left alone. |
 | `OIDC_ROLE_MAPPING` | — | Group → role, as JSON (`{"group-name": "Admin", "analysts": "Analyst"}`) or pairs (`group-name:Admin,analysts:Analyst`). When set, each SSO login re-syncs the user's role; when unset, existing users keep their role. |
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `true` | An SSO login is linked to an existing local account by email only if the IdP asserts `email_verified`. SSO identities are otherwise matched on issuer + subject, never username. Disabled accounts stay disabled. |
 | `FRONTEND_LOGIN_SUCCESS_URL` | `FRONTEND_URL/#/login` | Where the browser is sent after a successful SSO callback. |
@@ -143,18 +144,73 @@ or is shorter than 32 characters.
 
 > **Important:** The `memory` backend tracks limits per-process. With multiple Gunicorn workers (or multiple instances), users can exceed limits by landing on different workers. Use `redis` for production.
 
-### Logging
+### Background jobs (Celery)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CELERY_ENABLED` | `false` (`true` in docker-compose and Helm) | Run plugins, notification scans, scheduled reports, PDF exports and the nightly jobs on the Celery worker and beat. When `false`, exports render inside the request and scheduled work needs the `flask` CLI commands (cron). |
+| `CELERY_BROKER_URL` | `redis://localhost:6379/1` | Broker the backend queues tasks on and the worker reads. |
+| `CELERY_RESULT_BACKEND` | `redis://localhost:6379/2` | Where task results are kept. |
+| `CELERY_WORKER_CONCURRENCY` | `4` | Tasks one worker runs at a time. |
+| `CELERY_TASK_TIMEOUT` | `3600` | Hard limit (seconds): the task is killed. |
+| `CELERY_TASK_SOFT_TIMEOUT` | `3300` | Soft limit (seconds): the task is asked to stop first. Keep it below the hard limit. |
+| `CELERY_WORKER_MAX_TASKS_PER_CHILD` | `100` | Recycle a worker process after this many tasks; see [Celery Worker Memory](#celery-worker-memory-pdf-rendering). `0` never recycles. |
+
+### Caching
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CACHE_ENABLED` | `false` | Cache dashboard and product-list responses in Redis (`REDIS_URL`). Without Redis it is skipped. |
+| `CACHE_DASHBOARD_TTL` | `30` | Seconds a cached dashboard response lives. |
+| `CACHE_PRODUCTS_TTL` | `60` | Seconds a cached product list lives. |
+
+### Email
+
+Used for password resets, email verification, invitations, emailed reports and
+email notifications. `EMAIL_*` names win; the older `SMTP_*` names still work as
+fallbacks (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+`SMTP_SENDER`, `SMTP_USE_TLS`, `SMTP_TIMEOUT_SECONDS`).
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `EMAIL_DELIVERY_PROVIDER` | `smtp` | `smtp`, or `api` for an HTTP mail service. |
+| `EMAIL_SENDER` | — | From address, e.g. `uvt@example.com`. |
+| `EMAIL_HOST` | — | SMTP server. |
+| `EMAIL_PORT` | `587` | SMTP port. |
+| `EMAIL_USE_TLS` | `true` | STARTTLS on the SMTP connection. |
+| `EMAIL_USERNAME` / `EMAIL_PASSWORD` | — | SMTP login, if the server needs one. |
+| `EMAIL_TIMEOUT_SECONDS` | `10` | Connection and request timeout. |
+| `EMAIL_API_URL` | — | `api` provider: receives a JSON `POST` of `{"from", "to", "subject", "text"}`. |
+| `EMAIL_API_TOKEN` | — | `api` provider: sent as `Authorization: Bearer <token>`. |
+
+### Data retention
+
+`flask purge-old-data` (and, with Celery, a nightly beat task) deletes rows
+older than these. `0` keeps that kind of record forever. Each purge that
+removes something leaves a `DATA_PURGED` audit entry with what it deleted.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RETENTION_AUDIT_LOG_DAYS` | `365` | Audit log. A year matches what most audits ask for (PCI DSS 10.5.1, typical SOC 2 practice); the backend warns at startup below 90 days. If your policy needs longer, raise it or ship the log elsewhere first. |
+| `RETENTION_NOTIFICATION_LOG_DAYS` | `90` | Notification delivery log. |
+| `RETENTION_PLUGIN_RUN_DAYS` | `90` | Plugin runs and their artifacts. |
+| `RETENTION_REPORT_ARTIFACT_DAYS` | `180` | Generated report files (rows and files on disk). |
+
+### Logging and metrics
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `LOG_FORMAT` | `json` | `json` (structured, for aggregation) or `text` (human-readable) |
+| `METRICS_TOKEN` | — | When set, `/metrics` needs `Authorization: Bearer <token>`. Unset, it is open to whoever reaches the backend port (compose does not publish it), since Prometheus scrapes it from inside the network. |
 
 ### Other
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FLASK_ENV` | `production` | Set to `development` for dev mode. Controls secret validation and cookie defaults. |
+| `FLASK_ENV` | `production` | Set to `development` for dev mode. Controls secret validation and cookie defaults. `ENV` is read when `FLASK_ENV` is unset. |
+| `MAX_CONTENT_LENGTH_MB` | `64` | Largest request body (scan imports, SBOMs, attachments). nginx's `client_max_body_size` must allow it too. |
+| `PORT` | `5000` | Port for `python -m backend.uvt_app` only; Gunicorn takes `--bind`. |
 | `FRONTEND_URL` | `http://127.0.0.1:5173` | Used in password reset emails. Set to your actual frontend URL. |
 | `LIVE_EVENTS_BACKEND` | redis if Redis is in use, else `memory` | Live (SSE) event fan-out. `redis` delivers events across Gunicorn workers, replicas and Celery; `memory` only within one process. |
 | `API_TOKEN_DEFAULT_DAYS` | `90` | Lifetime of an API token created without `expires_in_days`. |
@@ -674,5 +730,8 @@ with app.app_context():
 - [ ] Database backups scheduled and tested
 - [ ] Log aggregation configured (JSON logs are production-ready)
 - [ ] Health check monitoring active on `/api/health`
-- [ ] Admin user seeded with a strong password
+- [ ] First Admin created (first-run setup or `seed-admin`) with a strong password; setup then closes by itself
+- [ ] `RATE_LIMIT_TRUSTED_PROXIES` matches your proxy hops (the audit log should show real client IPs)
+- [ ] `RETENTION_AUDIT_LOG_DAYS` meets your audit policy (default 365), or the audit log is shipped elsewhere
+- [ ] `METRICS_TOKEN` set if `/metrics` is reachable from outside the deployment network
 - [ ] Default ports changed or firewalled (PostgreSQL 5432, Redis 6379 should not be public)

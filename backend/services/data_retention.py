@@ -52,9 +52,38 @@ def purge_old_records(*, dry_run: bool = False) -> dict[str, int]:
         results["report_artifacts"] = count
 
     if not dry_run:
+        _audit_purge(results, now)
         db.session.commit()
 
     return results
+
+
+def _audit_purge(results: dict[str, int], now: datetime) -> None:
+    """Leave a trace of every purge that removed something, so the audit trail
+    shows when (and how much) history went: after the delete, so it stays."""
+    if not any(results.values()):
+        return
+    from .audit import log_audit_event
+
+    config = current_app.config
+    db.session.add(
+        log_audit_event(
+            actor_id=None,
+            action="DATA_PURGED",
+            resource="data_retention",
+            record_id=None,
+            new_values={
+                "deleted": {table: count for table, count in results.items() if count},
+                "retention_days": {
+                    "audit_logs": config.get("RETENTION_AUDIT_LOG_DAYS", 365),
+                    "notification_delivery_logs": config.get("RETENTION_NOTIFICATION_LOG_DAYS", 90),
+                    "plugin_runs": config.get("RETENTION_PLUGIN_RUN_DAYS", 90),
+                    "report_artifacts": config.get("RETENTION_REPORT_ARTIFACT_DAYS", 180),
+                },
+                "ran_at": now.isoformat(),
+            },
+        )
+    )
 
 
 def _purge_table(model, date_column, cutoff, *, dry_run: bool) -> int:

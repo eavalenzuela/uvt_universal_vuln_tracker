@@ -4,7 +4,7 @@ A *system* is a host, VM, container, image, cloud resource or service. Apps
 (products and their versions) are the software we build and are affected by
 vulnerabilities in their code; systems are where software is deployed and
 where a vulnerability becomes a *finding*. See
-docs/plans/v4-vulnerabilities-findings-systems.md.
+docs/plans/done/v4-vulnerabilities-findings-systems.md.
 """
 
 from datetime import UTC, datetime

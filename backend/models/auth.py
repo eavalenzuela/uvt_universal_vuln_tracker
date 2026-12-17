@@ -101,6 +101,12 @@ class RefreshToken(db.Model):
 
 class AuditLog(db.Model):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        # A record's history (finding and vulnerability activity) and the
+        # list's newest-first order / the retention purge's cutoff.
+        db.Index("ix_audit_logs_table_record", "table_name", "record_id"),
+        db.Index("ix_audit_logs_created_at", "created_at"),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), index=True)
@@ -113,6 +119,11 @@ class AuditLog(db.Model):
 
     old_values = db.Column(db.JSON)
     new_values = db.Column(db.JSON)
+
+    # v4.19.0: where the request came from, on every row made during a request
+    # (NULL for background jobs and CLI commands). IPv6 fits in 45 characters.
+    ip_address = db.Column(db.String(45), index=True)
+    user_agent = db.Column(db.String(300))
 
     created_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 

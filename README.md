@@ -63,6 +63,6 @@ Services: backend (Gunicorn), frontend (Nginx), PostgreSQL, Redis, Celery worker
 | [docs/TESTING_README.md](docs/TESTING_README.md) | Testing guide — pytest, smoke tests, repo hygiene |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Version history |
 | [docs/backend-architecture.md](docs/backend-architecture.md) | Model bounded context rules |
-| [SECURITY_FIXES.md](SECURITY_FIXES.md) | Security audit findings and fixes |
-| [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) | Feature roadmap and status |
-| [VISUAL_REWORK.md](VISUAL_REWORK.md) | Frontend visual design improvements |
+| [docs/AWS.md](docs/AWS.md) | AWS Security Hub / Inspector connector setup |
+| [SECURITY.md](SECURITY.md) | Reporting a security vulnerability in UVT |
+| [docs/plans/](docs/plans/) | Design plans; finished ones (roadmaps, the security audit, the v4 plan) in `done/` |

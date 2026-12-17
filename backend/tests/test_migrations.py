@@ -261,6 +261,44 @@ def test_0011_gives_existing_notes_a_team(migrated_app):
         assert teams == {"on cve": bravo, "on advisory": alpha, "loner": None}
 
 
+def test_0014_copies_login_ip_and_user_agent_into_columns(migrated_app):
+    """0014: login rows kept ip / user_agent in new_values; the columns get
+    them, new_values stay as they were, and other rows are left alone."""
+    import json
+
+    from sqlalchemy import text
+
+    with migrated_app.app_context():
+        downgrade(revision="0013")
+        with db.engine.begin() as conn:
+            for action, values in (
+                ("LOGIN_FAILED", {"username": "x", "method": "password", "ip": "192.0.2.9", "user_agent": "curl/8"}),
+                ("LOGIN_SUCCESS", {"username": "y", "method": "oidc"}),
+                ("UPDATE", {"ip": "not-a-login"}),
+            ):
+                conn.execute(
+                    text(
+                        "INSERT INTO audit_logs (action, table_name, new_values, created_at) "
+                        "VALUES (:a, 'users', :v, CURRENT_TIMESTAMP)"
+                    ),
+                    {"a": action, "v": json.dumps(values)},
+                )
+        upgrade(revision="0014")
+        with db.engine.connect() as conn:
+            rows = {
+                action: (ip, agent, values)
+                for action, ip, agent, values in conn.execute(
+                    text("SELECT action, ip_address, user_agent, new_values FROM audit_logs")
+                ).all()
+            }
+        assert rows["LOGIN_FAILED"][:2] == ("192.0.2.9", "curl/8")
+        failed_values = rows["LOGIN_FAILED"][2]
+        failed_values = json.loads(failed_values) if isinstance(failed_values, str) else failed_values
+        assert failed_values["ip"] == "192.0.2.9"
+        assert rows["LOGIN_SUCCESS"][:2] == (None, None)
+        assert rows["UPDATE"][:2] == (None, None)
+
+
 @pytest.mark.skipif(
     not (os.getenv("UVT_TEST_DATABASE_URL") or "").startswith("postgresql"), reason="the migration lock is PostgreSQL's"
 )

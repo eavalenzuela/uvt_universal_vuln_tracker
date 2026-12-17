@@ -4,7 +4,7 @@ The vulnerability is the CVE (shared facts: CVSS, EPSS, KEV, description).
 The finding is where the work happens: status, assignee, SLA, an optional
 severity override for the system's context, risk acceptance with a separate
 Admin sign-off, comments and evidence. A finding belongs to its system's team.
-See docs/plans/v4-vulnerabilities-findings-systems.md.
+See docs/plans/done/v4-vulnerabilities-findings-systems.md.
 """
 
 from datetime import UTC, datetime

@@ -3,7 +3,7 @@
 A finding is a vulnerability (CVE) in a specific system and carries the
 workflow. Teams are isolated: systems and findings always have a team, and
 non-admins only ever see their own teams' rows (no NULL "shared pool").
-See docs/plans/v4-vulnerabilities-findings-systems.md.
+See docs/plans/done/v4-vulnerabilities-findings-systems.md.
 """
 
 from __future__ import annotations

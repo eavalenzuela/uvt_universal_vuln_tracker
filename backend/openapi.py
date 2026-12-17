@@ -453,13 +453,27 @@ def _register_schemas(spec):
             "type": "object",
             "properties": {
                 "id": {"type": "integer"},
-                "actor_id": {"type": "integer", "nullable": True},
                 "action": {"type": "string"},
-                "resource": {"type": "string"},
+                "table_name": {"type": "string", "nullable": True},
                 "record_id": {"type": "integer", "nullable": True},
                 "old_values": {"type": "object", "nullable": True},
                 "new_values": {"type": "object", "nullable": True},
+                "ip_address": {
+                    "type": "string",
+                    "nullable": True,
+                    "description": "Client IP of the request (null for background jobs)",
+                },
+                "user_agent": {"type": "string", "nullable": True},
                 "created_at": {"type": "string", "format": "date-time"},
+                "user": {
+                    "type": "object",
+                    "nullable": True,
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "username": {"type": "string"},
+                        "email": {"type": "string"},
+                    },
+                },
             },
         },
     )

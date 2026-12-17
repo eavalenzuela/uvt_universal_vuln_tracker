@@ -95,6 +95,7 @@ def log_audit_event(
     old_values: dict[str, Any] | None = None,
     new_values: dict[str, Any] | None = None,
 ):
+    ip_address, user_agent = request_context()
     db_row = AuditLog(
         user_id=actor_id,
         action=action,
@@ -103,8 +104,30 @@ def log_audit_event(
         team_id=team_id,
         old_values=scrub_snapshot(old_values) if old_values is not None else None,
         new_values=scrub_snapshot(new_values) if new_values is not None else None,
+        ip_address=ip_address,
+        user_agent=user_agent,
     )
     return db_row
+
+
+def request_context() -> tuple[str | None, str | None]:
+    """(client IP, user agent) of the current request; (None, None) outside one.
+
+    The IP honours RATE_LIMIT_TRUSTED_PROXIES, the same as rate limiting, so a
+    row names the real client rather than the reverse proxy.
+    """
+    from flask import has_request_context, request
+
+    if not has_request_context():
+        return None, None
+    from ..rate_limiter import get_client_ip
+
+    try:
+        ip = get_client_ip()
+    except Exception:  # an odd proxy header must never stop the audited action
+        ip = request.remote_addr
+    agent = (request.headers.get("User-Agent") or "").strip()
+    return (str(ip)[:45] if ip else None), (agent[:300] or None)
 
 
 def record_audit(
