@@ -70,3 +70,11 @@ export function addFindingComment(id, body) {
 export function deleteFindingComment(id, commentId) {
   return apiFetch(`/api/findings/${id}/comments/${commentId}`, { method: "DELETE" });
 }
+
+export function listCampaigns() {
+  return apiFetch("/api/findings/campaigns");
+}
+
+export function saveCampaign(id, body) {
+  return apiFetch(`/api/findings/campaigns${id ? `/${id}` : ""}`, { method: id ? "PATCH" : "POST", body, retries: 0 });
+}

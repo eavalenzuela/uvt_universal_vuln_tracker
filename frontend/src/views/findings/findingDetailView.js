@@ -160,8 +160,8 @@ export async function FindingDetailView(params = {}) {
       const plus = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
       const values = await formModal({
         title: "Accept risk",
-        message: "The finding stays open but leaves the active queue until the review date. It takes effect now; an Admin can sign it off for the record.",
-        confirmText: "Accept risk",
+        message: f.requires_approval_on_request ? "The SLA continues until a different Admin approves your request." : "Acceptance pauses the SLA until the review date. Admin review is optional.",
+        confirmText: f.requires_approval_on_request ? "Request approval" : "Accept risk",
         fields: [
           { name: "reason", label: "Reason", type: "textarea", rows: 4, required: true,
             help: "At least 10 characters: compensating controls, business justification, ticket." },
@@ -172,37 +172,37 @@ export async function FindingDetailView(params = {}) {
       });
       if (!values) return;
       await act(() => acceptFindingRisk(id, { reason: values.reason.trim(), until: new Date(`${values.until}T23:59:59`).toISOString() }),
-        "Risk accepted", "Could not accept risk");
+        f.requires_approval_on_request ? "Approval requested" : "Risk accepted", "Could not accept risk");
     }
     async function revokeRisk() {
       if (!(await confirmModal({ title: "Revoke risk acceptance", message: "Return this finding to the active queue? Its SLA applies again and any sign-off is cleared.", confirmText: "Revoke", danger: true }))) return;
       await act(() => revokeFindingRisk(id), "Risk acceptance revoked", "Could not revoke");
     }
     async function signOff() {
-      const note = await promptModal({ title: "Sign off risk acceptance", message: "Record that you, as an Admin, have reviewed this decision. This does not change whether it is in effect.", inputLabel: "Note (optional)", confirmText: "Sign off" });
+      const note = await promptModal({ title: "Sign off risk acceptance", message: f.risk_approval_required ? "Approve this request and pause the SLA until expiry?" : "Record your review of this decision.", inputLabel: "Note (optional)", confirmText: "Sign off" });
       if (note === null || note === undefined) return;
       await act(() => signOffFindingRisk(id, note || ""), "Signed off", "Could not sign off");
     }
     async function withdrawSignoff() {
-      if (!(await confirmModal({ title: "Withdraw sign-off", message: "Remove the Admin sign-off? The acceptance itself stays in effect.", confirmText: "Withdraw", danger: true }))) return;
+      if (!(await confirmModal({ title: "Withdraw sign-off", message: f.risk_approval_required ? "Withdraw approval and resume the SLA?" : "Remove the review? The acceptance stays in effect.", confirmText: "Withdraw", danger: true }))) return;
       await act(() => clearFindingSignoff(id), "Sign-off withdrawn", "Could not withdraw sign-off");
     }
 
-    const risk = f.risk_accepted
+    const risk = f.risk_accepted || f.risk_approval_pending
       ? el("section", { class: "card mt-12 risk-banner" },
           el("div", { class: "row flex-between items-center flex-wrap gap-8" },
             el("div", {},
-              el("div", { class: "font-semibold", text: `Risk accepted until ${formatDate(f.risk_accepted_until)}` }),
+              el("div", { class: "font-semibold", text: f.risk_approval_pending ? `Approval requested until ${formatDate(f.risk_accepted_until)}` : `Risk accepted until ${formatDate(f.risk_accepted_until)}` }),
               el("div", { class: "muted", text: `By ${f.risk_accepted_by?.username || "unknown"} on ${formatDate(f.risk_accepted_at)}` })),
             el("div", { class: "row gap-8" },
-              admin && !f.risk_signed_off ? el("button", { class: "btn", type: "button", onClick: signOff }, "Sign off…") : null,
+              admin && !f.risk_signed_off && (!f.risk_approval_required || f.risk_accepted_by?.id !== me?.id) ? el("button", { class: "btn", type: "button", onClick: signOff }, "Sign off…") : null,
               admin && f.risk_signed_off ? el("button", { class: "btn", type: "button", onClick: withdrawSignoff }, "Withdraw sign-off") : null,
               writable ? el("button", { class: "btn", type: "button", onClick: revokeRisk }, "Revoke") : null)),
           f.risk_acceptance_reason ? el("div", { class: "text-pre-wrap mt-8", text: f.risk_acceptance_reason }) : null,
           el("div", { class: "mt-8" }, f.risk_signed_off
             ? el("span", { class: "badge badge-low", title: f.risk_signoff_note || "" },
                 `Signed off by ${f.risk_signoff_by?.username || "an Admin"} on ${formatDate(f.risk_signoff_at)}${f.risk_signoff_note ? `: ${f.risk_signoff_note}` : ""}`)
-            : el("span", { class: "badge badge-none" }, "Awaiting Admin sign-off (not required for it to apply)")))
+            : el("span", { class: "badge badge-none" }, f.risk_approval_required ? "Pending independent Admin approval · SLA running" : "Awaiting optional Admin sign-off")))
       : (writable && ["Open", "In Progress"].includes(f.status)
           ? el("div", { class: "row mt-8" }, el("button", { class: "btn", type: "button", onClick: acceptRisk }, "Accept risk…"))
           : null);

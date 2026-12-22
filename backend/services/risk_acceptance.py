@@ -36,7 +36,7 @@ def _expire_finding_acceptances(now: datetime) -> tuple[int, int]:
 
     lapsed = (
         Finding.query.filter(
-            Finding.risk_accepted.is_(True),
+            Finding.risk_accepted.is_(True) | Finding.risk_approval_required.is_(True),
             Finding.risk_accepted_until.is_not(None),
             Finding.risk_accepted_until <= now,
         )

@@ -12,13 +12,13 @@ import math
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
 
-from flask import abort, request
+from flask import abort, current_app, request
 from sqlalchemy import and_, asc, case, desc, func, not_, or_
 
 from ..api.validation import ValidationError, escape_like
 from ..database import db
 from ..models import Finding, FindingEvidence, ProductVersion, System, SystemDeployment, Vulnerability
-from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES
+from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES, Campaign, CampaignFinding
 from ..models.systems import CRITICALITIES, ENVIRONMENTS, SYSTEM_TYPES
 from .sla import DEFAULT_SLA_POLICY, get_sla_policy, normalize_sla_policy, risk_acceptance_active, system_sla_factor
 from .team_scope import team_scope
@@ -67,8 +67,9 @@ def get_system_or_404(system_id: int) -> System:
     return row
 
 
-def get_finding_or_404(finding_id: int) -> Finding:
-    row = team_scope(Finding.query, Finding, _user()).filter(Finding.id == finding_id).first()
+def get_finding_or_404(finding_id: int, *, lock=False) -> Finding:
+    query = team_scope(Finding.query, Finding, _user()).filter(Finding.id == finding_id)
+    row = (query.with_for_update() if lock else query).first()
     if row is None:
         abort(404)
     return row
@@ -222,6 +223,9 @@ def deployment_json(d: SystemDeployment) -> dict:
 
 def set_system_team(system: System, team_id: int) -> None:
     """Move a system (and its findings) to another team."""
+    if team_id != system.team_id:
+        members = db.session.query(Finding.id).filter(Finding.system_id == system.id)
+        CampaignFinding.query.filter(CampaignFinding.finding_id.in_(members)).delete(synchronize_session=False)
     system.team_id = team_id
     Finding.query.filter(Finding.system_id == system.id).update(
         {Finding.team_id: team_id},
@@ -347,6 +351,7 @@ def apply_status(finding: Finding, status: str) -> None:
 
 def clear_risk_acceptance(finding: Finding) -> None:
     """Revoke/lapse: the acceptance and the sign-off on it both go."""
+    finding.risk_approval_required = False
     finding.risk_accepted = False
     finding.risk_accepted_at = None
     finding.risk_accepted_until = None
@@ -391,6 +396,14 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
         "assigned_to": f.assigned_to,
         "assignee": _user_brief(f.assignee),
         "risk_accepted": bool(f.risk_accepted),
+        "risk_approval_required": bool(f.risk_approval_required),
+        "risk_approval_pending": bool(
+            f.risk_approval_required
+            and not f.risk_accepted
+            and f.risk_accepted_until
+            and f.risk_accepted_until > datetime.now(UTC)
+        ),
+        "requires_approval_on_request": f.effective_severity in current_app.config["RISK_APPROVAL_SEVERITIES"],
         "risk_accepted_until": _iso(f.risk_accepted_until),
         "risk_signed_off": f.risk_signoff_at is not None,
         "created_at": _iso(f.created_at),
@@ -550,7 +563,7 @@ def _date(params, key):
 def awaiting_signoff_expr(now):
     return and_(
         Finding.status.in_(OPEN_FINDING_STATUSES),
-        Finding.risk_accepted.is_(True),
+        or_(Finding.risk_accepted.is_(True), Finding.risk_approval_required.is_(True)),
         Finding.risk_accepted_until > now,
         Finding.risk_signoff_at.is_(None),
     )
@@ -585,6 +598,15 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
     q = q.join(Vulnerability, Vulnerability.id == Finding.vulnerability_id).join(System, System.id == Finding.system_id)
     sev = effective_severity_expr()
 
+    campaign_id = _int(params, "campaign_id")
+    if campaign_id:
+        members = (
+            db.session.query(CampaignFinding.finding_id)
+            .join(Campaign, Campaign.id == CampaignFinding.campaign_id)
+            .filter(Campaign.id == campaign_id, Campaign.team_id == Finding.team_id)
+            .correlate(Finding)
+        )
+        q = q.filter(Finding.id.in_(members))
     statuses = _multi(params, "status")
     bad = [s for s in statuses if s not in FINDING_STATUSES]
     if bad:

@@ -463,3 +463,69 @@ def test_inventory_quality_retirement_and_merge_conflicts(client, auth_header, w
         assert client.patch(url, json={"is_active": active}, headers=h).status_code == 200
         assert (first in ids("gaps")) == active
         assert client.get(url, headers=h).get_json()["open_total"] == 1
+
+
+def test_campaign_progress_and_team_scope(client, auth_header, world):
+    a, b, v, admin = [auth_header(world[k]) for k in ("analyst", "analyst_b", "viewer", "admin")]
+    system = _make_system(client, a)
+    f = _make_finding(client, a, system["id"])
+    second = _make_finding(client, a, system["id"], cve_id="CVE-2099-1002")
+    url = "/api/findings/campaigns"
+    payload = {
+        "name": "Patch rollout",
+        "owner_id": world["analyst"].id,
+        "deadline": "2000-01-01",
+        "finding_ids": [f["id"]],
+    }
+    assert client.post(url, json=payload, headers=v).status_code == 403
+    assert client.post(url, json=payload, headers=b).status_code == 404
+    assert client.post(url, json={**payload, "owner_id": world["analyst_b"].id}, headers=a).status_code == 400
+    assert (
+        client.post(url, json={**payload, "finding_ids": [f["id"], world["finding_b"]]}, headers=admin).status_code
+        == 400
+    )
+    res = client.post(url, json=payload, headers=a)
+    assert res.status_code == 201, res.get_json()
+    campaign = res.get_json()
+    cid = campaign["id"]
+    assert campaign["overdue"] and campaign["total"] == 1 and campaign["completed"] == 0
+    assert not client.get(url, headers=b).get_json()["items"]
+    assert client.patch(f"{url}/{cid}", headers=b, json={"name": "test"}).status_code == 404
+    update = client.patch(
+        f"{url}/{cid}", headers=a, json={"finding_ids": [second["id"], f["id"]], "deadline": "2099-01-01"}
+    ).get_json()
+    assert update["total"] == 2 and not update["overdue"]
+    query = f"/api/findings?campaign_id={cid}"
+    assert client.get(query, headers=v).get_json()["total"] == 2
+    assert client.get(query, headers=b).get_json()["total"] == 0
+    for status, count in [("Resolved", 1), ("In Progress", 0)]:
+        assert client.patch(f"/api/findings/{f['id']}", headers=a, json={"status": status}).status_code == 200
+        assert client.get(url, headers=v).get_json()["items"][0]["completed"] == count
+    assert (
+        client.patch(f"/api/systems/{system['id']}", headers=admin, json={"team_id": world["team_b"]}).status_code
+        == 200
+    )
+    assert client.get(url, headers=v).get_json()["items"][0]["total"] == 0
+
+
+def test_independent_approval_required(app, client, auth_header, world, user_factory):
+    from backend.services.risk_acceptance import expire_risk_acceptances
+
+    app.config["RISK_APPROVAL_SEVERITIES"] = {"Critical"}
+    a = auth_header(world["admin"])
+    other = auth_header(user_factory(role="Admin"))
+    url = f"/api/findings/{world['finding_b']}"
+    request = {"reason": "Compensating control", "until": _in_days(7)}
+    body = client.post(url + "/risk-acceptance", headers=a, json=request).get_json()
+    assert body["risk_approval_pending"] and not body["risk_accepted"] and body["sla_state"] != "accepted"
+    assert client.get("/api/findings/summary", headers=a).get_json()["risk"]["awaiting_signoff"] == 1
+    assert client.get("/api/findings?risk_signed_off=false", headers=a).get_json()["total"] == 1
+    assert client.post(url + "/risk-signoff", headers=a, json={}).status_code == 403
+    app.config["RISK_APPROVAL_SEVERITIES"] = set()
+    approved = client.post(url + "/risk-signoff", headers=other, json={}).get_json()
+    assert approved["risk_signed_off"] and approved["sla_state"] == "accepted"
+    assert client.get("/api/findings?risk_signed_off=false", headers=a).get_json()["total"] == 0
+    withdrawn = client.delete(url + "/risk-signoff", headers=other).get_json()
+    assert not withdrawn["risk_accepted"] and withdrawn["risk_approval_pending"]
+    assert expire_risk_acceptances(datetime.now(UTC) + timedelta(days=8))["expired"] == 1
+    assert client.post(url + "/risk-signoff", headers=other, json={}).status_code == 409

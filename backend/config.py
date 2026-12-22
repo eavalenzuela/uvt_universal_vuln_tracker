@@ -228,6 +228,7 @@ class AppConfig:
     branding_dir: str = ""
     attachment_dir: str = ""
     finding_attachment_dir: str = ""
+    risk_approval_severities: str = ""
 
     # OIDC account linking. When true (default) an IdP login may only be
     # linked to an existing local account by email if the IdP asserts
@@ -352,6 +353,7 @@ def load_config() -> AppConfig:
         report_artifact_dir=_str("REPORT_ARTIFACT_DIR", ""),
         branding_dir=_str("BRANDING_DIR", ""),
         attachment_dir=_str("ATTACHMENT_DIR", ""),
+        risk_approval_severities=_str("RISK_APPROVAL_SEVERITIES", ""),
         finding_attachment_dir=_str("FINDING_ATTACHMENT_DIR", ""),
         oidc_require_email_verified=_bool("OIDC_REQUIRE_EMAIL_VERIFIED", True),
         outbound_allow_private_urls=_bool("OUTBOUND_ALLOW_PRIVATE_URLS", False),
@@ -408,6 +410,12 @@ def load_config() -> AppConfig:
 
 def apply_config(app, cfg: AppConfig) -> None:
     """Push config values into Flask's ``app.config`` dict."""
+    from .models.findings import SEVERITIES
+
+    required = {v.strip().title() for v in cfg.risk_approval_severities.split(",") if v.strip()}
+    if required - set(SEVERITIES):
+        raise ValueError(f"RISK_APPROVAL_SEVERITIES must use {SEVERITIES}")
+    app.config["RISK_APPROVAL_SEVERITIES"] = required
     app.config["SECRET_KEY"] = cfg.secret_key
     app.config["JWT_SECRET"] = cfg.jwt_secret
     app.config["REFRESH_TOKEN_LIFETIME_DAYS"] = cfg.refresh_token_lifetime_days

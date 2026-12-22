@@ -2,6 +2,7 @@ from .attack_vectors import bp as attack_vectors_bp
 from .audit_logs import bp as audit_logs_bp
 from .auth_routes import bp as auth_bp
 from .branding import bp as branding_bp
+from .campaigns import bp as campaigns_bp
 from .components import bp as components_bp
 from .controls import bp as controls_bp
 from .dashboard_layout_presets import bp as dashboard_layout_presets_bp
@@ -67,6 +68,7 @@ _BLUEPRINTS = [
     teams_bp,
     branding_bp,
     systems_bp,
+    campaigns_bp,
     findings_bp,
 ]
 

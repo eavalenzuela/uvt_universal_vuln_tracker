@@ -408,24 +408,38 @@ def test_migrating_leaves_app_logging_alone(migrated_app):
 
 
 def test_0015_preserves_the_current_imported_occurrence(migrated_app):
-    from backend.models import Finding, FindingEvidence, RiskSnapshot, System, Team, Vulnerability
+    from datetime import UTC, datetime
+
+    from sqlalchemy import MetaData, Table
+
+    from backend.models import FindingEvidence, RiskSnapshot, System, Team, Vulnerability
 
     with migrated_app.app_context():
         downgrade(revision="0014")
         team = Team.query.first()
         host = System(name="legacy", team_id=team.id, system_type="host")
+        db.session.add(host)
+        legacy = Table("findings", MetaData(), autoload_with=db.session.connection())
+        now = datetime.now(UTC)
         for i, (status, source) in enumerate(
             [("Open", "scanner:qualys"), ("Resolved", "scanner:qualys"), ("Open", "manual")]
         ):
-            db.session.add(
-                Finding(
-                    vulnerability=Vulnerability(title=f"Example {i}"),
-                    system=host,
+            vuln = Vulnerability(title=f"Example {i}")
+            db.session.add(vuln)
+            db.session.flush()
+            db.session.execute(
+                legacy.insert().values(
+                    vulnerability_id=vuln.id,
+                    system_id=host.id,
                     team_id=team.id,
                     status=status,
                     source=source,
                     package_name="old",
                     location="tcp/443",
+                    first_seen_at=now,
+                    last_seen_at=now,
+                    created_at=now,
+                    updated_at=now,
                 )
             )
         db.session.commit()

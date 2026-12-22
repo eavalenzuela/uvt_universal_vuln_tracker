@@ -57,13 +57,14 @@ class Finding(db.Model):
     first_seen_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
     last_seen_at = db.Column(TZDateTime, default=lambda: datetime.now(UTC), nullable=False)
 
-    # Risk acceptance takes effect as soon as it is recorded; it must expire.
+    # Store the rule at request time. Pending requests leave the SLA running.
+    risk_approval_required = db.Column(db.Boolean, default=False, server_default=db.false(), nullable=False)
     risk_accepted = db.Column(db.Boolean, default=False, server_default=db.false(), nullable=False, index=True)
     risk_accepted_at = db.Column(TZDateTime)
     risk_accepted_until = db.Column(TZDateTime, index=True)
     risk_accepted_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     risk_acceptance_reason = db.Column(db.Text)
-    # Admin sign-off: an audit record, never a gate. Cleared whenever the
+    # Sign-off is cleared whenever the
     # acceptance it signs is revoked, lapses or is replaced.
     risk_signoff_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), index=True)
     risk_signoff_at = db.Column(TZDateTime)
@@ -216,3 +217,20 @@ class FindingEvidence(db.Model):
     fixed_version = db.Column(db.String(120))
     location = db.Column(db.String(500))
     last_seen_at = db.Column(TZDateTime, nullable=False)
+
+
+class Campaign(db.Model):
+    __tablename__ = "campaigns"
+
+    id = db.Column(db.Integer, primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    owner_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    deadline = db.Column(db.Date, nullable=False)
+
+
+class CampaignFinding(db.Model):
+    __tablename__ = "campaign_findings"
+
+    campaign_id = db.Column(db.Integer, db.ForeignKey("campaigns.id", ondelete="CASCADE"), primary_key=True)
+    finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), primary_key=True, index=True)

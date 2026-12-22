@@ -11,6 +11,7 @@ import { bulkUpdateFindings, findingsSummary, listFindings } from "../../api/fin
 import { getSystem } from "../../api/systems.js";
 import { getVulnerability } from "../../api/vulnerabilities.js";
 import { downloadExport } from "../../features/reports/exportDownload.js";
+import { campaignPanel } from "../../features/findings/campaigns.js";
 import { scanImportDialog } from "../../features/imports/importDialogs.js";
 import {
   ENVIRONMENTS,
@@ -145,6 +146,15 @@ export async function FindingsView() {
   });
 
   // --- layout ----------------------------------------------------------------
+  const campaigns = campaignPanel({
+    writable,
+    onFilter: (id) => {
+      filters = { ...FINDING_FILTER_DEFAULTS, status: "all", campaign_id: String(id) };
+      for (const [key, control] of Object.entries(controls)) control.value = filters[key];
+      load();
+    },
+    onSaved: () => { selected.clear(); load(); },
+  });
   const scopeChips = el("div", { class: "row gap-8 flex-wrap" });
   const summaryWrap = el("div", { class: "summary-strip mt-8", "aria-label": "Unresolved findings summary" });
   const bulkBar = el("div", { class: "card action-bar mt-8", role: "group", "aria-label": "Bulk actions", hidden: "hidden" });
@@ -161,7 +171,9 @@ export async function FindingsView() {
   }
 
   async function renderChips() {
+    await campaigns.refresh();
     const chips = await Promise.all([
+      chipFor("campaign_id", campaigns.label, (name) => `Campaign: ${name}`),
       chipFor("system_id", getSystem, (s) => `System: ${s.name}`),
       chipFor("vulnerability_id", getVulnerability, (v) => `Vulnerability: ${v.cve_id || v.title}`),
     ]);
@@ -215,6 +227,7 @@ export async function FindingsView() {
     setChildren(bulkBar, 
       el("strong", { text: `${selected.size} selected` }),
       statusPick,
+      ...campaigns.actions([...selected]),
       me ? el("button", { class: "btn", type: "button", onClick: () => apply({ assigned_to: me }, "Assigned to you") }, "Assign to me") : null,
       el("button", { class: "btn", type: "button", onClick: () => apply({ assigned_to: null }, "Unassigned") }, "Unassign"),
       el("button", { class: "btn", type: "button", onClick: () => { selected.clear(); renderTable(); renderBulkBar(); } }, "Clear selection"),
@@ -246,6 +259,7 @@ export async function FindingsView() {
         el("span", { class: "muted", text: [systemTypeLabel(f.system?.system_type), f.system?.environment].filter(Boolean).join(" · ") })) },
       { key: "package", label: "Package", sortable: false, render: (f) => el("span", { class: "text-mono text-sm", text: packageLine(f) }) },
       { key: "status", label: "Status", render: (f) => el("span", { class: "row gap-4" }, statusPill(f.status),
+        f.risk_approval_pending ? el("span", { class: "badge badge-none" }, "Approval pending") : null,
         f.risk_accepted ? el("span", { class: "badge badge-sla-accepted", title: `Until ${formatDate(f.risk_accepted_until)}` }, "Accepted") : null) },
       { key: "sla_due_at", label: "SLA", render: (f) => el("div", { class: "flex-col-2" },
         el("span", { class: "row gap-4" }, slaBadge(f.sla_state)),
@@ -307,6 +321,7 @@ export async function FindingsView() {
         el("p", { class: "muted mt-0", text: "Vulnerabilities on your systems. Each finding has its own status, owner, SLA and risk decision." })),
     ),
     el("div", { class: "card" }, filterBar),
+    campaigns.panel,
     scopeChips,
     summaryWrap,
     bulkBar,

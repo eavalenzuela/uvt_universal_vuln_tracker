@@ -164,7 +164,7 @@ Organized by bounded context. All use SQLAlchemy ORM with UTC-aware timestamps (
 the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `System` — host / vm / container / image / cloud_resource / service / other; `identifier` (import matching key, unique per team and type), hostname, FQDN, IPs, image ref, cloud identity (`cloud_provider`, account, region, resource type, ARN in `cloud_resource_id`), environment, criticality; always owned by one team
 - `SystemDeployment` — a system runs a product version
-- `Finding` — unique per (vulnerability, system); status, SLA, `severity_override` + reason (effective severity drives SLA and filters), package/version/location, first/last seen, risk acceptance (in effect immediately) and a separate Admin sign-off (`risk_signoff_by/at/note`, cleared when the acceptance is replaced or revoked); `team_id` follows the system
+- `Finding` — unique per (vulnerability, system); status, SLA, `severity_override` + reason (effective severity drives SLA and filters), package/version/location, first/last seen, risk acceptance and configurable Admin sign-off (`risk_signoff_by/at/note`, cleared when the acceptance is replaced or revoked); `team_id` follows the system
 - `FindingComment`, `FindingAttachment`, `FindingObservation`, `FindingEvidence`
 
 **Notifications** (`models/notifications.py`):
@@ -359,3 +359,11 @@ Measured on PostgreSQL with 60,000 findings over 2,000 systems:
 `GET /api/systems?quality=gaps` returns systems with no owner, no recorded sighting or a last sighting more than 30 days ago. Use `unowned`, `never` or `stale` for individual filters. The Systems page defaults to active inventory. Retiring or reactivating via `PATCH` changes inventory visibility and preserves the findings and scan matching.
 
 Migration `0016` keeps previous import identifiers. A merge via `POST /api/systems/{id}/merge` takes a `target_id` in the same team and system type. The active destination retains its settings and gains the duplicate’s findings, deployments, webhooks, aliases, addresses, tags, latest sighting and any missing owner. The duplicate is deleted. Two workflows for one vulnerability block the transaction. An alias stays in its original team. Downgrading discards aliases and does not undo a merge.
+
+### Remediation campaigns and risk approval
+
+Migration `0017` adds team campaigns and a per-decision approval flag. Select findings on the Findings page to create a campaign or add to an existing one. Expand **Remediation campaigns** to edit the owner or deadline and see progress. The owner must be an active team member or Admin. Resolved and Closed count as complete. Reopening reverses progress. Transferring a system to another team removes its findings from their old campaigns.
+
+`GET /api/findings/campaigns` lists campaigns. POST to the same URL with `name`, `deadline` (UTC date), `owner_id` and `finding_ids` (up to 500 per request). PATCH a campaign by ID to edit details or add members. Use `campaign_id` to filter findings, summaries and exports.
+
+Set `RISK_APPROVAL_SEVERITIES=Critical,High` to require an independent Admin to approve requests for those effective severities. Blank keeps the default of immediate acceptance and optional review. The rule is recorded on each new request. Config changes leave existing decisions intact. Pending requests appear under Awaiting sign-off and the SLA continues. Withdrawing mandatory sign-off resumes the SLA. Revocation and expiry clear the request. Downgrading loses campaigns and the stored rules.

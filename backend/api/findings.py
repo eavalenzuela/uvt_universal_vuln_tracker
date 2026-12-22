@@ -1,7 +1,7 @@
 """Findings: a vulnerability (CVE) in a specific system.
 
 Workflow lives here: status, assignee, SLA, severity override, risk
-acceptance (effective immediately) with a separate, non-blocking Admin
+acceptance with configurable Admin
 sign-off, comments and evidence. Every route is scoped to the caller's teams.
 """
 
@@ -196,8 +196,9 @@ def list_findings():
         - {in: query, name: environment, schema: {type: string}}
         - {in: query, name: assigned_to, schema: {type: string}, description: "A user id, 'me' or 'unassigned'"}
         - {in: query, name: sla_state, schema: {type: string}, description: "Comma-separated: breached, due_soon, on_track, accepted, met"}
+        - {in: query, name: campaign_id, schema: {type: integer}}
         - {in: query, name: risk_accepted, schema: {type: boolean}}
-        - {in: query, name: risk_signed_off, schema: {type: boolean}, description: "false = accepted but awaiting Admin sign-off"}
+        - {in: query, name: risk_signed_off, schema: {type: boolean}, description: "false = awaiting Admin sign-off"}
         - {in: query, name: known_exploited, schema: {type: boolean}}
         - {in: query, name: epss_min, schema: {type: number}}
         - {in: query, name: first_seen_from, schema: {type: string, format: date}}
@@ -579,9 +580,8 @@ def bulk_update_findings():
 @bp.post("/findings/<int:finding_id>/risk-acceptance")
 @role_required("Admin", "Analyst")
 def accept_finding_risk(finding_id: int):
-    """Accept the risk of a finding. Takes effect immediately (pauses the SLA);
-    Admin sign-off is recorded separately and does not gate it. Replacing an
-    acceptance clears any previous sign-off.
+    """Request risk acceptance. Configured severities require independent
+    Admin approval before the SLA pauses. Replacing a decision clears sign-off.
     ---
     post:
       summary: Accept a finding's risk
@@ -603,7 +603,7 @@ def accept_finding_risk(finding_id: int):
         400:
           description: Missing reason or expiry, or expiry out of range
     """
-    finding = get_finding_or_404(finding_id)
+    finding = get_finding_or_404(finding_id, lock=True)
     data = request.get_json(silent=True) or {}
     reason = data.get("reason")
     if not isinstance(reason, str) or len(reason.strip()) < 10:
@@ -628,13 +628,14 @@ def accept_finding_risk(finding_id: int):
 
     had_signoff = finding.risk_signoff_at is not None
     clear_risk_signoff(finding)
-    finding.risk_accepted = True
+    finding.risk_approval_required = finding.effective_severity in current_app.config["RISK_APPROVAL_SEVERITIES"]
+    finding.risk_accepted = not finding.risk_approval_required
     finding.risk_accepted_at = now
     finding.risk_accepted_until = until
     finding.risk_accepted_by = request.user.id
     finding.risk_acceptance_reason = reason.strip()
     record_audit(
-        "finding.risk_accepted",
+        "finding.risk_requested" if finding.risk_approval_required else "finding.risk_accepted",
         "findings",
         finding.id,
         team_id=finding.team_id,
@@ -661,8 +662,8 @@ def revoke_finding_risk(finding_id: int):
         200:
           description: Revoked
     """
-    finding = get_finding_or_404(finding_id)
-    if not finding.risk_accepted:
+    finding = get_finding_or_404(finding_id, lock=True)
+    if not (finding.risk_accepted or finding.risk_approval_required):
         return error_response("This finding has no risk acceptance.", status_code=409)
     old = {
         "until": finding.risk_accepted_until.isoformat() if finding.risk_accepted_until else None,
@@ -678,8 +679,7 @@ def revoke_finding_risk(finding_id: int):
 @bp.post("/findings/<int:finding_id>/risk-signoff")
 @role_required("Admin")
 def sign_off_finding_risk(finding_id: int):
-    """Admin sign-off on an active risk acceptance, for the audit record.
-    The acceptance is already in effect; this records that an Admin reviewed it.
+    """Record Admin review and activate a pending gated acceptance.
     ---
     post:
       summary: Sign off a risk acceptance (Admin)
@@ -698,12 +698,24 @@ def sign_off_finding_risk(finding_id: int):
         409:
           description: No active acceptance to sign off
     """
-    finding = get_finding_or_404(finding_id)
-    if not risk_acceptance_active(finding):
+    finding = get_finding_or_404(finding_id, lock=True)
+    if finding.risk_approval_required:
+        if finding.risk_accepted_by == request.user.id:
+            return error_response("A different Admin must approve this request.", status_code=403)
+        if (
+            finding.status not in OPEN_FINDING_STATUSES
+            or not finding.risk_accepted_until
+            or finding.risk_accepted_until <= _now()
+        ):
+            return error_response("This request has expired or the finding is no longer unresolved.", status_code=409)
+        if finding.risk_signoff_at:
+            return error_response("Already approved.", status_code=409)
+    elif not risk_acceptance_active(finding):
         return error_response("There is no active risk acceptance to sign off.", status_code=409)
     note = (request.get_json(silent=True) or {}).get("note")
     if note is not None and not isinstance(note, str):
         raise ValidationError("note must be a string", field="note")
+    finding.risk_accepted = True
     finding.risk_signoff_by = request.user.id
     finding.risk_signoff_at = _now()
     finding.risk_signoff_note = (note or "").strip() or None
@@ -725,7 +737,7 @@ def sign_off_finding_risk(finding_id: int):
 @bp.delete("/findings/<int:finding_id>/risk-signoff")
 @role_required("Admin")
 def withdraw_finding_signoff(finding_id: int):
-    """Withdraw an Admin sign-off. The acceptance itself stays in effect.
+    """Withdraw sign-off. Gated decisions become pending again.
     ---
     delete:
       summary: Withdraw a risk sign-off (Admin)
@@ -735,11 +747,13 @@ def withdraw_finding_signoff(finding_id: int):
         200:
           description: Withdrawn
     """
-    finding = get_finding_or_404(finding_id)
+    finding = get_finding_or_404(finding_id, lock=True)
     if finding.risk_signoff_at is None:
         return error_response("This acceptance has not been signed off.", status_code=409)
     old = {"signed_off_by": finding.risk_signoff_by, "note": finding.risk_signoff_note}
     clear_risk_signoff(finding)
+    if finding.risk_approval_required:
+        finding.risk_accepted = False
     record_audit("finding.risk_signoff_withdrawn", "findings", finding.id, team_id=finding.team_id, old_values=old)
     db.session.commit()
     return jsonify(finding_json(finding, detail=True))

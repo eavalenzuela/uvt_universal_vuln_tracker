@@ -128,6 +128,7 @@ export const FINDING_FILTER_DEFAULTS = Object.freeze({
   assigned_to: "",
   risk_accepted: "",
   risk_signed_off: "",
+  campaign_id: "",
   known_exploited: "",
   system_id: "",
   vulnerability_id: "",
