@@ -93,6 +93,7 @@ class Finding(db.Model):
     attachments = db.relationship(
         "FindingAttachment", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True
     )
+    evidence = db.relationship("FindingEvidence", cascade="all, delete-orphan")
     observations = db.relationship(
         "FindingObservation", back_populates="finding", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -200,3 +201,18 @@ class FindingTicket(db.Model):
     )
 
     finding = db.relationship("Finding", back_populates="tickets")
+
+
+class FindingEvidence(db.Model):
+    """A currently reported occurrence. Observations remain the append-only history."""
+
+    __tablename__ = "finding_evidence"
+    finding_id = db.Column(db.Integer, db.ForeignKey("findings.id", ondelete="CASCADE"), primary_key=True)
+    source = db.Column(db.String(120), primary_key=True)
+    occurrence = db.Column(db.String(64), primary_key=True)
+    source_ref = db.Column(db.String(255))
+    package_name = db.Column(db.String(255))
+    installed_version = db.Column(db.String(120))
+    fixed_version = db.Column(db.String(120))
+    location = db.Column(db.String(500))
+    last_seen_at = db.Column(TZDateTime, nullable=False)

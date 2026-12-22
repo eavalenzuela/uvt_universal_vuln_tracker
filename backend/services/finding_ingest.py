@@ -24,10 +24,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import tuple_
+from sqlalchemy.orm import selectinload
+
 from ..database import db
-from ..models import Finding, FindingObservation, System, Vulnerability
+from ..models import Finding, FindingEvidence, FindingObservation, System, Vulnerability
 from ..models.findings import OPEN_FINDING_STATUSES
 from .audit import log_audit_event
+from .finding_evidence import record_evidence, retire_evidence
 from .findings import resolve_finding_sla_days, system_identifier, system_product_ids
 from .sla import get_sla_policy
 from .vuln_ingest import AssetRef, NormalizedVuln, _find_existing, _upsert_vulnerability_no_commit, attach_finding
@@ -47,11 +51,15 @@ class IngestResult:
     findings_reopened: int = 0
     findings_resolved: int = 0
     results_without_system: int = 0
+    evidence_retired: int = 0
+    resolved_ids: list[int] = field(default_factory=list)
     system_ids: set[int] = field(default_factory=set)
 
     def as_dict(self) -> dict:
         return {
             "vulnerabilities_ingested": self.vulnerabilities,
+            "systems_covered": len(self.system_ids),
+            "evidence_retired": self.evidence_retired,
             "systems_created": self.systems_created,
             "systems_matched": self.systems_matched,
             "findings_created": self.findings_created,
@@ -183,15 +191,6 @@ def _raw(normalized: NormalizedVuln) -> dict | None:
     return {k: raw[k] for k in list(raw)[:_MAX_RAW_OBSERVATION_KEYS]}
 
 
-def _apply_details(finding: Finding, normalized: NormalizedVuln) -> None:
-    for attr, limit in (("package_name", 255), ("installed_version", 120), ("fixed_version", 120), ("location", 500)):
-        value = getattr(normalized, attr)
-        if value:
-            setattr(finding, attr, str(value)[:limit])
-    if normalized.details:
-        finding.details = normalized.details[:20000]
-
-
 class _IngestRun:
     """What one import already knows, so each result costs a few statements
     rather than a dozen: vulnerabilities upserted once per run, existing
@@ -199,7 +198,10 @@ class _IngestRun:
     read once, and one flush per chunk (v4.14.0)."""
 
     def __init__(self, *, source: str, source_ref: str | None, now: datetime, actor_id: int | None):
-        self.source = source
+        self.seen: set[FindingEvidence] = set()
+        self.retired = 0
+        self.resolved_ids: list[int] = []
+        self.source = source[:120]
         self.source_ref = source_ref
         self.now = now
         self.actor_id = actor_id
@@ -212,15 +214,17 @@ class _IngestRun:
         missing = {pair for pair in pairs if pair not in self.findings}
         if not missing:
             return
-        vuln_ids = sorted({v for v, _ in missing})
-        system_ids = sorted({s for _, s in missing})
-        for i in range(0, len(vuln_ids), 500):
-            rows = Finding.query.filter(
-                Finding.vulnerability_id.in_(vuln_ids[i : i + 500]),
-                Finding.system_id.in_(system_ids),
-            ).all()
-            for finding in rows:
-                self.findings[(finding.vulnerability_id, finding.system_id)] = finding
+        # A batch contains at most _CHUNK pairs. Lock only the exact
+        # findings being refreshed, not the cross product of systems and CVEs.
+        rows = (
+            Finding.query.options(selectinload(Finding.evidence))
+            .filter(tuple_(Finding.vulnerability_id, Finding.system_id).in_(sorted(missing)))
+            .order_by(Finding.id)
+            .with_for_update()
+            .all()
+        )
+        for finding in rows:
+            self.findings[(finding.vulnerability_id, finding.system_id)] = finding
         for pair in missing:
             self.findings.setdefault(pair, None)
 
@@ -260,12 +264,13 @@ def upsert_finding(
     finding = run.findings[key]
     now, source = run.now, run.source
     if normalized.state == "resolved":
-        if finding is None or finding.status not in OPEN_FINDING_STATUSES:
+        if finding is None or finding.status not in OPEN_FINDING_STATUSES or finding.risk_accepted:
             return "skipped", finding
-        finding.status = "Resolved"
-        finding.resolved_at = now
-        finding.last_seen_at = now
-        run.audit(finding, "finding.resolved_at_source", {"source": source, "source_ref": normalized.source_ref})
+        removed = retire_evidence(finding, source, fixed=normalized)
+        run.retired += removed
+        if not removed or finding.evidence:
+            return "skipped", finding
+        _resolve(finding, run, "finding.resolved_at_source", {"source": source, "source_ref": normalized.source_ref})
         return "resolved", finding
     outcome = "updated"
     with db.session.no_autoflush:
@@ -281,21 +286,21 @@ def upsert_finding(
             )
             finding.vulnerability = vulnerability
             finding.system = system
-            _apply_details(finding, normalized)
             finding.sla_due_at = now + timedelta(days=run.sla_days(finding, system))
             db.session.add(finding)
             run.findings[key] = finding
             outcome = "created"
         else:
             finding.last_seen_at = now
-            _apply_details(finding, normalized)
             if finding.status == "Resolved":
                 finding.status = "Open"
                 finding.resolved_at = None
                 # A regression gets a fresh clock rather than arriving already overdue.
                 finding.sla_due_at = now + timedelta(days=run.sla_days(finding, system))
                 outcome = "reopened"
-        finding.source = source[:120]
+        run.seen.add(record_evidence(finding, source, normalized, now))
+        if normalized.details:
+            finding.details = normalized.details[:20000]
         ref = normalized.source_ref or run.source_ref
         db.session.add(
             FindingObservation(
@@ -320,44 +325,47 @@ def upsert_finding(
     return outcome, finding
 
 
-def resolve_missing_findings(
-    system_ids: Iterable[int], *, source: str, seen_ids: set[int], now: datetime, actor_id: int | None
-) -> int:
-    """Resolve open findings from ``source`` on the scanned systems that this
-    scan did not report. Accepted risks are left alone (they are open by
-    decision) and so are findings from other sources."""
+def _resolve(finding, run, action, values):
+    finding.status = "Resolved"
+    finding.resolved_at = run.now
+    if finding.id is not None:  # Only existing findings have stable IDs in a preview.
+        run.resolved_ids.append(finding.id)
+    run.audit(finding, action, values)
+
+
+def resolve_missing_findings(system_ids: set[int], run: _IngestRun) -> int:
+    """A full scan withdraws only this source's omitted occurrences."""
     count = 0
-    ids = list(system_ids)
-    if not ids:
-        return 0
-    stale = Finding.query.filter(
-        Finding.system_id.in_(ids),
-        Finding.source == source,
-        Finding.status.in_(OPEN_FINDING_STATUSES),
-        ~Finding.id.in_(seen_ids or {-1}),
-    ).all()
-    for finding in stale:
-        if finding.risk_accepted:
-            continue
-        finding.status = "Resolved"
-        finding.resolved_at = now
-        db.session.add(
-            log_audit_event(
-                actor_id=actor_id,
-                action="finding.auto_resolved",
-                resource="findings",
-                record_id=finding.id,
-                team_id=finding.team_id,
-                new_values={"reason": f"not reported by the latest {source} scan"},
+    ids = sorted(system_ids)
+    for offset in range(0, len(ids), _CHUNK):
+        candidates = (
+            Finding.query.options(selectinload(Finding.evidence))
+            .filter(
+                Finding.system_id.in_(ids[offset : offset + _CHUNK]),
+                Finding.evidence.any(FindingEvidence.source == run.source),
+                Finding.status.in_(OPEN_FINDING_STATUSES),
+                Finding.risk_accepted.is_(False),
             )
+            .order_by(Finding.id)
+            .with_for_update()
+            .all()
         )
-        count += 1
+        for finding in candidates:
+            removed = retire_evidence(finding, run.source, seen=run.seen)
+            run.retired += removed
+            if removed and not finding.evidence:
+                _resolve(
+                    finding, run, "finding.auto_resolved", {"reason": f"not reported by the latest {run.source} scan"}
+                )
+                count += 1
+        run.flush()
     return count
 
 
 def ingest_results(
     items: Iterable[NormalizedVuln],
     *,
+    covered_assets: Iterable[AssetRef] = (),
     source_label: str,
     source: str,
     team_id: int | None,
@@ -377,7 +385,6 @@ def ingest_results(
     result = IngestResult()
     resolver = SystemResolver(team_id, result, actor_id=actor_id)
     run = _IngestRun(source=source, source_ref=source_label, now=now, actor_id=actor_id)
-    seen: list[Finding] = []
     vulns: dict[tuple, Vulnerability | None] = {}
     chunk: list[tuple[Vulnerability, System, NormalizedVuln]] = []
 
@@ -411,12 +418,10 @@ def ingest_results(
     def process(batch) -> None:
         run.prefetch((vuln.id, system.id) for vuln, system, _ in batch)
         for vuln, system, normalized in batch:
-            outcome, finding = upsert_finding(vuln, system, normalized, run=run)
+            outcome, _ = upsert_finding(vuln, system, normalized, run=run)
             if outcome == "skipped":
                 continue
             setattr(result, f"findings_{outcome}", getattr(result, f"findings_{outcome}") + 1)
-            if outcome != "resolved":
-                seen.append(finding)
         run.flush()
 
     for normalized in items:
@@ -442,9 +447,17 @@ def ingest_results(
     if chunk:
         process(chunk)
     if resolve_missing:
-        result.findings_resolved += resolve_missing_findings(
-            result.system_ids, source=source, seen_ids={f.id for f in seen}, now=now, actor_id=actor_id
-        )
+        # Coverage is independent of positive rows. Do this only after the
+        # parser has successfully consumed the entire file.
+        if target_system is not None:
+            target_system.last_seen_at = now
+            result.system_ids.add(target_system.id)
+        else:
+            for asset in covered_assets:
+                resolver.resolve(asset, now, create=False)
+        result.findings_resolved += resolve_missing_findings(result.system_ids, run)
+    result.evidence_retired = run.retired
+    result.resolved_ids = run.resolved_ids
     if product_version_id:
         # Results linked to an app version reach every system running it (v4.9.0).
         from .deployment_findings import sync_for_product_versions

@@ -34,6 +34,7 @@ import {
   statusPill,
   systemTypeLabel,
   findingSourceLabel,
+  packageLine,
   isDeploymentSource,
   ticketHref,
   ticketLabel,
@@ -258,6 +259,13 @@ export async function FindingDetailView(params = {}) {
           writable ? el("button", { class: "btn btn-sm mt-8", type: "button", onClick: editDetails }, f.details ? "Edit" : "Add details") : null)
       : null;
 
+    const evidence = f.active_evidence || [];
+    const evidenceCard = evidence.length ? card(`Active evidence (${evidence.length})`,
+      el("ul", { class: "timeline" }, ...evidence.map((e) => el("li", { class: "timeline-item" },
+        el("strong", { text: findingSourceLabel(e.source) }),
+        el("div", { text: [e.package_name && packageLine(e), e.location, e.source_ref].filter(Boolean).join(" · ") }),
+        el("span", { class: "muted", text: `Last seen ${formatDateTime(e.last_seen_at)}` }),
+      )))) : null;
     const sightings = card(`Sightings (${f.observation_count ?? (f.observations || []).length})`,
       (f.observations || []).length
         ? el("ul", { class: "timeline" }, ...(f.observations || []).map((o) => el("li", { class: "timeline-item" },
@@ -310,6 +318,7 @@ export async function FindingDetailView(params = {}) {
       triage,
       risk,
       el("div", { class: "grid-2-col" }, where, vulnCard),
+      evidenceCard,
       detailsCard,
       sightings,
       commentsCard,

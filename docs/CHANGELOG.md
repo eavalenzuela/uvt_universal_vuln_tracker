@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Scanner reconciliation and product risk history
+
+- A complete rescan can clear the last finding on a covered system. Each source withdraws only its own occurrences. Finding detail lists all active packages and locations. Full rescans in the browser show a preview before confirmation.
+- Product risk trends use daily UTC measurements and a labeled live reading. Later edits leave earlier measurements intact. The latest score determines product ranking.
+- Apply migration `0015` and follow the [collection and inventory refresh instructions](DEPLOYMENT.md#product-risk-collection). History starts with the first measurement. See the [reliability plan](plans/reliability-and-remediation.md).
+
 ## v4.19.0 — Audit log and docs
 
 **Audit log**

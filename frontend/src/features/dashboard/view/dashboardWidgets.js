@@ -6,7 +6,7 @@ import { navigate } from "../../../router/router.js";
 import { getDashboardSummary } from "../../../api/reports.js";
 import { findingsSummary, listFindings } from "../../../api/findings.js";
 import { findingsLink } from "../../findings/findingShared.js";
-import { findingLabel, formatAge, formatDate, parseDueHorizon, parseFilterList } from "../selectors/dashboardLogic.js";
+import { findingLabel, riskSeries, formatAge, formatDate, parseDueHorizon, parseFilterList } from "../selectors/dashboardLogic.js";
 import { loadRiskTrendData } from "../effects/dashboardEffects.js";
 import {
   STATUS_OPTIONS,
@@ -247,27 +247,23 @@ export function renderRiskTrendsWidget(widgetSettings) {
   (async () => {
     try {
       const data = await loadRiskTrendData(widgetSettings);
-      const grouped = (data.items || []).reduce((acc, item) => {
-        const key = `${item.product_name || "Unknown"} ${item.product_version || ""}`.trim();
-        (acc[key] ||= []).push(item);
-        return acc;
-      }, {});
-      const topSeries = Object.entries(grouped)
-        .map(([name, items]) => ({
-          name,
-          items: items.sort((a, b) => a.bucket.localeCompare(b.bucket)),
-          score: items.reduce((sum, item) => sum + (item.weighted_risk_score || 0), 0),
-        }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 3);
+      const topSeries = riskSeries(data.items || [], data.measurements?.at(-1)?.bucket).slice(0, 3);
       if (!topSeries.length) {
-        message(body, "No findings on systems that run your product versions in this range.");
+        message(body, "No risk measurements in this range.");
         return;
       }
       body.replaceChildren(...topSeries.map((series) => el("div", { class: "widget-surface" },
         el("div", { class: "font-semibold", text: series.name }),
-        el("div", { class: "muted", text: `Buckets: ${series.items.length} • Total score: ${series.score}` }),
-        renderSparkline(series.items.map((row) => row.weighted_risk_score || 0)),
+        el("div", { class: "muted", text: `${series.last.live ? "Live" : series.last.bucket} · Risk score ${series.last.weighted_risk_score}` }),
+        series.items.length > 1
+          ? renderSparkline(series.items.map((row) => row.weighted_risk_score))
+          : el("div", { class: "muted", text: "One measurement in this range." }),
+        el("details", {},
+          el("summary", {}, "Measurements"),
+          ...series.items.map((row) => el("div", { text:
+            `${row.as_of.slice(0, 10)} UTC · ${row.weighted_risk_score} risk · ${row.open_count} unresolved · ${row.overdue_sla_count} overdue`,
+          }))),
+
       )));
     } catch {
       message(body, "Unable to load risk trends.");
@@ -286,7 +282,7 @@ export function renderTopRiskProductsWidget(widgetSettings) {
       const data = await loadRiskTrendData(widgetSettings);
       const rows = data.top_risk_products || [];
       if (!rows.length) {
-        message(body, "No findings on systems that run your product versions in this range.");
+        message(body, "No unresolved findings in the latest measurement.");
         return;
       }
       body.replaceChildren(...rows.map((item, idx) => el("div", { class: "widget-grid-top-risk widget-row" },

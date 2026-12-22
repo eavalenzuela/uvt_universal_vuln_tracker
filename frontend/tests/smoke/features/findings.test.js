@@ -12,6 +12,27 @@ globalThis.localStorage = globalThis.localStorage || {
 
 const shared = await import("../../../src/features/findings/findingShared.js");
 
+test("full rescans send the preview revision only on confirmation", async (t) => {
+  const { importScannerFile } = await import("../../../src/api/imports.js");
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    requests.push(options.body);
+    return Response.json({ preview_revision: "revision-1" });
+  });
+  const file = new Blob(["{}"]);
+  const target = { systemId: 7, resolveMissing: true };
+  const preview = await importScannerFile("trivy", file, { ...target, preview: true });
+  await importScannerFile("trivy", file, { ...target, previewRevision: preview.preview_revision });
+  for (const body of requests) {
+    assert.equal(body.get("system_id"), "7");
+    assert.equal(body.get("resolve_missing"), "true");
+  }
+  assert.equal(requests[0].get("preview"), "true");
+  assert.equal(requests[0].has("preview_revision"), false);
+  assert.equal(requests[1].has("preview"), false);
+  assert.equal(requests[1].get("preview_revision"), "revision-1");
+});
+
 test("findings filters round-trip through the URL, defaults omitted", () => {
   const { findingFiltersFromQuery, findingFiltersToQuery, FINDING_FILTER_DEFAULTS } = shared;
   assert.equal(findingFiltersToQuery({ ...FINDING_FILTER_DEFAULTS }), "");

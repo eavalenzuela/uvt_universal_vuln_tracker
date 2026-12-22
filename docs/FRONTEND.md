@@ -93,7 +93,7 @@ Seven default widgets, all configurable. Since v4.6.0 every number is about find
 | Recently Updated Findings | Latest-changed findings |
 | SLA / Due Soon | Open findings by SLA due date, plus breaches by severity and owner |
 | Top Affected Systems | Systems (or system types) with the most open findings, from `GET /api/findings/summary` |
-| Risk Trends | Weighted risk per product version over time (day/week/month), from findings on systems that run it |
+| Risk Trends | Latest weighted score per product version with dated daily, weekly or monthly measurements. The current reading is marked Live. |
 | Top Risk Products | Product versions whose systems carry the most weighted risk |
 | My Assigned Work | Findings assigned to you, soonest due first |
 
@@ -250,3 +250,9 @@ To add a skin: create `assets/skins/<name>/skin.css` (re-point the `base.css` to
 - **Teams** — the header shows a team switcher for members of several teams (labelled with the user's own default, `is_my_default`) and a "No team yet" badge for a user in no team; Settings → Teams picks the default team (`PUT /api/me/teams/default`); the invite form takes teams.
 - **Active team header** — when a non-Default team is selected in the top nav, `apiFetch()` reads `session.currentTeamId` and attaches it as `X-UVT-Team-Id`. The backend resolves it in `auth._populate_current_team` before scope checks.
 - **Async PDF polling** — for large PDF exports, the backend may return `202 Accepted` with a pending artifact. Use `waitForReportArtifact(artifactId)` from `api/reports.js` to poll `/api/reports/artifacts/<id>` until status is `ready` (or `failed`), then trigger the file download. The existing CSV/JSON paths stay synchronous.
+
+## Reviewing a full rescan
+
+Use **Import scan results** on Findings or Systems. Leave missing findings unchanged for partial exports. For a complete rescan, select **Resolve them** and review the system count, retired evidence count and proposed resolutions. Cancel to leave the records untouched. If the proposed impact changes before confirmation, preview the import again.
+
+On a finding, **Active evidence** lists each reporting source and affected package, version and location. **Sightings** shows when sources reported it, including previous reports.

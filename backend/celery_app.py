@@ -87,6 +87,10 @@ BEAT_SCHEDULE = {
         # nightly pass catches anything a path missed. Idempotent.
         "schedule": crontab(hour=3, minute=10),
     },
+    "snapshot-risk": {
+        "task": "uvt.snapshot_risk",
+        "schedule": crontab(hour=23, minute=55),
+    },
     "purge-old-data": {
         "task": "uvt.purge_old_data",
         # Nightly, off-peak. Retention windows are measured in days, so more

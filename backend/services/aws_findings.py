@@ -259,27 +259,32 @@ def parse_securityhub(payload: Any) -> Iterable[NormalizedVuln]:
                     if not isinstance(vid, str) or not vid:
                         continue
                     cve = _cve_or_none(vid)
-                    pkg = next((p for p in v.get("VulnerablePackages") or [] if isinstance(p, Mapping)), {})
+                    pkgs = [p for p in v.get("VulnerablePackages") or [] if isinstance(p, Mapping)] or [{}]
                     cvss = next((c for c in v.get("Cvss") or [] if isinstance(c, Mapping)), {})
-                    yield NormalizedVuln(
-                        cve_id=cve,
-                        title=(title if cve else vid) or vid,
-                        description=description,
-                        severity=severity,
-                        cvss_score=_float(cvss.get("BaseScore")),
-                        cvss_vector=cvss.get("BaseVector"),
-                        cvss_version=cvss.get("Version"),
-                        references=tuple(v.get("ReferenceUrls") or ()) or None,
-                        published_date=_date(v.get("VendorCreatedAt")),
-                        raw_payload={"product": product, "finding_id": finding_id, "generator": f.get("GeneratorId")},
-                        asset=asset,
-                        package_name=pkg.get("Name"),
-                        installed_version=pkg.get("Version"),
-                        fixed_version=pkg.get("FixedInVersion"),
-                        location=pkg.get("FilePath"),
-                        source_ref=finding_id,
-                        state=state,
-                    )
+                    for pkg in pkgs:
+                        yield NormalizedVuln(
+                            cve_id=cve,
+                            title=(title if cve else vid) or vid,
+                            description=description,
+                            severity=severity,
+                            cvss_score=_float(cvss.get("BaseScore")),
+                            cvss_vector=cvss.get("BaseVector"),
+                            cvss_version=cvss.get("Version"),
+                            references=tuple(v.get("ReferenceUrls") or ()) or None,
+                            published_date=_date(v.get("VendorCreatedAt")),
+                            raw_payload={
+                                "product": product,
+                                "finding_id": finding_id,
+                                "generator": f.get("GeneratorId"),
+                            },
+                            asset=asset,
+                            package_name=pkg.get("Name"),
+                            installed_version=pkg.get("Version"),
+                            fixed_version=pkg.get("FixedInVersion"),
+                            location=pkg.get("FilePath"),
+                            source_ref=finding_id,
+                            state=state,
+                        )
                 continue
             if severity == "None" and state == "open":
                 continue  # informational, no CVE: noise
@@ -555,26 +560,30 @@ def _inspector_findings(findings: Iterable[Mapping]) -> Iterable[NormalizedVuln]
                 cve = _cve_or_none(vid)
                 cvss = next((c for c in pvd.get("cvss") or [] if isinstance(c, Mapping)), {})
                 pkgs = [p for p in pvd.get("vulnerablePackages") or [] if isinstance(p, Mapping)] or [{}]
-                pkg = pkgs[0]
-                yield NormalizedVuln(
-                    cve_id=cve,
-                    title=(title if cve else vid) or vid,
-                    description=description,
-                    severity=severity,
-                    cvss_score=_float(cvss.get("baseScore")),
-                    cvss_vector=cvss.get("scoringVector"),
-                    cvss_version=cvss.get("version"),
-                    references=tuple(pvd.get("referenceUrls") or ()) or None,
-                    published_date=_date(pvd.get("vendorCreatedAt")),
-                    raw_payload={"finding_arn": arn, "inspector_score": f.get("inspectorScore"), "type": f.get("type")},
-                    asset=asset,
-                    package_name=pkg.get("name"),
-                    installed_version=pkg.get("version"),
-                    fixed_version=pkg.get("fixedInVersion"),
-                    location=pkg.get("filePath"),
-                    source_ref=arn,
-                    state=state,
-                )
+                for pkg in pkgs:
+                    yield NormalizedVuln(
+                        cve_id=cve,
+                        title=(title if cve else vid) or vid,
+                        description=description,
+                        severity=severity,
+                        cvss_score=_float(cvss.get("baseScore")),
+                        cvss_vector=cvss.get("scoringVector"),
+                        cvss_version=cvss.get("version"),
+                        references=tuple(pvd.get("referenceUrls") or ()) or None,
+                        published_date=_date(pvd.get("vendorCreatedAt")),
+                        raw_payload={
+                            "finding_arn": arn,
+                            "inspector_score": f.get("inspectorScore"),
+                            "type": f.get("type"),
+                        },
+                        asset=asset,
+                        package_name=pkg.get("name"),
+                        installed_version=pkg.get("version"),
+                        fixed_version=pkg.get("fixedInVersion"),
+                        location=pkg.get("filePath"),
+                        source_ref=arn,
+                        state=state,
+                    )
             else:
                 if severity == "None" and state == "open":
                     continue
@@ -602,7 +611,7 @@ def parse_inspector(payload: Any) -> Iterable[NormalizedVuln]:
 # ---------------------------------------------------------------------------
 
 
-def parse_ecr_scan(payload: Any, *, region: str | None = None) -> Iterable[NormalizedVuln]:
+def parse_ecr_scan(payload: Any, *, region: str | None = None, coverage=None) -> Iterable[NormalizedVuln]:
     if isinstance(payload, Mapping) and payload.get("detail-type") == "ECR Image Scan":
         raise AwsPayloadError(
             "ECR 'Image Scan' events carry only severity counts, not findings: use the AWS connector, "
@@ -612,9 +621,6 @@ def parse_ecr_scan(payload: Any, *, region: str | None = None) -> Iterable[Norma
     if not isinstance(payload, Mapping) or not isinstance(payload.get("imageScanFindings"), Mapping):
         raise AwsPayloadError("expected 'aws ecr describe-image-scan-findings' output (imageScanFindings)")
     scan = payload["imageScanFindings"]
-    enhanced = [f for f in scan.get("enhancedFindings") or [] if isinstance(f, Mapping)]
-    if enhanced:
-        yield from _inspector_findings(enhanced)
     image = payload.get("imageId") or {}
     asset = ecr_asset(
         account=payload.get("registryId"),
@@ -623,6 +629,26 @@ def parse_ecr_scan(payload: Any, *, region: str | None = None) -> Iterable[Norma
         tags=[image.get("imageTag")] if image.get("imageTag") else [],
         region=region,
     )
+    if coverage is not None:
+        status = (payload.get("imageScanStatus") or {}).get("status")
+        if status and status != "COMPLETE":
+            raise AwsPayloadError("A full rescan requires a completed ECR report")
+        if not any(isinstance(scan.get(k), list) for k in ("findings", "enhancedFindings")):
+            raise AwsPayloadError("Missing ECR finding list")
+        for key in ("findings", "enhancedFindings"):
+            rows = scan.get(key, [])
+            if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
+                raise AwsPayloadError("Malformed ECR findings")
+        if any(not row.get("name") for row in scan.get("findings", [])):
+            raise AwsPayloadError("Incomplete ECR finding")
+        if payload.get("repositoryName") and (image.get("imageDigest") or image.get("imageTag")):
+            coverage.append(asset)
+    for entry in scan.get("enhancedFindings") or []:
+        if isinstance(entry, Mapping):
+            results = list(_inspector_findings([entry]))
+            if not results and coverage is not None:
+                raise AwsPayloadError("Incomplete or suppressed enhanced ECR finding")
+            yield from results
     for f in scan.get("findings") or []:
         if not isinstance(f, Mapping) or not f.get("name"):
             continue
@@ -652,9 +678,30 @@ AWS_PARSERS = {
 }
 
 
-def parse_aws_bytes(kind: str, data: bytes) -> Iterable[NormalizedVuln]:
+def parse_aws_bytes(kind: str, data: bytes, *, coverage=None) -> Iterable[NormalizedVuln]:
     try:
         payload = json.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as exc:
         raise AwsPayloadError(f"invalid JSON: {exc}") from exc
+    if coverage is not None:
+        if isinstance(payload, Mapping) and (payload.get("nextToken") or payload.get("NextToken")):
+            raise AwsPayloadError("A paginated response cannot be used as a full rescan")
+        if kind == "aws_ecr":
+            yield from parse_ecr_scan(payload, coverage=coverage)
+            return
+        # Only a complete export can support absence-based resolution.
+        # Single events and filtered/suppressed records are ambiguous.
+        entries = payload
+        if isinstance(payload, Mapping):
+            entries = payload.get("Findings", payload.get("findings"))
+        if not isinstance(entries, list):
+            raise AwsPayloadError("Use a complete findings list for a full rescan")
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                raise AwsPayloadError("Invalid finding in full export")
+            results = list(AWS_PARSERS[kind]([entry]))
+            if not results:
+                raise AwsPayloadError("Cannot reconcile an incomplete or suppressed AWS result")
+            yield from results
+        return
     yield from AWS_PARSERS[kind](payload)

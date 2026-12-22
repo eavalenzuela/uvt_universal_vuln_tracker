@@ -188,7 +188,7 @@ def trivy_asset(payload: Mapping[str, Any]) -> AssetRef | None:
 
 
 def _parse_trivy(payload: Mapping[str, Any]) -> Iterable[NormalizedVuln]:
-    results = payload.get("Results") or payload.get("results")
+    results = payload.get("Results", payload.get("results"))
     if not isinstance(results, list):
         raise WebhookPayloadError("Trivy payload must contain a 'Results' array")
     asset = trivy_asset(payload)

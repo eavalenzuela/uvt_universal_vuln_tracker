@@ -16,6 +16,7 @@ from .findings import (
     Finding,
     FindingAttachment,
     FindingComment,
+    FindingEvidence,
     FindingObservation,
     FindingTicket,
 )
@@ -46,9 +47,11 @@ from .products import (
     SoftwareComponent,
 )
 from .reports import (
+    ProductRisk,
     ReportArtifact,
     ReportSchedule,
     ReportTemplate,
+    RiskSnapshot,
 )
 from .systems import (
     System,
@@ -86,6 +89,9 @@ __all__ = [
     "SystemDeployment",
     "Finding",
     "FindingComment",
+    "FindingEvidence",
+    "ProductRisk",
+    "RiskSnapshot",
     "FindingAttachment",
     "FindingObservation",
     "FindingTicket",

@@ -405,3 +405,31 @@ def test_migrating_leaves_app_logging_alone(migrated_app):
     ]
     assert names
     assert [n for n in names if logging.getLogger(n).disabled] == []
+
+
+def test_0015_preserves_the_current_imported_occurrence(migrated_app):
+    from backend.models import Finding, FindingEvidence, RiskSnapshot, System, Team, Vulnerability
+
+    with migrated_app.app_context():
+        downgrade(revision="0014")
+        team = Team.query.first()
+        host = System(name="legacy", team_id=team.id, system_type="host")
+        for i, (status, source) in enumerate(
+            [("Open", "scanner:qualys"), ("Resolved", "scanner:qualys"), ("Open", "manual")]
+        ):
+            db.session.add(
+                Finding(
+                    vulnerability=Vulnerability(title=f"Example {i}"),
+                    system=host,
+                    team_id=team.id,
+                    status=status,
+                    source=source,
+                    package_name="old",
+                    location="tcp/443",
+                )
+            )
+        db.session.commit()
+        upgrade()
+        row = FindingEvidence.query.one()
+        assert (row.source, row.package_name, row.location) == ("scanner:qualys", "old", "tcp/443")
+        assert RiskSnapshot.query.count() == 0

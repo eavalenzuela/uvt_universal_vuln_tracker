@@ -117,6 +117,8 @@ Helpers: `validation.py` — `ValidationError`, `error_response()`, request pars
 | `webhook_ingest.py` | F14: dispatches inbound webhook payloads (generic, GitHub/Dependabot, Trivy, AWS) to format adapters; results carry the asset (`system` object in generic payloads) |
 | `scanner_imports.py` | F19: parses Nessus `.nessus` XML (per ReportHost), Qualys CSV, Trivy JSON and AWS JSON into normalized results with their asset, one per CVE |
 | `aws_findings.py` | v4.2.0: AWS Security Hub (ASFF), GuardDuty, Inspector v2 (incl. ECR enhanced) and ECR basic scan parsers; CLI output, EventBridge events, lists or single findings. AWS resources keyed by ARN (ECR images by `ecr:<account>/<repo>@<digest>`; GuardDuty ECS tasks recorded on their service); archived/resolved/passed findings resolve ours; suppressed ones are ignored |
+| `finding_evidence.py` | Per-source occurrences, active packages and withdrawal of individual or missing evidence |
+| `risk_history.py` | Daily product measurements and the live reading for the current reporting period |
 | `finding_ingest.py` | v4.2.0: matches or creates systems within the importing team, upserts findings (new / seen again / reopened if Resolved; Closed and accepted risks untouched), observation row per sighting, optional resolve of findings a re-scan no longer reports; one transaction, no per-finding notifications |
 
 ### Models (`models/`)
@@ -163,7 +165,7 @@ the CVE; a finding is that vulnerability in one system and carries the workflow:
 - `System` — host / vm / container / image / cloud_resource / service / other; `identifier` (import matching key, unique per team and type), hostname, FQDN, IPs, image ref, cloud identity (`cloud_provider`, account, region, resource type, ARN in `cloud_resource_id`), environment, criticality; always owned by one team
 - `SystemDeployment` — a system runs a product version
 - `Finding` — unique per (vulnerability, system); status, SLA, `severity_override` + reason (effective severity drives SLA and filters), package/version/location, first/last seen, risk acceptance (in effect immediately) and a separate Admin sign-off (`risk_signoff_by/at/note`, cleared when the acceptance is replaced or revoked); `team_id` follows the system
-- `FindingComment`, `FindingAttachment`, `FindingObservation`
+- `FindingComment`, `FindingAttachment`, `FindingObservation`, `FindingEvidence`
 
 **Notifications** (`models/notifications.py`):
 - `Notification` — per-user in-app notifications
@@ -339,3 +341,13 @@ Measured on PostgreSQL with 60,000 findings over 2,000 systems:
 - `GET /api/dashboard/summary` counts in SQL (`GROUP BY` severity, status, assignee; the trend reads only `updated_at` within the range): 1.6 s → 0.06 s. `risk-trends` selects columns instead of loading findings.
 - Scanner imports (`finding_ingest.ingest_results`) upsert each vulnerability once per run, look up existing findings 500 results at a time, read the SLA policy and each system's products once, and flush once per chunk; audit rows are written after the chunk flush. 2,000 results on 10 hosts: 9.6 s and 24,000 statements → 0.8 s and ~640; 5,000 new CVEs on 500 hosts: 26 s → 7 s.
 - Composite indexes: not added. Effective severity is not a column (it is the override or the CVE's), the list page answers in ~45 ms on the existing `(team_id, status)` and `sla_due_at` indexes, and the findings summary's queries are whole-set aggregates (~30 ms each) that an index does not shorten.
+
+## Scanner reconciliation and historical reports
+
+`POST /api/imports/<scanner>` defaults to a partial import. A positive result creates or refreshes an occurrence identified by the finding, source family, provider reference, package, installed version and location. A fixed result withdraws matching occurrences from its own source. The finding remains open while another occurrence is active. Human closures and accepted risks are preserved. Deployment synchronization keeps its existing ownership rules.
+
+- With `resolve_missing=true`, send a complete export for the systems it covers. A selected `system_id` is covered even when there are no positive rows. A Nessus host, Trivy artifact or ECR image can also establish coverage without findings. An empty report without an identifiable system never sweeps a team. Paginated AWS results and single AWS events cannot establish complete coverage.
+- Send `preview=true` with the same multipart upload for a rollback-only preview. It returns counts, existing `resolved_finding_ids` and `preview_revision`. Resubmit with the revision and omit `preview` to apply. Changed counts or resolution IDs return HTTP 409. Imports and their audit entries commit together. The audit log stores totals and a bounded sample of system IDs.
+- `GET /api/findings/{id}` includes `active_evidence`. The existing package fields describe a single representative occurrence. Search covers all active package names. `observations` remains the history of positive sightings.
+- `GET /api/reports/risk-trends` returns measurements per product version for the selected product IDs and version IDs. It uses the last recorded point in each UTC day, ISO week or month and live data for the current bucket when the range includes now. Date-only end dates include the whole UTC day. Each item has `as_of`, `live`, `open_count`, `open_critical_count`, `overdue_sla_count` and `weighted_risk_score`. Rankings use the latest period. Accepted risk pauses the SLA count. Product and finding team membership both apply.
+- The dashboard activity sparkline still groups findings by their latest update. Only the product risk widgets use the daily measurements. See [deployment](DEPLOYMENT.md#product-risk-collection) for scheduling and migration guidance.

@@ -31,6 +31,7 @@ EXPECTED_TASKS = {
     "uvt.expire_risk_acceptances",
     "uvt.worker_heartbeat",
     "uvt.sync_deployment_findings",
+    "uvt.snapshot_risk",
 }
 
 

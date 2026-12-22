@@ -94,3 +94,28 @@ class ReportArtifact(db.Model):
     celery_task_id = db.Column(db.String(64))
 
     creator = db.relationship("User", foreign_keys=[created_by])
+
+
+class RiskSnapshot(db.Model):
+    """One complete collection per UTC day, including days with no deployments."""
+
+    __tablename__ = "risk_snapshots"
+    day = db.Column(db.Date, primary_key=True)
+    captured_at = db.Column(TZDateTime, nullable=False)
+
+
+class ProductRisk(db.Model):
+    """Historical facts and labels, independent of later edits to inventory."""
+
+    __tablename__ = "product_risk"
+    day = db.Column(db.Date, db.ForeignKey("risk_snapshots.day", ondelete="CASCADE"), primary_key=True)
+    product_version_id = db.Column(db.Integer, primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True)
+    product_team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), nullable=False)
+    product_id = db.Column(db.Integer, nullable=False)
+    product_name = db.Column(db.String(255), nullable=False)
+    product_version = db.Column(db.String(50), nullable=False)
+    open_count = db.Column(db.Integer, nullable=False)
+    open_critical_count = db.Column(db.Integer, nullable=False)
+    overdue_sla_count = db.Column(db.Integer, nullable=False)
+    weighted_risk_score = db.Column(db.Integer, nullable=False)

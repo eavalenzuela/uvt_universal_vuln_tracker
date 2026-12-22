@@ -1,4 +1,4 @@
-import { formModal } from "../../ui/components/modal.js";
+import { confirmModal, formModal } from "../../ui/components/modal.js";
 import { toast } from "../../ui/components/toast.js";
 import { importSbom } from "../../api/components.js";
 import { importScannerFile } from "../../api/imports.js";
@@ -145,11 +145,25 @@ export async function scanImportDialog({ productVersionId = null, systemId = nul
       return null;
     },
     onSubmit: async (v) => {
-      const res = await importScannerFile(v.scanner, v.file, {
+      const options = {
         productVersionId: v.product_version_id || null,
         systemId: v.system_id || null,
         resolveMissing: v.resolve_missing === "1",
-      });
+      };
+      if (options.resolveMissing) {
+        const preview = await importScannerFile(v.scanner, v.file, { ...options, preview: true });
+        if (!preview.systems_covered) throw new Error("No systems matched. Choose a target or leave missing findings unchanged.");
+        const ids = preview.resolved_finding_ids || [];
+        const list = ids.slice(0, 10).map((id) => `#${id}`).join(", ") + (ids.length > 10 ? "…" : "");
+        const confirmed = await confirmModal({
+          title: "Confirm full rescan",
+          message: `This report covers ${plural(preview.systems_covered, "system")}. It would retire ${preview.evidence_retired} evidence records and resolve ${plural(preview.findings_resolved, "finding")}${list ? ` (${list})` : ""}. Continue only if the report is complete.`,
+          confirmText: "Apply rescan",
+        });
+        if (!confirmed) return false;
+        options.previewRevision = preview.preview_revision;
+      }
+      const res = await importScannerFile(v.scanner, v.file, options);
       toast({ title: `Imported ${v.file.name}`, message: describeIngestResult(res), variant: "success" });
       return res;
     },

@@ -17,7 +17,7 @@ from sqlalchemy import and_, asc, case, desc, func, not_, or_
 
 from ..api.validation import ValidationError, escape_like
 from ..database import db
-from ..models import Finding, ProductVersion, System, SystemDeployment, Vulnerability
+from ..models import Finding, FindingEvidence, ProductVersion, System, SystemDeployment, Vulnerability
 from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES
 from ..models.systems import CRITICALITIES, ENVIRONMENTS, SYSTEM_TYPES
 from .sla import DEFAULT_SLA_POLICY, get_sla_policy, normalize_sla_policy, risk_acceptance_active, system_sla_factor
@@ -425,6 +425,20 @@ def finding_json(f: Finding, *, detail: bool = False, policy: dict | None = None
                 "comment_count": len(f.comments),
                 "attachment_count": len(f.attachments),
                 # Latest sightings: which scan or webhook delivery saw it, when.
+                "active_evidence": [
+                    {
+                        "source": e.source,
+                        "source_ref": e.source_ref,
+                        "package_name": e.package_name,
+                        "installed_version": e.installed_version,
+                        "fixed_version": e.fixed_version,
+                        "location": e.location,
+                        "last_seen_at": _iso(e.last_seen_at),
+                    }
+                    for e in sorted(
+                        f.evidence, key=lambda e: (e.source, e.package_name or "", e.location or "", e.occurrence)
+                    )
+                ],
                 "observations": [
                     {"source": o.source, "source_ref": o.source_ref, "observed_at": _iso(o.observed_at)}
                     for o in sorted(
@@ -656,6 +670,7 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
                 System.name.ilike(like, escape="\\"),
                 System.identifier.ilike(like, escape="\\"),
                 Finding.package_name.ilike(like, escape="\\"),
+                Finding.evidence.any(FindingEvidence.package_name.ilike(like, escape="\\")),
             )
         )
 

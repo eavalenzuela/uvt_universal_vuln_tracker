@@ -706,3 +706,164 @@ def test_finding_detail_lists_sightings_and_activity(app, client, auth_header, t
     assert [a["action"] for a in activity] == ["finding.reopened", "finding.auto_resolved", "finding.create"]
     # Another team cannot read it.
     assert client.get(f"/api/findings/{fid}/activity", headers=auth_header(teams["analyst_b"])).status_code == 404
+
+
+def test_complete_clean_target_preview_then_commit(client, admin_user, auth_header):
+    h = auth_header(admin_user)
+    _import(client, h, "trivy", json.dumps(TRIVY_ECR).encode())
+    f = Finding.query.one()
+    fid, sid = f.id, f.system_id
+    empty = b'{"Results":[]}'
+    _import(client, h, "trivy", empty, system_id=sid)
+    _import(client, h, "trivy", empty, resolve_missing=True)  # no target or asset
+    assert Finding.query.one().status == "Open"
+    audits = AuditLog.query.filter_by(action="scanner_import").count()
+
+    def preview(data):
+        return client.post(
+            "/api/imports/trivy",
+            headers=h,
+            data={
+                "file": (io.BytesIO(data), "scan.json"),
+                "system_id": str(sid),
+                "resolve_missing": "true",
+                "preview": "true",
+            },
+        )
+
+    assert preview(b'{"Results":[{"Vulnerabilities":"broken"}]}').status_code == 422
+    response = preview(empty)
+    assert response.status_code == 200
+    assert response.json["resolved_finding_ids"] == [fid]
+    assert response.json["systems_covered"] == response.json["evidence_retired"] == 1
+    assert AuditLog.query.filter_by(action="scanner_import").count() == audits
+    assert Finding.query.one().status == "Open" and len(Finding.query.one().evidence) == 1
+    stale = client.post(
+        "/api/imports/trivy",
+        headers=h,
+        data={
+            "file": (io.BytesIO(empty), "scan.json"),
+            "system_id": str(sid),
+            "resolve_missing": "true",
+            "preview_revision": "different",
+        },
+    )
+    assert stale.status_code == 409 and Finding.query.one().status == "Open"
+    result = _import(
+        client,
+        h,
+        "trivy",
+        empty,
+        system_id=sid,
+        resolve_missing=True,
+        preview_revision=response.json["preview_revision"],
+    )
+    assert result["findings_resolved"] == 1
+    assert Finding.query.one().status == "Resolved"
+    assert not Finding.query.one().evidence
+    assert _import(client, h, "trivy", empty, system_id=sid, resolve_missing=True)["findings_resolved"] == 0
+
+
+def test_clean_named_hosts_only_retire_the_covered_source(client, admin_user, auth_header):
+    h = auth_header(admin_user)
+    _import(client, h, "nessus", NESSUS)
+    clean = b'<NessusClientData_v2><Report><ReportHost name="db-01"/></Report></NessusClientData_v2>'
+    assert _import(client, h, "nessus", clean, resolve_missing=True)["findings_resolved"] == 1
+    assert Finding.query.filter_by(status="Open").count() == 2
+    assert Finding.query.filter_by(status="Resolved").one().system.identifier == "db-01"
+
+
+def test_multiple_packages_partial_full_and_cross_source_resolution(client, admin_user, auth_header):
+    h = auth_header(admin_user)
+
+    def scan(*packages, full=False):
+        doc = {
+            "ArtifactName": "example:current",
+            "Results": [
+                {
+                    "Target": path,
+                    "Vulnerabilities": [
+                        {
+                            "VulnerabilityID": "CVE-2099-0555",
+                            "PkgName": name,
+                            "InstalledVersion": "1.0",
+                            "FixedVersion": "2.0",
+                        }
+                    ],
+                }
+                for path, name in packages
+            ],
+        }
+        return _import(client, h, "trivy", json.dumps(doc).encode(), resolve_missing=full)
+
+    a, b, c = ("one", "alpha"), ("two", "alpha"), ("one", "beta")
+    scan(a, b, c)
+    scan(c)
+    f = Finding.query.one()
+    sid, fid = f.system_id, f.id
+    data = client.get(f"/api/findings/{fid}", headers=h).json
+    assert {(e["location"], e["package_name"]) for e in data["active_evidence"]} == {a, b, c}
+    assert client.get("/api/findings?search=alpha", headers=h).json["total"] == 1
+    assert scan(a, c, full=True)["evidence_retired"] == 1
+    qualys = b"Title,QID,CVE ID,Port,Protocol,Status\nTest,111,CVE-2099-0555,443,tcp,Active\n"
+    _import(client, h, "qualys", qualys, system_id=sid)
+    scan(c)
+    fixed = qualys.replace(b"Active", b"Fixed")
+    result = _import(client, h, "qualys", fixed, system_id=sid)
+    assert result["findings_resolved"] == 0 and result["evidence_retired"] == 1
+    assert len(Finding.query.one().evidence) == 2
+    _import(client, h, "qualys", qualys, system_id=sid)
+    assert scan(full=True)["findings_resolved"] == 0
+    f = Finding.query.one()
+    assert f.status == "Open" and f.source == "scanner:qualys" and f.package_name is None
+    assert len(f.evidence) == 1 and f.location == "tcp/443"
+    assert _import(client, h, "qualys", fixed, system_id=sid)["findings_resolved"] == 1
+    assert scan(b)["findings_reopened"] == 1
+    assert len(Finding.query.one().evidence) == 1
+
+
+def test_incomplete_full_scan_rolls_back_every_row(client, admin_user, auth_header):
+    h = auth_header(admin_user)
+    _import(client, h, "nessus", NESSUS)
+    broken = (
+        NESSUS.replace(b"web-01", b"new-host")
+        .replace(b"Web-01", b"new-host")
+        .replace(b'pluginName="PostgreSQL RCE"', b"")
+    )
+    response = client.post(
+        "/api/imports/nessus",
+        headers=h,
+        data={
+            "file": (io.BytesIO(broken), "broken.nessus"),
+            "resolve_missing": "true",
+        },
+    )
+    assert response.status_code == 422
+    assert System.query.count() == 2 and Finding.query.filter_by(status="Open").count() == 3
+    assert FindingObservation.query.count() == 3
+
+
+def test_aws_imports_preserve_every_package():
+    hub = _asff_inspector_ecr()
+    hub["Vulnerabilities"][0]["VulnerablePackages"].append({"Name": "second", "FilePath": "two"})
+    assert {r.package_name for r in parse_securityhub(hub)} == {"requests", "second"}
+    inspector = _inspector_ec2()
+    inspector["findings"][0]["packageVulnerabilityDetails"]["vulnerablePackages"].append({"name": "second"})
+    assert {r.package_name for r in parse_inspector(inspector)} == {"openssl", "second"}
+
+
+def test_ecr_incomplete_then_clean_rescan(client, admin_user, auth_header):
+    h = auth_header(admin_user)
+    doc = _ecr_basic()
+    _import(client, h, "aws_ecr", json.dumps(doc).encode())
+    doc["imageScanFindings"]["findings"] = []
+    for extra in ({"nextToken": "another-page"}, {"imageScanStatus": {"status": "IN_PROGRESS"}}):
+        resp = client.post(
+            "/api/imports/aws_ecr",
+            headers=h,
+            data={"file": (io.BytesIO(json.dumps(doc | extra).encode()), "ecr.json"), "resolve_missing": "true"},
+        )
+        assert resp.status_code == 422
+        assert Finding.query.one().status == "Open"
+    counts = _import(client, h, "aws_ecr", json.dumps(doc).encode(), resolve_missing=True)
+    assert counts["findings_resolved"] == 1

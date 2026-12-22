@@ -16,6 +16,9 @@ abuse. The import is one transaction.
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 from flask import Blueprint, jsonify, request
 
 from ..auth import role_required
@@ -41,6 +44,32 @@ def list_supported_scanners():
 @bp.post("/imports/<scanner>")
 @role_required("Admin", "Analyst")
 def import_scanner(scanner: str):
+    """Import a scanner report or preview its changes.
+    ---
+    post:
+      summary: Import or preview a scanner report
+      parameters:
+        - {in: path, name: scanner, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                system_id: {type: integer}
+                product_version_id: {type: integer}
+                resolve_missing: {type: boolean, default: false, description: Only for complete rescans}
+                preview: {type: boolean, default: false}
+                preview_revision: {type: string, description: Reject changed preview totals or resolution IDs}
+      responses:
+        200: {description: Preview counts and IDs of findings that would resolve. No changes saved.}
+        202: {description: Import committed}
+        409: {description: Import changed since preview}
+        422: {description: Invalid report}
+    """
     if scanner not in PARSERS:
         return error_response(
             f"unsupported scanner '{scanner}'",
@@ -88,14 +117,16 @@ def import_scanner(scanner: str):
             return error_response("system_id must be an integer", field="system_id", status_code=400)
     resolve_missing = (request.form.get("resolve_missing") or "").strip().lower() in {"1", "true", "yes", "on"}
 
+    preview = (request.form.get("preview") or "").strip().lower() in {"1", "true", "yes", "on"}
     user = getattr(request, "user", None)
+    team_id = target_system.team_id if target_system is not None else current_team_id()
     try:
         result = import_scanner_file(
             scanner=scanner,
             file_bytes=data,
             source_label=f"import:{scanner}:{upload.filename}"[:255],
             # Findings on a chosen system belong to that system's team.
-            team_id=target_system.team_id if target_system is not None else current_team_id(),
+            team_id=team_id,
             product_version_id=product_version_id,
             target_system=target_system,
             resolve_missing=resolve_missing,
@@ -105,17 +136,39 @@ def import_scanner(scanner: str):
         db.session.rollback()
         return error_response(str(exc), status_code=422)
     counts = result.as_dict()
+    # Recompute the impact on submit. A concurrent import can change what
+    # would close between the two requests. New IDs can differ on PostgreSQL.
+    expected = request.form.get("preview_revision")
+    if preview or expected is not None:
+        impact = [scanner, team_id, counts, sorted(result.resolved_ids)]
+        revision = hashlib.sha256(json.dumps(impact, sort_keys=True).encode()).hexdigest()
+        if preview:
+            db.session.rollback()
+            return jsonify(
+                {
+                    "preview": True,
+                    "preview_revision": revision,
+                    "scanner": scanner,
+                    "resolved_finding_ids": result.resolved_ids,
+                    **counts,
+                }
+            )
+        if expected != revision:
+            db.session.rollback()
+            return error_response("Import impact changed. Preview the rescan again.", status_code=409)
 
     _audit(
         "scanner_import",
         "vulnerabilities",
         None,
+        team_id=team_id,
         new_values={
             "scanner": scanner,
             "filename": upload.filename,
             "product_version_id": product_version_id,
             "system_id": target_system.id if target_system is not None else None,
             "resolve_missing": resolve_missing,
+            "covered_system_ids": sorted(result.system_ids),
             **counts,
         },
     )

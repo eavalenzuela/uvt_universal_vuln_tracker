@@ -64,3 +64,23 @@ export function findingLabel(finding) {
   const what = v.cve_id || v.title || `Finding #${finding?.id ?? "?"}`;
   return finding?.system?.name ? `${what} on ${finding.system.name}` : what;
 }
+
+/** Compare current exposure, keeping renames in the same series and equally named products apart. */
+export function riskSeries(items, latestBucket) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = `${item.product_id}/${item.product_version_id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return [...groups.values()].map((rows) => {
+    rows.sort((a, b) => a.bucket.localeCompare(b.bucket));
+    const last = rows.at(-1);
+    return {
+      name: `${last.product_name} ${last.product_version}`,
+      items: rows,
+      last,
+      score: last.bucket === latestBucket ? last.weighted_risk_score : -1,
+    };
+  }).sort((a, b) => b.score - a.score);
+}

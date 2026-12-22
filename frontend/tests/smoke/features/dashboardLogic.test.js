@@ -23,3 +23,15 @@ test("findingLabel names the vulnerability and the system", () => {
 test("parseFilterList normalizes All", () => {
   assert.deepEqual(parseFilterList("All", ["Open"]), []);
 });
+
+test("risk series rank by latest reading, keep renames together and separate same-name versions", async () => {
+  const { riskSeries } = await import("../../../src/features/dashboard/selectors/dashboardLogic.js");
+  const row = (id, bucket, score, name = "Portal") => ({ product_id: id, product_version_id: id,
+    product_name: name, product_version: "1", bucket, weighted_risk_score: score });
+  const result = riskSeries([row(1, "2026-02", 2), row(1, "2026-01", 55, "Old"),
+    row(2, "2026-02", 12), row(3, "2026-01", 88)], "2026-02");
+  assert.deepEqual(result.map((s) => s.last.product_id), [2, 1, 3]);
+  assert.equal(result[1].name, "Portal 1");
+  assert.equal(result[1].score, 2);
+  assert.deepEqual(result[1].items.map((r) => r.weighted_risk_score), [55, 2]);
+});

@@ -209,3 +209,14 @@ def seed_demo_cli(reset, remove, seed, yes):
         f"{summary.vulnerabilities_added} CVEs added, {summary.vulnerabilities_reused} already in the catalog."
     )
     click.echo("Admins see the demo teams. To look around as a team member, add yourself in Admin > Teams.")
+
+
+@click.command("snapshot-risk")
+@with_appcontext
+def snapshot_risk_cli():
+    """Capture today's product risk once, for installations without Celery Beat."""
+    from .services.risk_history import capture_risk_snapshot
+
+    created = capture_risk_snapshot()
+    db.session.commit()
+    click.echo("Risk snapshot recorded." if created else "Today's risk snapshot already exists.")

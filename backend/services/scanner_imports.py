@@ -16,11 +16,10 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
-from backend.database import db
 from backend.services.aws_findings import AWS_PARSERS, AwsPayloadError, parse_aws_bytes
 from backend.services.finding_ingest import IngestResult, ingest_results
 from backend.services.vuln_ingest import AssetRef, NormalizedVuln
-from backend.services.webhook_ingest import WebhookPayloadError, _parse_trivy
+from backend.services.webhook_ingest import WebhookPayloadError, _parse_trivy, trivy_asset
 
 
 class ScannerImportError(ValueError):
@@ -139,7 +138,7 @@ def _nessus_items(report_item, asset: AssetRef | None) -> Iterable[NormalizedVul
         )
 
 
-def parse_nessus(xml_bytes: bytes) -> Iterable[NormalizedVuln]:
+def parse_nessus(xml_bytes: bytes, *, coverage=None) -> Iterable[NormalizedVuln]:
     """Parse a Tenable Nessus .nessus v2 report.
 
     Each <ReportHost> is a system; each <ReportItem> one result on it, expanded
@@ -151,14 +150,22 @@ def parse_nessus(xml_bytes: bytes) -> Iterable[NormalizedVuln]:
     except ET.ParseError as exc:
         raise ScannerImportError(f"invalid Nessus XML: {exc}") from exc
 
+    if coverage is not None and root.tag != "NessusClientData_v2":
+        raise ScannerImportError("A full rescan requires a Nessus v2 report")
     hosts = list(root.iter("ReportHost"))
     if not hosts:
+        if coverage is not None and root.find("Report") is None:
+            raise ScannerImportError("Missing Nessus report")
         for report_item in root.iter("ReportItem"):
             yield from _nessus_items(report_item, None)
         return
     for host in hosts:
         asset = _nessus_host_asset(host)
+        if coverage is not None:
+            coverage.append(asset)
         for report_item in host.findall("ReportItem"):
+            if coverage is not None and not (report_item.get("pluginName") or report_item.findtext("plugin_name")):
+                raise ScannerImportError("Incomplete Nessus report item")
             yield from _nessus_items(report_item, asset)
 
 
@@ -193,7 +200,7 @@ def _pick(row: dict[str, str], keys: tuple[str, ...]) -> str | None:
     return None
 
 
-def parse_qualys_csv(csv_bytes: bytes) -> Iterable[NormalizedVuln]:
+def parse_qualys_csv(csv_bytes: bytes, *, coverage=None) -> Iterable[NormalizedVuln]:
     """Parse a Qualys VM detection CSV export.
 
     Column layout varies by export profile; we probe a handful of known header
@@ -208,11 +215,17 @@ def parse_qualys_csv(csv_bytes: bytes) -> Iterable[NormalizedVuln]:
     if reader.fieldnames is None:
         raise ScannerImportError("Qualys CSV has no header row")
 
+    if coverage is not None and not set(reader.fieldnames).intersection(
+        _QUALYS_ALIASES["title"] + _QUALYS_ALIASES["qid"]
+    ):
+        raise ScannerImportError("A full Qualys rescan requires a title or QID column")
     for row in reader:
         title = _pick(row, _QUALYS_ALIASES["title"])
         qid = _pick(row, _QUALYS_ALIASES["qid"])
         if not title:
             title = f"QID {qid}" if qid else None
+        if coverage is not None and (not title or None in row or None in row.values()):
+            raise ScannerImportError("Incomplete Qualys row")
         if not title:
             continue
 
@@ -235,6 +248,8 @@ def parse_qualys_csv(csv_bytes: bytes) -> Iterable[NormalizedVuln]:
             )
         port = _pick(row, _QUALYS_ALIASES["port"])
         protocol = _pick(row, _QUALYS_ALIASES["protocol"])
+        if coverage is not None and asset:
+            coverage.append(asset)
         status = (_pick(row, _QUALYS_ALIASES["status"]) or "").strip().lower()
 
         for cve_id in cves or [None]:
@@ -260,7 +275,7 @@ def parse_qualys_csv(csv_bytes: bytes) -> Iterable[NormalizedVuln]:
 # ---------------------------------------------------------------------------
 
 
-def parse_trivy_json(json_bytes: bytes) -> Iterable[NormalizedVuln]:
+def parse_trivy_json(json_bytes: bytes, *, coverage=None) -> Iterable[NormalizedVuln]:
     import json
 
     try:
@@ -269,6 +284,23 @@ def parse_trivy_json(json_bytes: bytes) -> Iterable[NormalizedVuln]:
         raise ScannerImportError(f"invalid Trivy JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise ScannerImportError("Trivy JSON must be a JSON object")
+    if coverage is not None:
+        results = payload.get("Results", payload.get("results"))
+        if not isinstance(results, list):
+            raise ScannerImportError("A full Trivy rescan requires a Results array")
+        for entry in results:
+            if not isinstance(entry, dict):
+                raise ScannerImportError("Invalid Trivy result")
+            vulns = entry.get("Vulnerabilities", [])
+            if not isinstance(vulns, list) or any(
+                not isinstance(v, dict)
+                or not isinstance(v.get("Title") or v.get("VulnerabilityID"), str)
+                or not (v.get("Title") or v.get("VulnerabilityID")).strip()
+                for v in vulns
+            ):
+                raise ScannerImportError("Incomplete Trivy vulnerability list")
+        if asset := trivy_asset(payload):
+            coverage.append(asset)
     try:
         yield from _parse_trivy(payload)
     except WebhookPayloadError as exc:
@@ -287,9 +319,9 @@ PARSERS = {
 
 
 def _aws_parser(kind: str):
-    def parse(file_bytes: bytes) -> Iterable[NormalizedVuln]:
+    def parse(file_bytes: bytes, *, coverage=None) -> Iterable[NormalizedVuln]:
         try:
-            yield from parse_aws_bytes(kind, file_bytes)
+            yield from parse_aws_bytes(kind, file_bytes, coverage=coverage)
         except AwsPayloadError as exc:
             raise ScannerImportError(str(exc)) from exc
 
@@ -311,14 +343,18 @@ def import_scanner_file(
     resolve_missing: bool = False,
     actor_id: int | None = None,
 ) -> IngestResult:
-    """Import a scanner file: vulnerabilities, plus systems and findings for
-    results that name an asset (or all of them with ``target_system``)."""
+    """Import scanner results. The caller commits the import and audit row together."""
     parser = PARSERS.get(scanner)
     if parser is None:
         raise ScannerImportError(f"unsupported scanner: {scanner}")
 
-    result = ingest_results(
-        parser(file_bytes),
+    # Parsers populate coverage as they stream. Empty reports can identify
+    # an existing host or image independently of the findings they contain.
+    coverage = []
+    kwargs = {"coverage": coverage} if resolve_missing else {}
+    return ingest_results(
+        parser(file_bytes, **kwargs),
+        covered_assets=coverage,
         source_label=source_label,
         source=f"scanner:{scanner}",
         team_id=team_id,
@@ -327,5 +363,3 @@ def import_scanner_file(
         resolve_missing=resolve_missing,
         actor_id=actor_id,
     )
-    db.session.commit()
-    return result

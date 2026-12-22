@@ -42,6 +42,7 @@ from ..models import (
     AuditLog,
     Finding,
     FindingComment,
+    FindingEvidence,
     FindingObservation,
     Product,
     ProductOwner,
@@ -750,6 +751,18 @@ def seed_demo(*, seed: int = 1, now: datetime | None = None, actor_id: int | Non
             db.session.add(
                 FindingComment(
                     finding_id=f.id, author_id=people[author].id, body=body, created_at=when, updated_at=when
+                )
+            )
+        if status in ("Open", "In Progress") and f.source.startswith("scanner:"):
+            db.session.add(
+                FindingEvidence(
+                    finding_id=f.id,
+                    source=f.source,
+                    occurrence="legacy",
+                    package_name=f.package_name,
+                    installed_version=f.installed_version,
+                    fixed_version=f.fixed_version,
+                    last_seen_at=f.last_seen_at,
                 )
             )
         # Set last, with everything else, so the flush keeps it.

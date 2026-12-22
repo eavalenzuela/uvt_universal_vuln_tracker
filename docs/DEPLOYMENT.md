@@ -156,6 +156,14 @@ or is shorter than 32 characters.
 | `CELERY_TASK_SOFT_TIMEOUT` | `3300` | Soft limit (seconds): the task is asked to stop first. Keep it below the hard limit. |
 | `CELERY_WORKER_MAX_TASKS_PER_CHILD` | `100` | Recycle a worker process after this many tasks; see [Celery Worker Memory](#celery-worker-memory-pdf-rendering). `0` never recycles. |
 
+#### Product risk collection
+
+After applying migration `0015`, restart the API, worker and Beat with the same code. Beat schedules `uvt.snapshot_risk` at 23:55 UTC every day. Without Beat, schedule `flask snapshot-risk` once per day against the same database. The first successful collection for a UTC date wins, so retries are safe. Running the CLI early also fixes that day's measurement early.
+
+Check `GET /api/reports/risk-trends?bucket=day` after a UTC date change. The previous day's measurement should have `live: false` and the current reading `live: true`. A day without a collection has no historical point. The dashboard cannot reconstruct measurements taken before collection began. Include the snapshot tables in your normal database backup.
+
+Migration `0015` preserves the last recorded occurrence of each open imported finding. Older observations do not record when each source withdrew its report. Refresh each source with a **partial** import first to establish current evidence across sources before using full rescans. Downgrading to `0014` discards active evidence and risk history, so back up before migrating.
+
 ### Caching
 
 | Variable | Default | Description |

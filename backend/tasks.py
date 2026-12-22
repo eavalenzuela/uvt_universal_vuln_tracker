@@ -217,3 +217,12 @@ def worker_heartbeat_task(self):
 
     client = redis_lib.from_url(current_app.config.get("REDIS_URL") or "redis://localhost:6379/0", socket_timeout=2)
     client.set(WORKER_HEARTBEAT_KEY, datetime.now(UTC).isoformat(), ex=WORKER_HEARTBEAT_TTL_SECONDS)
+
+
+@celery.task(name="uvt.snapshot_risk")
+def snapshot_risk_task():
+    from .services.risk_history import capture_risk_snapshot
+
+    created = capture_risk_snapshot()
+    db.session.commit()
+    return {"created": created}

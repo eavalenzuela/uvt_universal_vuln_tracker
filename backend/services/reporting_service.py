@@ -15,9 +15,8 @@ from sqlalchemy.orm import selectinload
 
 from ..api.validation import ValidationError
 from ..database import db
-from ..models import Finding, Product, ProductVersion, SystemDeployment, User, Vulnerability
+from ..models import Finding, User, Vulnerability
 
-SEVERITY_WEIGHTS = {"Critical": 10, "High": 6, "Medium": 3, "Low": 1, "None": 0}
 OPEN_STATUSES = {"Open", "In Progress"}
 
 
@@ -295,98 +294,31 @@ def executive_summary(filters, *, user, period_days: int = 14):
 
 
 def risk_trends(filters, *, user):
-    """Per product version and time bucket: open critical findings, overdue
-    findings and a weighted risk score, over findings on systems that run the
-    version (deployments). Products the user cannot see are left out."""
-    from .sla import risk_acceptance_active
-    from .team_scope import team_scope
+    """Measured historical exposure, plus a live reading for an ongoing bucket."""
+    from .risk_history import product_risk_series
 
     bucket = (filters.get("bucket") or "week").lower()
     if bucket not in {"day", "week", "month"}:
         raise ValueError("bucket must be one of day, week, month")
+    now = datetime.now(UTC)
     start = parse_iso_datetime(filters.get("start_date"), field="start_date") or range_start(
-        filters.get("range") or "Last 30 days"
+        validate_range(filters.get("range") or "Last 30 days")
     )
-    end = parse_iso_datetime(filters.get("end_date"), field="end_date") or datetime.now(UTC)
+    raw_end = filters.get("end_date")
+    end = parse_iso_datetime(raw_end, field="end_date") or now
+    if raw_end and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_end):
+        end = end.replace(hour=23, minute=59, second=59, microsecond=999999)
     if start > end:
         raise ValueError("start_date must be <= end_date")
-    product_ids = parse_csv_ints(filters.get("product_ids"))
-    product_version_ids = parse_csv_ints(filters.get("product_version_ids"))
-
-    findings = _finding_query({}, user).filter(Finding.updated_at >= start, Finding.updated_at <= end).subquery()
-    # Columns, not Finding objects: only these are read (v4.14.0).
-    q = (
-        db.session.query(
-            Finding.updated_at,
-            Finding.status,
-            severity_sql().label("severity"),
-            Finding.sla_due_at,
-            Finding.risk_accepted,
-            Finding.risk_accepted_until,
-            Product.id,
-            Product.name,
-            ProductVersion.id,
-            ProductVersion.version,
-        )
-        .join(findings, findings.c.id == Finding.id)
-        .join(Vulnerability, Vulnerability.id == Finding.vulnerability_id)
-        .join(SystemDeployment, SystemDeployment.system_id == Finding.system_id)
-        .join(ProductVersion, ProductVersion.id == SystemDeployment.product_version_id)
-        .join(Product, Product.id == ProductVersion.product_id)
+    return product_risk_series(
+        start=start,
+        end=end,
+        now=now,
+        bucket=bucket,
+        user=user,
+        product_ids=parse_csv_ints(filters.get("product_ids")),
+        version_ids=parse_csv_ints(filters.get("product_version_ids")),
     )
-    q = team_scope(q, Product, user)
-    if product_ids:
-        q = q.filter(Product.id.in_(product_ids))
-    if product_version_ids:
-        q = q.filter(ProductVersion.id.in_(product_version_ids))
-
-    now = datetime.now(UTC)
-    grouped = {}
-    for finding in q.all():
-        product_id, product_name, version_id, version = finding[6:10]
-        updated = _aware(finding.updated_at)
-        if bucket == "day":
-            bucket_value = updated.strftime("%Y-%m-%d")
-        elif bucket == "week":
-            iso_year, iso_week, _ = updated.isocalendar()
-            bucket_value = f"{iso_year}-W{iso_week:02d}"
-        else:
-            bucket_value = updated.strftime("%Y-%m")
-        key = (product_id, version_id, bucket_value)
-        entry = grouped.setdefault(
-            key,
-            {
-                "product_id": product_id,
-                "product_name": product_name,
-                "product_version_id": version_id,
-                "product_version": version,
-                "bucket": bucket_value,
-                "open_critical_count": 0,
-                "overdue_sla_count": 0,
-                "weighted_risk_score": 0,
-            },
-        )
-        severity = finding.severity
-        is_open = finding.status in OPEN_STATUSES
-        if is_open and severity == "Critical":
-            entry["open_critical_count"] += 1
-        due = _aware(finding.sla_due_at)
-        if is_open and due and due < now and not risk_acceptance_active(finding, now):
-            entry["overdue_sla_count"] += 1
-        if is_open:
-            entry["weighted_risk_score"] += SEVERITY_WEIGHTS.get(severity, 0)
-
-    rows = sorted(grouped.values(), key=lambda i: (i["product_name"] or "", i["product_version"] or "", i["bucket"]))
-    top = sorted(
-        rows, key=lambda i: (i["weighted_risk_score"], i["open_critical_count"], i["overdue_sla_count"]), reverse=True
-    )[:5]
-    return {
-        "bucket": bucket,
-        "start_date": start.isoformat(),
-        "end_date": end.isoformat(),
-        "items": rows,
-        "top_risk_products": top,
-    }
 
 
 def _mean(values):

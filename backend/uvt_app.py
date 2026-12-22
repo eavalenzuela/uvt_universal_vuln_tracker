@@ -16,6 +16,7 @@ from .cli import (
     seed_admin,
     seed_demo_cli,
     setup_code_cli,
+    snapshot_risk_cli,
     sync_deployment_findings_cli,
 )
 from .config import apply_config, load_config
@@ -72,6 +73,7 @@ def create_app():
     app.cli.add_command(sync_deployment_findings_cli)
     app.cli.add_command(seed_demo_cli)
     app.cli.add_command(setup_code_cli)
+    app.cli.add_command(snapshot_risk_cli)
 
     # Structured logging with request ID correlation
     configure_logging(app)
