@@ -155,3 +155,12 @@ test("tracker issues: label and safe links (v4.12.0)", () => {
   assert.equal(ticketHref({ url: "javascript:alert(1)" }), null);
   assert.equal(ticketHref({}), null);
 });
+
+test("awaiting sign-off links preserve scope and exclude signed decisions", () => {
+  const href = shared.findingsLink({ risk_signed_off: "false", severity: "Critical", system_id: "7" });
+  const api = shared.findingFiltersToApi(shared.findingFiltersFromQuery(new URLSearchParams(href.split("?")[1])));
+  assert.equal(api.risk_signed_off, "false");
+  assert.equal(api.status, "Open,In Progress");
+  assert.equal(api.severity, "Critical");
+  assert.equal(api.system_id, "7");
+});

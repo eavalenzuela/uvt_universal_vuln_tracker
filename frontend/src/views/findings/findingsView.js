@@ -37,6 +37,7 @@ function select(options, value, label) {
   const s = el("select", { class: "input", "aria-label": label },
     ...options.map((o) => (typeof o === "string" ? { value: o, label: o } : o))
       .map((o) => el("option", { value: o.value, text: o.label })));
+  if (value && !Array.from(s.options).some((o) => o.value === value)) s.append(el("option", { value, text: value }));
   s.value = value ?? "";
   return s;
 }
@@ -83,11 +84,13 @@ export async function FindingsView() {
     ...ENVIRONMENTS.map((e) => ({ value: e, label: capitalize(e) }))], filters.environment, "Environment");
   const accepted = select([{ value: "", label: "Any" }, { value: "true", label: "Accepted" },
     { value: "false", label: "Not accepted" }], filters.risk_accepted, "Risk acceptance");
+  const signoff = select([{ value: "", label: "Any" }, { value: "false", label: "Awaiting sign-off" },
+    { value: "true", label: "Signed off" }], filters.risk_signed_off, "Admin sign-off");
   const kev = select([{ value: "", label: "Any" }, { value: "true", label: "Known exploited only" }],
     filters.known_exploited, "Known exploited");
 
   const controls = { search, status, severity, sla_state: sla, assigned_to: assigned, system_type: systemType,
-    environment, risk_accepted: accepted, known_exploited: kev };
+    environment, risk_accepted: accepted, risk_signed_off: signoff, known_exploited: kev };
 
   function readControls() {
     const next = { ...filters, page: "1" };
@@ -135,6 +138,7 @@ export async function FindingsView() {
       { label: "System type", control: systemType },
       { label: "Environment", control: environment },
       { label: "Risk acceptance", control: accepted },
+      { label: "Admin sign-off", control: signoff },
       { label: "Known exploited", control: kev },
     ],
     actions: [resetBtn, exportBtn, importBtn].filter(Boolean),
@@ -142,7 +146,7 @@ export async function FindingsView() {
 
   // --- layout ----------------------------------------------------------------
   const scopeChips = el("div", { class: "row gap-8 flex-wrap" });
-  const summaryWrap = el("div", { class: "summary-strip mt-8", "aria-label": "Open findings summary" });
+  const summaryWrap = el("div", { class: "summary-strip mt-8", "aria-label": "Unresolved findings summary" });
   const bulkBar = el("div", { class: "card action-bar mt-8", role: "group", "aria-label": "Bulk actions", hidden: "hidden" });
   const tableWrap = el("div", { class: "mt-8" });
   const pagerWrap = el("div");
@@ -165,7 +169,7 @@ export async function FindingsView() {
   }
 
   function tile(label, value, nextFilters, cls = "") {
-    return el("button", { class: `summary-tile ${cls}`, type: "button", title: `Show: ${label}`,
+    return el("button", { class: `summary-tile ${cls}`, disabled: value ? null : "disabled", type: "button", title: `Show: ${label}`,
       onClick: () => {
         filters = { ...filters, ...nextFilters, page: "1" };
         for (const [key, control] of Object.entries(controls)) control.value = filters[key];
@@ -179,14 +183,14 @@ export async function FindingsView() {
     if (!s) { setChildren(summaryWrap); return; }
     const open = { status: "Open,In Progress" };
     setChildren(summaryWrap, 
-      tile("Open", s.open_total, { ...open, severity: "", sla_state: "" }),
+      tile("Unresolved", s.open_total, open),
       tile("Critical", s.open_by_severity?.Critical, { ...open, severity: "Critical" }, "tile-critical"),
       tile("High", s.open_by_severity?.High, { ...open, severity: "High" }, "tile-high"),
       tile("SLA breached", s.sla?.breached, { ...open, sla_state: "breached" }, "tile-breached"),
       tile("Due soon", s.sla?.due_soon, { ...open, sla_state: "due_soon" }),
       tile("Known exploited", s.known_exploited_open, { ...open, known_exploited: "true" }),
       tile("Unassigned", s.unassigned_open, { ...open, assigned_to: "unassigned" }),
-      tile("Awaiting sign-off", s.risk?.awaiting_signoff, { status: "all", risk_accepted: "true" }),
+      tile("Awaiting sign-off", s.risk?.awaiting_signoff, { ...open, risk_signed_off: "false" }),
     );
   }
 

@@ -245,3 +245,38 @@ def test_search_finds_systems_and_findings_within_team(app, client, auth_header,
         db.session.commit()
     hits = client.get("/api/search?q=ZX-4411", headers=h).get_json()["findings"]
     assert [f["id"] for f in hits] == [fid]
+
+
+def test_summary_drilldowns_match_findings(client, auth_header, world):
+    headers = auth_header(world["analyst"])
+
+    def get(path, **filters):
+        result = client.get(path, query_string=filters, headers=headers)
+        assert result.status_code == 200, result.get_json()
+        return result.get_json()
+
+    for filters in ({}, {"severity": "Critical"}, {"system_id": world["web"]}):
+        unresolved = {**filters, "status": "Open,In Progress"}
+        summary = get("/api/findings/summary", **filters)
+        overview = get("/api/dashboard/summary", **unresolved)
+        assert overview["total"] == summary["open_total"]
+        checks = [
+            ({}, summary["open_total"]),
+            ({"assigned_to": "unassigned"}, summary["unassigned_open"]),
+            ({"known_exploited": "true"}, summary["known_exploited_open"]),
+            ({"risk_signed_off": "false"}, summary["risk"]["awaiting_signoff"]),
+            *[({"sla_state": state}, count) for state, count in summary["sla"].items()],
+            *[({"system_id": row["system_id"]}, row["open"]) for row in summary["top_systems"]],
+            *[({"system_type": key}, val) for key, val in summary["open_by_system_type"].items()],
+            *[({"severity": key}, val) for key, val in overview["by_severity"].items()],
+            *[
+                ({"sla_state": "breached", "severity": key}, val)
+                for key, val in summary["breaches_by_severity"].items()
+            ],
+            *[
+                ({"sla_state": "breached", "assigned_to": row["id"] or "unassigned"}, row["count"])
+                for row in summary["breaches_by_owner"]
+            ],
+        ]
+        for extra, expected in checks:
+            assert get("/api/findings", **{**unresolved, **extra})["total"] == expected

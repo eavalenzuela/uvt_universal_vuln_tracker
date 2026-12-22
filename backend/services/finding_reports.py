@@ -12,10 +12,16 @@ from sqlalchemy import and_, func
 from sqlalchemy.orm import selectinload
 
 from ..database import db
-from ..models import Finding, System, Vulnerability
+from ..models import Finding, System, User, Vulnerability
 from ..models.findings import FINDING_STATUSES, OPEN_FINDING_STATUSES, SEVERITIES
 from ..models.systems import SYSTEM_TYPES
-from .findings import _sla_state_expr, build_finding_query, effective_severity_expr, finding_sla_state
+from .findings import (
+    _sla_state_expr,
+    awaiting_signoff_expr,
+    build_finding_query,
+    effective_severity_expr,
+    finding_sla_state,
+)
 from .sla import _aware, get_sla_policy
 from .team_scope import team_scope
 
@@ -154,6 +160,17 @@ def findings_summary(filters, user) -> dict:
         for state in ("breached", "due_soon", "on_track", "accepted")
     }
 
+    breached = open_q.filter(_sla_state_expr("breached", now, due_soon_days))
+    breaches_by_severity = dict(breached.with_entities(sev, func.count(Finding.id)).group_by(sev).all())
+    breaches_by_owner = [
+        {"id": uid, "name": name or "Unassigned", "count": count}
+        for uid, name, count in breached.outerjoin(User, User.id == Finding.assigned_to)
+        .with_entities(User.id, User.username, func.count(Finding.id))
+        .group_by(User.id, User.username)
+        .order_by(func.count(Finding.id).desc(), User.id)
+        .limit(5)
+    ]
+
     open_by_system_type = {t: 0 for t in SYSTEM_TYPES}
     for system_type, count in open_q.with_entities(System.system_type, func.count(Finding.id)).group_by(
         System.system_type
@@ -169,7 +186,7 @@ def findings_summary(filters, user) -> dict:
     ]
 
     accepted = and_(Finding.risk_accepted.is_(True), Finding.risk_accepted_until > now)
-    awaiting_signoff = open_q.filter(accepted, Finding.risk_signoff_at.is_(None)).count()
+    awaiting_signoff = open_q.filter(awaiting_signoff_expr(now)).count()
     expiring_soon = open_q.filter(accepted, Finding.risk_accepted_until <= now + timedelta(days=30)).count()
     kev_open = open_q.filter(Vulnerability.known_exploited.is_(True)).count()
     unassigned_open = open_q.filter(Finding.assigned_to.is_(None)).count()
@@ -184,6 +201,8 @@ def findings_summary(filters, user) -> dict:
         "by_status": by_status,
         "open_by_severity": open_by_severity,
         "sla": sla,
+        "breaches_by_severity": breaches_by_severity,
+        "breaches_by_owner": breaches_by_owner,
         "open_by_system_type": {k: v for k, v in open_by_system_type.items() if v},
         "top_systems": top_systems,
         "risk": {"awaiting_signoff": awaiting_signoff, "expiring_within_30_days": expiring_soon},

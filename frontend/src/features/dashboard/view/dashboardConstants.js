@@ -6,7 +6,7 @@ export const DEFAULT_WIDGETS = [
     id: "risk-overview",
     title: "Risk Overview Summary",
     description: "Findings on your systems, with recent activity.",
-    settings: { filter: "Open", range: "Last 14 days", grouping: "Severity" },
+    settings: { filter: "Open,In Progress", range: "Last 14 days", grouping: "Severity" },
     groupings: ["Severity", "Status"],
   },
   {
@@ -26,7 +26,7 @@ export const DEFAULT_WIDGETS = [
   {
     id: "top-assets",
     title: "Top Affected Systems",
-    description: "Systems with the most open findings.",
+    description: "Systems with the most unresolved findings.",
     settings: { filter: "All", range: "Last 30 days", grouping: "System" },
     groupings: ["System", "System type"],
   },

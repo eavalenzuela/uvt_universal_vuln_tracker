@@ -56,17 +56,18 @@ export function renderRiskOverviewWidget(widgetSettings) {
     const counts = (summary?.trend?.buckets || []).map((bucket) => bucket.count || 0);
     const totalUpdates = counts.reduce((sum, value) => sum + value, 0);
     const status = summary.scope?.status;
-    const tile = (label, value, cls, title) => el("div", { class: "widget-surface", title: title || "" },
+    const scope = { status: status || "all", severity: summary.scope?.severity || "" };
+    const tile = (label, value, cls, severity) => el("a", { class: "widget-surface",
+      href: `#${findingsLink({ ...scope, severity: severity || scope.severity })}` },
       el("div", { class: "muted", text: label }),
       el("div", { class: cls, text: value ?? 0 }),
     );
     content.replaceChildren(
       el("div", { class: "widget-kpi-grid" },
         // Name what is being counted: the widget's status filter applies.
-        tile(status ? `${status} findings` : "Findings", summary.total, "kpi-value",
-          status ? `Findings with status ${status} (all time)` : "All findings"),
-        tile("Critical", summary.by_severity?.Critical, "kpi-value-critical"),
-        tile("High", summary.by_severity?.High, "kpi-value-high"),
+        tile(status === "Open,In Progress" ? "Unresolved findings" : status ? `${status} findings` : "Findings", summary.total, "kpi-value"),
+        ...["Critical", "High"].filter((s) => !scope.severity || scope.severity.split(",").includes(s))
+          .map((s) => tile(s, summary.by_severity?.[s], `kpi-value-${s.toLowerCase()}`, s)),
       ),
       el("div", { class: "widget-surface flex-row-12" },
         el("div", { class: "flex-col-4" },
@@ -82,9 +83,9 @@ export function renderRiskOverviewWidget(widgetSettings) {
     if (syncing) return;
     syncing = true;
     try {
-      const { status } = filterParams(widgetSettings);
+      const { status, severity } = filterParams(widgetSettings);
       render(await getDashboardSummary({
-        status,
+        status, severity,
         group_by: widgetSettings.grouping || "Severity",
         range: widgetSettings.range,
       }));
@@ -147,23 +148,18 @@ export function renderSlaWidget(widgetSettings) {
     try {
       const params = filterParams(widgetSettings);
       params.status = params.status || "Open,In Progress";
-      const [data, breached] = await Promise.all([
-        listFindings({ ...params, sort: "sla_due_at", order: "asc", page_size: 50 }),
-        listFindings({ ...params, sla_state: "breached", page_size: 200 }),
+      const [data, summary] = await Promise.all([
+        listFindings({ ...params, sla_state: "breached,due_soon,on_track", sort: "sla_due_at", order: "asc", page_size: 8 }),
+        findingsSummary(params),
       ]);
-      const tally = (rows, key) => rows.reduce((acc, f) => {
-        const label = key(f);
-        acc[label] = (acc[label] || 0) + 1;
-        return acc;
-      }, {});
-      const breachedRows = breached.items || [];
-      const bySeverity = tally(breachedRows, (f) => f.severity || "Unknown");
-      const byOwner = tally(breachedRows, (f) => f.assignee?.username || "Unassigned");
-      const rollupColumn = (title, counts, limit) => el("div", {},
+      const bySeverity = Object.entries(summary.breaches_by_severity || {}).map(([name, count]) =>
+        ({ name, count, filters: { severity: name } }));
+      const byOwner = (summary.breaches_by_owner || []).map(({ id, name, count }) =>
+        ({ name, count, filters: { assigned_to: String(id ?? "unassigned") } }));
+      const rollupColumn = (title, groups) => el("div", { class: "flex-col-4" },
         el("div", { class: "font-semibold", text: title }),
-        ...(Object.keys(counts).length
-          ? Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, limit)
-            .map(([label, count]) => el("div", { class: "muted", text: `${label}: ${count}` }))
+        ...(groups.length
+          ? groups.map(({ name, count, filters }) => viewAll({ ...params, ...filters, sla_state: "breached" }, `${name}: ${count}`))
           : [el("div", { class: "muted", text: "No breaches." })]),
       );
 
@@ -187,7 +183,7 @@ export function renderSlaWidget(widgetSettings) {
       list.replaceChildren(
         el("div", { class: "widget-surface widget-rollup" },
           rollupColumn("Breaches by severity", bySeverity),
-          rollupColumn("Breaches by owner", byOwner, 5),
+          rollupColumn("Top owners by breaches", byOwner),
         ),
         ...(rows.length ? rows : [el("div", { class: "muted", text: "No upcoming SLA deadlines." })]),
         viewAll({ ...params, sort: "sla_due_at", order: "asc" }),
@@ -215,17 +211,17 @@ export function renderTopAssetsWidget(widgetSettings) {
         ? Object.entries(summary.open_by_system_type || {}).map(([label, count]) => ({
           label, count, href: `#${findingsLink({ severity, system_type: label, status: "Open,In Progress" })}`,
         }))
-        : (summary.top_systems || []).map((s) => ({ label: s.name, count: s.open, href: `#/systems/${s.system_id}` }));
+        : (summary.top_systems || []).map((s) => ({ label: s.name, count: s.open, href: `#${findingsLink({ severity, system_id: String(s.system_id) })}` }));
       const sorted = entries.sort((a, b) => b.count - a.count).slice(0, 6);
       if (!sorted.length) {
-        message(list, "No open findings.");
+        message(list, "No unresolved findings.");
         return;
       }
       const max = Math.max(...sorted.map((entry) => entry.count), 1);
       list.replaceChildren(...sorted.map((entry) => el("div", { class: "flex-col-4 widget-row" },
         el("div", { class: "flex-between gap-8" },
           el("a", { class: "font-semibold", href: entry.href, text: entry.label }),
-          el("span", { class: "muted", text: `${entry.count} open` }),
+          el("span", { class: "muted", text: `${entry.count} unresolved` }),
         ),
         el("div", { class: "progress-track" },
           el("div", { class: "progress-fill", style: `width:${(entry.count / max) * 100}%;` }),

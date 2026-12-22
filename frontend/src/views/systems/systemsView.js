@@ -116,7 +116,7 @@ export async function SystemsView() {
             ? el("span", { class: "text-sm", title: s.cloud_resource_id || "", text: [s.cloud_provider.toUpperCase(), s.cloud_account_id, s.cloud_region].filter(Boolean).join(" · ") })
             : el("span", { class: "muted", text: "-" })) },
           multiTeam ? { key: "team_name", label: "Team", sortable: false, render: (s) => s.team_name || "-" } : null,
-          { key: "open_total", label: "Open findings", sortable: false, render: (s) => severityCounts(s.open_by_severity,
+          { key: "open_total", label: "Unresolved", sortable: false, render: (s) => severityCounts(s.open_by_severity,
             { link: (sev) => findingsLink({ system_id: String(s.id), severity: sev }) }) },
           { key: "last_seen_at", label: "Last seen", render: (s) => el("span", { title: s.last_seen_at || "", text: relativeTime(s.last_seen_at) }) },
         ].filter(Boolean),

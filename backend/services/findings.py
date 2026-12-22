@@ -539,6 +539,15 @@ def _date(params, key):
         raise ValidationError(f"{key} must be a date (YYYY-MM-DD)", field=key) from None
 
 
+def awaiting_signoff_expr(now):
+    return and_(
+        Finding.status.in_(OPEN_FINDING_STATUSES),
+        Finding.risk_accepted.is_(True),
+        Finding.risk_accepted_until > now,
+        Finding.risk_signoff_at.is_(None),
+    )
+
+
 def _sla_state_expr(state, now, due_soon_days):
     closed = Finding.status.in_(("Resolved", "Closed"))
     if state == "met":
@@ -631,7 +640,7 @@ def build_finding_query(params: Mapping, *, base=None, max_page_size: int = 200)
     if signed is True:
         q = q.filter(Finding.risk_signoff_at.isnot(None))
     elif signed is False:
-        q = q.filter(Finding.risk_accepted.is_(True), Finding.risk_signoff_at.is_(None))
+        q = q.filter(awaiting_signoff_expr(now))
 
     kev = _bool(params, "known_exploited")
     if kev is not None:

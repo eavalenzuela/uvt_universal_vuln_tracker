@@ -90,7 +90,7 @@ export async function SystemDetailView(params = {}) {
     async function remove() {
       const n = s.open_total || 0;
       if (!(await confirmModal({ title: `Delete ${s.name}`,
-        message: `Delete this system and all of its findings${n ? ` (${n} open)` : ""}, with their comments and history? To keep the record, edit it and mark it retired instead.`,
+        message: `Delete this system and all of its findings${n ? ` (${n} unresolved)` : ""}, with their comments and history? To keep the record, edit it and mark it retired instead.`,
         confirmText: "Delete system", danger: true }))) return;
       try {
         await deleteSystem(id);
@@ -200,7 +200,7 @@ export async function SystemDetailView(params = {}) {
           el("button", { class: "btn", type: "button", onClick: edit }, "Edit"),
           el("button", { class: "btn danger", type: "button", onClick: remove }, "Delete")) : null),
       el("div", { class: "card row gap-12 items-center flex-wrap" },
-        el("span", { class: "font-semibold", text: `${s.open_total || 0} open` }),
+        el("span", { class: "font-semibold", text: `${s.open_total || 0} unresolved` }),
         severityCounts(s.open_by_severity, { link: (sev) => findingsLink({ system_id: String(id), severity: sev }) }),
         el("a", { href: `#${findingsLink({ system_id: String(id) })}`, text: "Open in Findings →" })),
       el("div", { class: "grid-2-col" },

@@ -93,16 +93,16 @@ export function relativeTime(value, now = Date.now()) {
 
 /** Compact "C 2 · H 5 · M 1" chips for open findings by severity. */
 export function severityCounts(bySeverity = {}, { link = null } = {}) {
-  const order = ["Critical", "High", "Medium", "Low"];
-  const cls = { Critical: "badge-critical", High: "badge-high", Medium: "badge-medium", Low: "badge-low" };
+  const order = ["Critical", "High", "Medium", "Low", "None"];
+  const cls = { Critical: "badge-critical", High: "badge-high", Medium: "badge-medium", Low: "badge-low", None: "badge-none" };
   const chips = order
     .filter((s) => (bySeverity?.[s] || 0) > 0)
     .map((s) => {
       const text = `${s[0]} ${bySeverity[s]}`;
-      const attrs = { class: `badge ${cls[s]}`, title: `${bySeverity[s]} open ${s}` };
+      const attrs = { class: `badge ${cls[s]}`, title: `${bySeverity[s]} unresolved ${s}` };
       return link ? el("a", { ...attrs, href: `#${link(s)}` }, text) : el("span", attrs, text);
     });
-  return chips.length ? el("span", { class: "row gap-4 flex-wrap" }, ...chips) : el("span", { class: "muted", text: "None open" });
+  return chips.length ? el("span", { class: "row gap-4 flex-wrap" }, ...chips) : el("span", { class: "muted", text: "None unresolved" });
 }
 
 /** "pkg 1.2 → 1.3" or just the package. */
@@ -127,6 +127,7 @@ export const FINDING_FILTER_DEFAULTS = Object.freeze({
   environment: "",
   assigned_to: "",
   risk_accepted: "",
+  risk_signed_off: "",
   known_exploited: "",
   system_id: "",
   vulnerability_id: "",
