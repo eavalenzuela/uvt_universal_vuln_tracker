@@ -31,7 +31,7 @@ In v4.19.0 the report grouped current finding state by its most recent edit. Edi
 2. **Implemented.** [Recovery procedure](../DEPLOYMENT.md#backup). Back up database and runtime files together. Rehearse a restore with evidence and align the Windows and Unix upgrade procedures.
 3. **Implemented.** Add import history, stale inventory indicators, retirement and merge workflows, and a data quality view for missing ownership or coverage.
 4. **Implemented.** Group related findings into remediation campaigns with an owner, deadline and progress. Support configurable approval rules for risk acceptance.
-5. Automate browser journeys from first setup through import, triage and export. Repair the two-server quick start, consolidate release metadata and validate generated API operations in CI.
+5. **Implemented.** Automate browser journeys from first setup through import, triage and export. Repair the two-server quick start, consolidate release metadata and validate generated API operations in CI.
 
 ## P2 and later
 
@@ -39,4 +39,4 @@ Add shared finding views, routing rules, custom fields, CMDB integration and exe
 
 ## Rollout
 
-Back up the database and file volume before migration. Test the upgrade and downgrade on a disposable copy, then enable daily collection. Compare a known multi-source import and one reporting period against the underlying records before expanding the pilot. Downgrading drops the new evidence and snapshot data.
+Follow the [offline recovery procedure](../DEPLOYMENT.md#backup) before upgrading through `0017`. Refresh each source with partial imports before the first full rescan. Test the upgrade and downgrade on a disposable copy, then enable daily collection. Compare a known multi-source import and one reporting period against the underlying records before expanding the pilot. Downgrading to `0014` drops the new evidence, snapshots, import aliases, campaigns and approval flags.

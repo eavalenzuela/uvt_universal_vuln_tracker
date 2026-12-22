@@ -171,6 +171,13 @@ def _log_delivery(
 @bp.get("/webhooks")
 @admin_required
 def list_webhooks():
+    """List webhooks.
+    ---
+    get:
+      summary: List webhooks
+      responses:
+        200: {description: Successful response}
+    """
     query = team_scope(
         WebhookEndpoint.query,
         WebhookEndpoint,
@@ -183,6 +190,13 @@ def list_webhooks():
 @bp.post("/webhooks")
 @admin_required
 def create_webhook():
+    """Create webhook.
+    ---
+    post:
+      summary: Create webhook
+      responses:
+        201: {description: Created}
+    """
     data = request.get_json(silent=True) or {}
     try:
         name = required_string(data, "name")
@@ -250,6 +264,13 @@ def create_webhook():
 @bp.patch("/webhooks/<int:endpoint_id>")
 @admin_required
 def update_webhook(endpoint_id: int):
+    """Update webhook.
+    ---
+    patch:
+      summary: Update webhook
+      responses:
+        200: {description: Successful response}
+    """
     endpoint = _get_endpoint_or_404(endpoint_id)
 
     data = request.get_json(silent=True) or {}
@@ -295,6 +316,13 @@ def update_webhook(endpoint_id: int):
 @bp.delete("/webhooks/<int:endpoint_id>")
 @admin_required
 def delete_webhook(endpoint_id: int):
+    """Delete webhook.
+    ---
+    delete:
+      summary: Delete webhook
+      responses:
+        204: {description: Deleted}
+    """
     endpoint = _get_endpoint_or_404(endpoint_id)
     db.session.delete(endpoint)
     db.session.commit()
@@ -306,6 +334,13 @@ def delete_webhook(endpoint_id: int):
 @bp.post("/webhooks/<int:endpoint_id>/rotate-secret")
 @admin_required
 def rotate_webhook_secret(endpoint_id: int):
+    """Rotate webhook secret.
+    ---
+    post:
+      summary: Rotate webhook secret
+      responses:
+        200: {description: Successful response}
+    """
     endpoint = _get_endpoint_or_404(endpoint_id)
     raw_secret = _generate_secret()
     endpoint.secret_hash = _hash_secret(raw_secret)
@@ -318,6 +353,13 @@ def rotate_webhook_secret(endpoint_id: int):
 @bp.get("/webhooks/<int:endpoint_id>/deliveries")
 @admin_required
 def list_webhook_deliveries(endpoint_id: int):
+    """List webhook deliveries.
+    ---
+    get:
+      summary: List webhook deliveries
+      responses:
+        200: {description: Successful response}
+    """
     _get_endpoint_or_404(endpoint_id)  # 404 for an unknown endpoint, not an empty list
     logs = (
         WebhookDeliveryLog.query.filter_by(endpoint_id=endpoint_id)
@@ -433,6 +475,13 @@ def _ingest_rate_key() -> str:
     identifier="webhook_ingest",
 )
 def ingest_webhook(endpoint_id: int):
+    """Ingest webhook.
+    ---
+    post:
+      summary: Ingest webhook
+      responses:
+        202: {description: Delivery accepted}
+    """
     endpoint = db.session.get(WebhookEndpoint, endpoint_id)
     if endpoint is None or not endpoint.is_enabled:
         return error_response("webhook not found or disabled", status_code=404)

@@ -43,6 +43,13 @@ def _serialize(row: OrganizationBranding) -> dict:
 @bp.get("")
 @login_required
 def get_branding():
+    """Get branding.
+    ---
+    get:
+      summary: Get branding
+      responses:
+        200: {description: Successful response}
+    """
     row = OrganizationBranding.get_or_create()
     return jsonify(_serialize(row))
 
@@ -50,6 +57,13 @@ def get_branding():
 @bp.put("")
 @admin_required
 def update_branding():
+    """Update branding.
+    ---
+    put:
+      summary: Update branding
+      responses:
+        200: {description: Successful response}
+    """
     payload = request.get_json(silent=True) or {}
     row = OrganizationBranding.get_or_create()
 
@@ -90,6 +104,13 @@ def update_branding():
 @bp.post("/logo")
 @admin_required
 def upload_logo():
+    """Upload logo.
+    ---
+    post:
+      summary: Upload logo
+      responses:
+        200: {description: Successful response}
+    """
     file = request.files.get("logo") if request.files else None
     if file is None or not file.filename:
         return error_response("logo file is required (multipart field 'logo')", status_code=400)
@@ -145,6 +166,13 @@ def upload_logo():
 @bp.delete("/logo")
 @admin_required
 def delete_logo():
+    """Delete logo.
+    ---
+    delete:
+      summary: Delete logo
+      responses:
+        200: {description: Successful response}
+    """
     row = OrganizationBranding.get_or_create()
     if row.logo_path:
         try:

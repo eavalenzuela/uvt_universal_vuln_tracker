@@ -16,7 +16,7 @@ Single-page application — vanilla JS with ES modules, hash-based routing, no f
 
 **`src/main.js`** — Initializes router, renders shell (header + sidebar), manages session, sets up SSE live notification stream (mentions, finding assignments, watched-vulnerability changes, expired acceptances, escalations), periodically refreshes session.
 
-**`src/config.js`** — Reads API base from `window.__UVT_API_BASE__` (default: `""` — same-origin via nginx). Set the global before the app boots when running the SPA against a separate backend (e.g. dev mode without nginx, or the screenshot tool which injects it via Playwright `add_init_script`).
+**`src/config.js`** — Reads API base from `window.__UVT_API_BASE__` (default: `""` — same-origin via nginx). Run `python -m scripts.serve_frontend` from the project root for local development. It sets the API base only in the development server response. Set the global before the app boots when running the SPA against a separate backend (e.g. dev mode without nginx, or the screenshot tool which injects it via Playwright `add_init_script`).
 
 ---
 

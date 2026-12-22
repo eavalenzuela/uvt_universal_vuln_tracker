@@ -75,3 +75,17 @@ This fails if any `.pyc` files or `__pycache__` directories are found in the rep
 - Public registration is enabled during tests to bootstrap the initial admin user.
 - JWT tokens in tests are generated using the same helper functions used by runtime code.
 - Shared fixtures for representative users/products/vulnerabilities are preferred over repetitive inline setup.
+
+## Browser journey and release checks
+
+From the repository root with Python 3.12 and a virtual environment, run the same journey as CI.
+
+```bash
+python -m pip install --require-hashes -r requirements.lock -r requirements-browser.lock
+python -m playwright install chromium
+python -m scripts.browser_journey
+```
+
+The script runs the development frontend and Flask on temporary loopback ports with a fresh SQLite database. It creates the first Admin, imports two package occurrences, changes status, starts a campaign, reads the downloaded CSV, cancels and applies a clean rescan, checks campaign progress and import history, and retires and reactivates the imported system. It needs no live services. Linux runners can install browser libraries with `python -m playwright install --with-deps chromium`.
+
+`backend/tests/api/test_openapi.py` compares generated operations with Flask's URL map, checks path parameters, responses and references, and verifies release metadata. Use `backend/VERSION` for the latest released version. OpenAPI reads it directly. When publishing, match Helm's `appVersion` and the changelog heading. Leave unfinished releases under **Unreleased**.

@@ -1,13 +1,15 @@
 """OpenAPI 3.0 specification builder and Swagger UI integration."""
 
-from apispec import APISpec
+from pathlib import Path
+
+from apispec import APISpec, yaml_utils
 from apispec_webframeworks.flask import FlaskPlugin
 from flask import jsonify
 from flask_swagger_ui import get_swaggerui_blueprint
 
 SPEC_VERSION = "3.0.3"
 API_TITLE = "Universal Vulnerability Tracker API"
-API_VERSION = "3.0.0"
+API_VERSION = Path(__file__).with_name("VERSION").read_text().strip()
 
 SWAGGER_URL = "/api/docs"
 OPENAPI_JSON_URL = "/api/openapi.json"
@@ -29,7 +31,6 @@ def _build_spec():
             "contact": {"name": "UVT Project"},
             "license": {"name": "MIT"},
         },
-        plugins=[FlaskPlugin()],
     )
 
     # --- Security schemes ---
@@ -78,6 +79,13 @@ def _build_spec():
         ("Report Schedules", "Scheduled report management"),
         ("Dashboard Layout Presets", "Dashboard widget layout presets"),
         ("Plugins", "Plugin management, runs, artifacts, import"),
+        ("Findings", "Findings, remediation and risk decisions"),
+        ("Systems", "Inventory and deployments"),
+        ("Imports", "Scanner uploads and history"),
+        ("Teams", "Teams and memberships"),
+        ("Branding", "Report branding"),
+        ("Webhooks", "Webhook configuration and deliveries"),
+        ("Preferences", "Personal preferences"),
         ("Health", "Health check"),
     ]
     for name, desc in tags:
@@ -671,6 +679,14 @@ def _register_schemas(spec):
 
 # Map blueprint names to OpenAPI tags
 _BLUEPRINT_TAG_MAP = {
+    "findings_api": "Findings",
+    "campaigns_api": "Findings",
+    "systems_api": "Systems",
+    "scanner_imports_api": "Imports",
+    "teams_api": "Teams",
+    "branding_api": "Branding",
+    "webhooks_api": "Webhooks",
+    "user_preferences_api": "Preferences",
     "auth_api": "Auth",
     "users_api": "Users",
     "users_tokens_api": "API Tokens",
@@ -727,19 +743,24 @@ def _register_paths(spec, app):
             if not tag and not bp_name:
                 tag = "Health"
 
+            # Register this exact rule, including when a view has aliases.
+            # Validation in CI compares every generated method with Flask.
+            path = FlaskPlugin.flaskpath2openapi(rule.rule)
+            documented = yaml_utils.load_operations_from_docstring(view.__doc__ or "")
             operations = {}
-            methods = rule.methods - {"OPTIONS", "HEAD"}
-            for method in methods:
-                op = {}
+            for method in rule.methods - {"OPTIONS", "HEAD"}:
+                key = method.lower()
+                op = documented.get(key, {})
                 if tag:
-                    op["tags"] = [tag]
-                operations[method.lower()] = op
-
-            try:
-                spec.path(view=view, operations=operations)
-            except Exception:
-                # If a view can't be registered (e.g. duplicate), skip it
-                pass
+                    op.setdefault("tags", [tag])
+                if rule.arguments:
+                    params = op.setdefault("parameters", [])
+                    known = {p.get("name") for p in params if p.get("in") == "path"}
+                    for name in sorted(rule.arguments - known):
+                        kind = "integer" if f"<int:{name}>" in rule.rule else "string"
+                        params.append({"in": "path", "name": name, "required": True, "schema": {"type": kind}})
+                operations[key] = op
+            spec.path(path=path, operations=operations)
 
 
 # ---------------------------------------------------------------------------

@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased — Scanner reconciliation and product risk history
+## Unreleased — Reliability and remediation
 
+- Dashboard and Findings counts link to matching work queues, including pending sign-off. SLA rollups include all breaches.
+- The shared Windows and Unix upgrade procedure preserves the database and runtime files. See [recovery](DEPLOYMENT.md#backup).
+- Migration `0016` retains scanner identifiers for merged systems. Inventory now shows data quality, lifecycle actions and upload history.
+- Migration `0017` adds [campaigns and approval rules](BACKEND.md#remediation-campaigns-and-risk-approval). Immediate acceptance remains the default.
+- The two-server quick start uses `python -m scripts.serve_frontend`. CI checks browser workflows and the generated API operations.
 - A complete rescan can clear the last finding on a covered system. Each source withdraws only its own occurrences. Finding detail lists all active packages and locations. Full rescans in the browser show a preview before confirmation.
 - Product risk trends use daily UTC measurements and a labeled live reading. Later edits leave earlier measurements intact. The latest score determines product ranking.
 - Apply migration `0015` and follow the [collection and inventory refresh instructions](DEPLOYMENT.md#product-risk-collection). History starts with the first measurement. See the [reliability plan](plans/reliability-and-remediation.md).

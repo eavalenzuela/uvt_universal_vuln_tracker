@@ -27,9 +27,9 @@ docker compose exec backend flask setup-code
 docker compose exec backend flask seed-demo --yes
 
 # 6. Verify
-curl http://localhost:5000/api/health   # {"ok": true}
+curl http://localhost:5173/api/health   # {"ok": true}
 open http://localhost:5173               # Frontend
-open http://localhost:5000/api/docs      # Swagger UI
+open http://localhost:5173/api/docs      # Swagger UI
 ```
 
 ---
@@ -321,10 +321,9 @@ gunicorn --bind 0.0.0.0:5000 \
   --access-logfile - \
   "backend.uvt_app:create_app()"
 
-# Frontend — serve with any static file server or CDN
-# The frontend/ directory is a static SPA; no build step needed.
-cd frontend && python -m http.server 5173
-# Or use nginx, Caddy, S3+CloudFront, etc.
+# Local UI in a second terminal from the repository root
+python -m scripts.serve_frontend --api-port 5000
+# For deployment, serve frontend/ and proxy /api to the backend on the same origin.
 ```
 
 ### Option 3: Kubernetes

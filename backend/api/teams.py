@@ -55,6 +55,13 @@ def _team_json(team: Team, *, include_member_count: bool = False) -> dict:
 @bp.get("/me/teams")
 @login_required
 def list_my_teams():
+    """List my teams.
+    ---
+    get:
+      summary: List my teams
+      responses:
+        200: {description: Successful response}
+    """
     memberships = UserTeam.query.filter_by(user_id=request.user.id).all()
     team_ids = [m.team_id for m in memberships]
     teams = {t.id: t for t in Team.query.filter(Team.id.in_(team_ids)).all()} if team_ids else {}
@@ -76,7 +83,13 @@ def list_my_teams():
 @bp.put("/me/teams/default")
 @login_required
 def set_my_default_team():
-    """Choose the team new records go to when none is picked."""
+    """Set my default team.
+    ---
+    put:
+      summary: Set my default team
+      responses:
+        200: {description: Successful response}
+    """
     data = request.get_json(silent=True) or {}
     team_id = data.get("team_id")
     if not isinstance(team_id, int) or isinstance(team_id, bool):
@@ -97,6 +110,13 @@ def set_my_default_team():
 @bp.get("/teams")
 @admin_required
 def list_teams():
+    """List teams.
+    ---
+    get:
+      summary: List teams
+      responses:
+        200: {description: Successful response}
+    """
     teams = Team.query.order_by(asc(Team.name)).all()
     return jsonify({"items": [_team_json(t, include_member_count=True) for t in teams]})
 
@@ -104,6 +124,13 @@ def list_teams():
 @bp.post("/teams")
 @admin_required
 def create_team():
+    """Create team.
+    ---
+    post:
+      summary: Create team
+      responses:
+        201: {description: Created}
+    """
     data = request.get_json(silent=True) or {}
     try:
         name = required_string(data, "name")
@@ -140,6 +167,13 @@ def create_team():
 @bp.patch("/teams/<int:team_id>")
 @admin_required
 def update_team(team_id: int):
+    """Update team.
+    ---
+    patch:
+      summary: Update team
+      responses:
+        200: {description: Successful response}
+    """
     team = db.session.get(Team, team_id)
     if team is None:
         return error_response("team not found", status_code=404)
@@ -163,6 +197,13 @@ def update_team(team_id: int):
 @bp.delete("/teams/<int:team_id>")
 @admin_required
 def delete_team(team_id: int):
+    """Delete team.
+    ---
+    delete:
+      summary: Delete team
+      responses:
+        204: {description: Deleted}
+    """
     team = db.session.get(Team, team_id)
     if team is None:
         return error_response("team not found", status_code=404)
@@ -208,6 +249,13 @@ def _owned_record_counts(team_id: int) -> dict:
 @bp.get("/teams/<int:team_id>/members")
 @admin_required
 def list_team_members(team_id: int):
+    """List team members.
+    ---
+    get:
+      summary: List team members
+      responses:
+        200: {description: Successful response}
+    """
     team = db.session.get(Team, team_id)
     if team is None:
         return error_response("team not found", status_code=404)
@@ -229,6 +277,14 @@ def list_team_members(team_id: int):
 @bp.post("/teams/<int:team_id>/members")
 @admin_required
 def add_team_member(team_id: int):
+    """Add team member.
+    ---
+    post:
+      summary: Add team member
+      responses:
+        200: {description: Already a member}
+        201: {description: Created}
+    """
     team = db.session.get(Team, team_id)
     if team is None:
         return error_response("team not found", status_code=404)
@@ -257,6 +313,13 @@ def add_team_member(team_id: int):
 @bp.delete("/teams/<int:team_id>/members/<int:user_id>")
 @admin_required
 def remove_team_member(team_id: int, user_id: int):
+    """Remove team member.
+    ---
+    delete:
+      summary: Remove team member
+      responses:
+        204: {description: Deleted}
+    """
     team = db.session.get(Team, team_id)
     if team is None:
         return error_response("team not found", status_code=404)

@@ -62,6 +62,13 @@ def _get_or_create_prefs(user_id: int) -> UserPreferences:
 @bp.get("/me/preferences")
 @login_required
 def get_my_preferences():
+    """Get my preferences.
+    ---
+    get:
+      summary: Get my preferences
+      responses:
+        200: {description: Successful response}
+    """
     prefs = _get_or_create_prefs(request.user.id)
     db.session.commit()
     return jsonify(_prefs_json(prefs))
@@ -70,6 +77,13 @@ def get_my_preferences():
 @bp.put("/me/preferences")
 @login_required
 def update_my_preferences():
+    """Update my preferences.
+    ---
+    put:
+      summary: Update my preferences
+      responses:
+        200: {description: Successful response}
+    """
     data = request.get_json(silent=True) or {}
     prefs = _get_or_create_prefs(request.user.id)
 

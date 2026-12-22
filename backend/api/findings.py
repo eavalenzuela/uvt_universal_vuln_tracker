@@ -203,7 +203,7 @@ def list_findings():
         - {in: query, name: epss_min, schema: {type: number}}
         - {in: query, name: first_seen_from, schema: {type: string, format: date}}
         - {in: query, name: first_seen_to, schema: {type: string, format: date}}
-        - {in: query, name: search, schema: {type: string}, description: CVE id, title, system, package}
+        - {in: query, name: search, schema: {type: string}, description: "CVE id, title, system, package"}
         - {in: query, name: sort, schema: {type: string}}
         - {in: query, name: order, schema: {type: string, enum: [asc, desc]}}
         - {in: query, name: page, schema: {type: integer}}

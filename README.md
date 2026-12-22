@@ -1,4 +1,6 @@
-# Universal Vulnerability Tracker (UVT) — v2.24.0
+# Universal Vulnerability Tracker (UVT)
+
+[Release version](backend/VERSION) · [Changelog](docs/CHANGELOG.md)
 
 A full-stack vulnerability management platform with a Python/Flask API backend and vanilla JavaScript frontend. Track products, software components, vulnerabilities, SLA compliance, and risk trends across your organization.
 
@@ -37,8 +39,10 @@ flask run --debug          # http://127.0.0.1:5000
 
 ### Frontend
 ```bash
-cd frontend && python -m http.server 5173   # http://127.0.0.1:5173
+python -m scripts.serve_frontend   # from the repo root in a second terminal
 ```
+
+Open [the development UI](http://127.0.0.1:5173) and enter the setup code. The development server points the browser to the Flask API on port 5000. Docker uses its same-origin proxy.
 
 ### Docker
 ```bash

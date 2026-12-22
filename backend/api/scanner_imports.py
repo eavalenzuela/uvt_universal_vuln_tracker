@@ -38,6 +38,13 @@ _MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
 @bp.get("/imports")
 @role_required("Admin", "Analyst")
 def list_supported_scanners():
+    """List supported scanners.
+    ---
+    get:
+      summary: List supported scanners
+      responses:
+        200: {description: Successful response}
+    """
     return jsonify({"supported": sorted(PARSERS.keys())})
 
 
