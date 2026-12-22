@@ -511,60 +511,38 @@ Either way the first Admin joins the Default team.
 
 ### Backup
 
-**PostgreSQL (recommended):**
+Stop API, Beat and worker writes for the duration of the backup. From the repo root with the project environment activated, set `DATABASE_URL` and use the same `DATA_DIR` and directory overrides as the application. Relative SQLite URLs resolve under Flask's instance directory. The shell environment takes precedence over simple `KEY=value` entries in `.env` and then `backend/dev.env`. For PostgreSQL install matching client tools. For Compose, use a maintenance environment with the data volume mounted and access to the database on the Compose network.
 
 ```bash
-# From the Docker host
-docker compose exec postgres pg_dump -U uvt_user -Fc uvt > uvt-$(date +%Y%m%d-%H%M%S).dump
-
-# Standalone
-pg_dump -Fc -d "$DATABASE_URL" -f uvt-$(date +%Y%m%d-%H%M%S).dump
+python -m backend.recovery backup --backup-dir /mnt/uvt-backups
 ```
 
-**Automated backup with cron:**
-
-```bash
-# /etc/cron.d/uvt-backup — daily at 02:00
-0 2 * * * root docker compose -f /path/to/docker-compose.yml exec -T postgres \
-  pg_dump -U uvt_user -Fc uvt > /backups/uvt-$(date +\%Y\%m\%d).dump
-```
-
-**SQLite (development only):**
-
-```bash
-cp instance/uvt.db instance/uvt.db.$(date +%Y%m%d-%H%M%S).bak
-```
+Each private directory holds a SQLite snapshot or PostgreSQL custom dump, report artifacts, logos, finding and legacy vulnerability attachments, and a SHA-256 manifest. Overrides include `REPORT_ARTIFACT_DIR`, `BRANDING_DIR`, `FINDING_ATTACHMENT_DIR` and `ATTACHMENT_DIR`. Keep a protected copy off-host. Save deployment settings and any external plugin inputs separately. A missing manifest means an incomplete backup.
 
 ### Restore
 
-```bash
-# PostgreSQL
-pg_restore --clean --if-exists -d "$DATABASE_URL" uvt-20260327.dump
+Use a trusted bundle and an unused destination. PostgreSQL also needs a newly provisioned, empty database and an explicit target URL. Never reuse a failed restore target.
 
-# Docker Compose
-docker compose exec -T postgres pg_restore --clean --if-exists \
-  -U uvt_user -d uvt < uvt-20260327.dump
+```bash
+python -m backend.recovery restore --bundle "$BUNDLE" --destination /srv/rehearsal
+# For PostgreSQL append --restore-postgres-url "$EMPTY_DATABASE_URL"
 ```
+
+The command checks the manifest, restores the database and files and rewrites the paths of attachments, logos and exports. Set `DATA_DIR=/srv/rehearsal`, clear directory overrides and point `DATABASE_URL` at `sqlite:////srv/rehearsal/uvt.db` or the restored database. Start the matching version in isolation with workers stopped. Check a finding, download its attachment and compare its digest, then check a report and the logo before switching traffic. The SQLite rehearsal in `backend/tests/test_recovery.py` takes the original file volume offline and verifies the downloaded bytes.
 
 ### Schema Upgrades
 
-```bash
-# See what would be applied — changes nothing
-./scripts/update-db.sh --dry-run
+For an existing installation, quiesce writers as above. Both wrappers run the same backup and migration code. The default backup folder is `backups/`. A dry run reads revisions only. Backups and upgrade failures stop the process with a nonzero exit. Inspect the actual revision and rehearse recovery before deciding to restore.
 
-# Back up, then migrate
-./scripts/update-db.sh
-./scripts/update-db.sh --database-url "postgresql+psycopg://user:pass@host:5432/uvt"
+```bash
+./scripts/update-db.sh --dry-run
+./scripts/update-db.sh --backup-dir /mnt/uvt-backups
 ```
 
-The script backs up (pg_dump for PostgreSQL, file copy for SQLite), runs
-`flask db upgrade`, and **stops on failure**, telling you where the backup is.
-It does not restore automatically: restoring a backup over a live database
-discards everything written since the dump, which is a decision for an
-operator looking at the actual error.
-
-Alembic runs each revision in a transaction, so a failed revision rolls itself
-back and the database stays on its previous version.
+```powershell
+.\scripts\update-db.ps1 -DryRun
+.\scripts\update-db.ps1 -BackupDir D:\uvt-backups
+```
 
 Under Docker the container entrypoint runs `flask db upgrade` once before
 Gunicorn forks, so the workers never race to migrate. Only the `backend`

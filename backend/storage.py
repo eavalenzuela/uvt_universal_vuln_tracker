@@ -5,10 +5,11 @@ has to mount (and back up) a single volume:
 
     DATA_DIR/report_artifacts   generated CSV/JSON/PDF exports
     DATA_DIR/branding           uploaded PDF logos
+    DATA_DIR/finding_attachments  finding evidence files
     DATA_DIR/vuln_attachments   vulnerability evidence files
 
 DATA_DIR defaults to Flask's instance folder. Each subdirectory can also be
-overridden on its own (REPORT_ARTIFACT_DIR, BRANDING_DIR, ATTACHMENT_DIR).
+overridden on its own (REPORT_ARTIFACT_DIR, BRANDING_DIR, ATTACHMENT_DIR, FINDING_ATTACHMENT_DIR).
 
 In Docker the backend and the Celery worker must share this volume: async PDF
 reports are rendered by the worker and downloaded through the backend.

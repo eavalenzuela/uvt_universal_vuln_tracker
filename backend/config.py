@@ -227,6 +227,7 @@ class AppConfig:
     report_artifact_dir: str = ""
     branding_dir: str = ""
     attachment_dir: str = ""
+    finding_attachment_dir: str = ""
 
     # OIDC account linking. When true (default) an IdP login may only be
     # linked to an existing local account by email if the IdP asserts
@@ -351,6 +352,7 @@ def load_config() -> AppConfig:
         report_artifact_dir=_str("REPORT_ARTIFACT_DIR", ""),
         branding_dir=_str("BRANDING_DIR", ""),
         attachment_dir=_str("ATTACHMENT_DIR", ""),
+        finding_attachment_dir=_str("FINDING_ATTACHMENT_DIR", ""),
         oidc_require_email_verified=_bool("OIDC_REQUIRE_EMAIL_VERIFIED", True),
         outbound_allow_private_urls=_bool("OUTBOUND_ALLOW_PRIVATE_URLS", False),
         plugin_import_paths=_parse_plugin_paths(),
@@ -476,6 +478,7 @@ def apply_config(app, cfg: AppConfig) -> None:
     app.config["REPORT_ARTIFACT_DIR"] = cfg.report_artifact_dir
     app.config["BRANDING_DIR"] = cfg.branding_dir
     app.config["ATTACHMENT_DIR"] = cfg.attachment_dir
+    app.config["FINDING_ATTACHMENT_DIR"] = cfg.finding_attachment_dir
     app.config["OIDC_REQUIRE_EMAIL_VERIFIED"] = cfg.oidc_require_email_verified
     app.config["OUTBOUND_ALLOW_PRIVATE_URLS"] = cfg.outbound_allow_private_urls
 
