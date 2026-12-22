@@ -29,7 +29,7 @@ In v4.19.0 the report grouped current finding state by its most recent edit. Edi
 
 1. **Implemented.** Align Open and Unresolved labels and the awaiting-sign-off drill-down. Verify each dashboard count against its destination.
 2. **Implemented.** [Recovery procedure](../DEPLOYMENT.md#backup). Back up database and runtime files together. Rehearse a restore with evidence and align the Windows and Unix upgrade procedures.
-3. Add import history, stale inventory indicators, retirement and merge workflows, and a data quality view for missing ownership or coverage.
+3. **Implemented.** Add import history, stale inventory indicators, retirement and merge workflows, and a data quality view for missing ownership or coverage.
 4. Group related findings into remediation campaigns with an owner, deadline and progress. Support configurable approval rules for risk acceptance.
 5. Automate browser journeys from first setup through import, triage and export. Repair the two-server quick start, consolidate release metadata and validate generated API operations in CI.
 

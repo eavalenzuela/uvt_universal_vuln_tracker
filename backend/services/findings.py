@@ -23,6 +23,7 @@ from ..models.systems import CRITICALITIES, ENVIRONMENTS, SYSTEM_TYPES
 from .sla import DEFAULT_SLA_POLICY, get_sla_policy, normalize_sla_policy, risk_acceptance_active, system_sla_factor
 from .team_scope import team_scope
 
+INVENTORY_STALE_DAYS = 30
 SLA_STATES = ("breached", "due_soon", "on_track", "accepted", "met")
 _SEVERITY_RANK = {"None": 0, "Low": 1, "Medium": 2, "High": 3, "Critical": 4}
 _STATUS_RANK = {"Closed": 0, "Resolved": 1, "In Progress": 2, "Open": 3}
@@ -138,7 +139,9 @@ def validate_system_fields(data: Mapping, *, partial: bool) -> dict:
                 raise ValidationError(f"{key} must be a list of strings", field=key)
             out[key] = [i.strip() for i in v if i.strip()][:100]
     if "is_active" in data:
-        out["is_active"] = bool(data.get("is_active"))
+        if not isinstance(data["is_active"], bool):
+            raise ValidationError("is_active must be a boolean", field="is_active")
+        out["is_active"] = data["is_active"]
     if "owner_id" in data:
         v = data.get("owner_id")
         if v is not None and not isinstance(v, int):
@@ -189,6 +192,11 @@ def system_json(s: System, *, detail: bool = False) -> dict:
         "team_name": s.team.name if s.team else None,
         "owner": _user_brief(s.owner),
         "last_seen_at": _iso(s.last_seen_at),
+        "coverage": "never"
+        if s.last_seen_at is None
+        else "stale"
+        if s.last_seen_at < datetime.now(UTC) - timedelta(days=INVENTORY_STALE_DAYS)
+        else "recent",
         "created_at": _iso(s.created_at),
         "updated_at": _iso(s.updated_at),
     }

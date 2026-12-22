@@ -30,6 +30,7 @@ from sqlalchemy.orm import selectinload
 from ..database import db
 from ..models import Finding, FindingEvidence, FindingObservation, System, Vulnerability
 from ..models.findings import OPEN_FINDING_STATUSES
+from ..models.systems import SystemAlias
 from .audit import log_audit_event
 from .finding_evidence import record_evidence, retire_evidence
 from .findings import resolve_finding_sla_days, system_identifier, system_product_ids
@@ -112,6 +113,15 @@ class SystemResolver:
         self.actor_id = actor_id
         self._cache: dict[tuple[str, str], System] = {}
 
+    def _match(self, system_type, identifier):
+        system = System.query.filter_by(team_id=self.team_id, system_type=system_type, identifier=identifier).first()
+        if system is not None:
+            return system
+        alias = db.session.get(SystemAlias, (self.team_id, system_type, identifier))
+        if alias:
+            return System.query.filter_by(id=alias.system_id, team_id=self.team_id).first()
+        return None
+
     def resolve(self, asset: AssetRef | None, now: datetime, *, create: bool = True) -> System | None:
         if asset is None or self.team_id is None:
             return None
@@ -121,16 +131,12 @@ class SystemResolver:
         key = (asset.system_type, ident)
         system = self._cache.get(key)
         if system is None:
-            system = System.query.filter_by(
-                team_id=self.team_id, system_type=asset.system_type, identifier=ident
-            ).first()
+            system = self._match(asset.system_type, ident)
             if system is None and asset.system_type in ("host", "vm"):
                 # A host seen by IP before its name was known (or vice versa).
                 ips = _clean_ips(asset.ip_addresses)
                 if ips and ident != ips[0]:
-                    system = System.query.filter_by(
-                        team_id=self.team_id, system_type=asset.system_type, identifier=ips[0]
-                    ).first()
+                    system = self._match(asset.system_type, ips[0])
             if system is None and not create:
                 return None
             if system is None:

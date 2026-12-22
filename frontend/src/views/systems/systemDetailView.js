@@ -8,7 +8,7 @@ import { copyText } from "../../ui/dom/clipboard.js";
 import { navigate } from "../../router/router.js";
 import { getState } from "../../state/store.js";
 import { canWrite } from "../../state/permissions.js";
-import { addDeployment, deleteSystem, getSystem, removeDeployment } from "../../api/systems.js";
+import { addDeployment, deleteSystem, getSystem, mergeSystem, updateSystem, removeDeployment } from "../../api/systems.js";
 import { createFinding, listFindings } from "../../api/findings.js";
 import { listProductVersions } from "../../api/vulnerabilities.js";
 import {
@@ -87,10 +87,37 @@ export async function SystemDetailView(params = {}) {
       const saved = await systemDialog(s);
       if (saved) { toast({ title: "System saved", variant: "success" }); await render(); }
     }
+    async function lifecycle() {
+      const action = s.is_active ? "Retire" : "Reactivate";
+      if (!await confirmModal({ title: `${action} ${s.name}?`, confirmText: action,
+        message: "Retirement hides a system from active inventory. Findings, history and import matching are preserved." })) return;
+      try {
+        await updateSystem(id, { is_active: !s.is_active });
+        await render();
+      } catch (e) {
+        toast({ title: "Could not change lifecycle", message: e.message, variant: "error" });
+      }
+    }
+    async function merge() {
+      const values = await formModal({ title: "Merge duplicate system", confirmText: "Review merge",
+        message: "Use the system ID shown on the Systems page. The destination must be active and share this team and type.",
+        fields: [{ name: "target", label: "System ID to keep", type: "number", min: 1, required: true }] });
+      if (!values) return;
+      try {
+        const target = await getSystem(Number(values.target));
+        if (!await confirmModal({ title: `Merge ${s.name} (#${id}) into ${target.name} (#${target.id})?`,
+          message: "This removes the duplicate system. The destination keeps its settings and receives the findings, deployments, import identifier, addresses and tags. Conflicting findings block the merge. This cannot be undone.",
+          confirmText: "Merge systems", danger: true })) return;
+        const result = await mergeSystem(id, target.id);
+        navigate(`/systems/${result.id}`);
+      } catch (e) {
+        toast({ title: "Could not merge", message: e.message, variant: "error" });
+      }
+    }
     async function remove() {
       const n = s.open_total || 0;
       if (!(await confirmModal({ title: `Delete ${s.name}`,
-        message: `Delete this system and all of its findings${n ? ` (${n} unresolved)` : ""}, with their comments and history? To keep the record, edit it and mark it retired instead.`,
+        message: `Delete this system and all of its findings${n ? ` (${n} unresolved)` : ""}, with their comments and history? To keep the record, choose Retire.`,
         confirmText: "Delete system", danger: true }))) return;
       try {
         await deleteSystem(id);
@@ -198,6 +225,8 @@ export async function SystemDetailView(params = {}) {
         writable ? el("div", { class: "row gap-8" },
           el("button", { class: "btn", type: "button", onClick: recordFinding }, "Record finding…"),
           el("button", { class: "btn", type: "button", onClick: edit }, "Edit"),
+          el("button", { class: "btn", type: "button", onClick: lifecycle }, s.is_active ? "Retire" : "Reactivate"),
+          el("button", { class: "btn", type: "button", onClick: merge }, "Merge…"),
           el("button", { class: "btn danger", type: "button", onClick: remove }, "Delete")) : null),
       el("div", { class: "card row gap-12 items-center flex-wrap" },
         el("span", { class: "font-semibold", text: `${s.open_total || 0} unresolved` }),

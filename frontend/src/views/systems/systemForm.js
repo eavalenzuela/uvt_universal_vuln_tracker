@@ -1,4 +1,5 @@
 // Create/edit dialog for a system (shared by the list and detail pages).
+import { listActiveUsers } from "../../api/users.js";
 import { formModal } from "../../ui/components/modal.js";
 import { getState } from "../../state/store.js";
 import { isAdmin } from "../../state/permissions.js";
@@ -25,6 +26,7 @@ export function systemPayload(values, { creating }) {
     cloud_region: values.cloud_region.trim() || null,
     cloud_resource_id: values.cloud_resource_id.trim() || null,
   };
+  if (values.owner_id !== undefined) payload.owner_id = values.owner_id ? Number(values.owner_id) : null;
   if (creating && values.team_id) payload.team_id = Number(values.team_id);
   return payload;
 }
@@ -41,6 +43,13 @@ export async function systemDialog(system = null) {
   if (creating && (teams.length > 1 || isAdmin(state)) && teams.length) {
     fields.push({ name: "team_id", label: "Team", type: "select", value: state.session.currentTeamId ?? teams[0].id,
       options: teams.map((t) => ({ value: t.id, label: t.name })), help: "Findings on this system belong to this team." });
+  }
+  const data = await listActiveUsers().catch(() => null);
+  if (data) {
+    const users = Array.isArray(data) ? data : data.items || [];
+    if (system?.owner && !users.some((u) => u.id === system.owner.id)) users.push(system.owner);
+    fields.push({ name: "owner_id", label: "Owner", type: "select", value: system?.owner?.id || "",
+      options: [{ value: "", label: "Unassigned" }, ...users.map((u) => ({ value: u.id, label: u.username }))] });
   }
   fields.push(
     { name: "hostname", label: "Hostname", value: system?.hostname || "" },

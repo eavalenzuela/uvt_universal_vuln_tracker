@@ -6,17 +6,20 @@ system) hang off systems; app versions a system runs are its deployments.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from flask import Blueprint, jsonify, request
 from sqlalchemy import asc, desc, or_
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import login_required, role_required
 from ..database import db
-from ..models import System, SystemDeployment, User
-from ..models.systems import ENVIRONMENTS, SYSTEM_TYPES
+from ..models import Finding, System, SystemDeployment, User, WebhookEndpoint
+from ..models.systems import ENVIRONMENTS, SYSTEM_TYPES, SystemAlias
 from ..services.audit import record_audit
 from ..services.deployment_findings import sync_deployment_findings
 from ..services.findings import (
+    INVENTORY_STALE_DAYS,
     deployment_json,
     get_system_or_404,
     recompute_system_finding_slas,
@@ -71,6 +74,7 @@ def list_systems():
         - {in: query, name: cloud_account_id, schema: {type: string}, description: Comma-separated}
         - {in: query, name: environment, schema: {type: string}, description: Comma-separated}
         - {in: query, name: team_id, schema: {type: integer}}
+        - {in: query, name: quality, schema: {type: string, enum: [unowned, never, stale, gaps]}}
         - {in: query, name: is_active, schema: {type: boolean}}
         - {in: query, name: sort, schema: {type: string, enum: [name, updated_at, created_at, last_seen_at, system_type]}}
         - {in: query, name: order, schema: {type: string, enum: [asc, desc]}}
@@ -118,6 +122,16 @@ def list_systems():
         q = q.filter(System.is_active.is_(True))
     elif active in ("false", "0"):
         q = q.filter(System.is_active.is_(False))
+
+    quality = args.get("quality")
+    if quality:
+        stale = System.last_seen_at < datetime.now(UTC) - timedelta(days=INVENTORY_STALE_DAYS)
+        missing = System.last_seen_at.is_(None)
+        unowned = System.owner_id.is_(None)
+        checks = {"unowned": unowned, "never": missing, "stale": stale, "gaps": or_(stale, missing, unowned)}
+        if quality not in checks:
+            raise ValidationError("Invalid inventory quality filter", field="quality")
+        q = q.filter(checks[quality])
 
     sort = args.get("sort") or "name"
     if sort not in _SORTS:
@@ -190,6 +204,8 @@ def create_system():
         image_ref=fields.get("image_ref"),
         identifier=data.get("identifier"),
     )
+    if identifier and db.session.get(SystemAlias, (team_id, fields["system_type"], identifier)):
+        return _duplicate_error()
     system = System(**fields, identifier=identifier, team_id=team_id, created_by=request.user.id)
     db.session.add(system)
     try:
@@ -259,7 +275,12 @@ def update_system(system_id: int):
             identifier=data.get("identifier") if "identifier" in data else None,
         )
     if "team_id" in data and data.get("team_id") != system.team_id:
+        if SystemAlias.query.filter_by(system_id=system.id).first():
+            return error_response("A merged system must keep its team to retain import aliases.", status_code=409)
         set_system_team(system, team_for_new_record(data.get("team_id")))
+    with db.session.no_autoflush:
+        if system.identifier and db.session.get(SystemAlias, (system.team_id, system.system_type, system.identifier)):
+            return _duplicate_error()
     try:
         db.session.flush()
     except IntegrityError:
@@ -269,7 +290,7 @@ def update_system(system_id: int):
     new = system_json(system)
     changed = {k: new[k] for k in new if old.get(k) != new[k] and k != "updated_at"}
     record_audit(
-        "system.update",
+        ("system.reactivate" if system.is_active else "system.retire") if "is_active" in changed else "system.update",
         "systems",
         system.id,
         team_id=system.team_id,
@@ -407,3 +428,94 @@ def remove_deployment(system_id: int, deployment_id: int):
     synced = sync_deployment_findings([system.id], actor_id=request.user.id)
     db.session.commit()
     return jsonify(synced.as_dict()), 200
+
+
+@bp.post("/systems/<int:system_id>/merge")
+@role_required("Admin", "Analyst")
+def merge_system(system_id: int):
+    """Consolidate a duplicate into a same-team system.
+    ---
+    post:
+      summary: Merge a duplicate system
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_id]
+              properties:
+                target_id: {type: integer}
+      responses:
+        200:
+          description: Surviving system
+        409:
+          description: Conflicting workflows or incompatible systems
+    """
+    data = request.get_json(silent=True)
+    target_id = data.get("target_id") if isinstance(data, dict) else None
+    if type(target_id) is not int or target_id == system_id:
+        raise ValidationError("Choose a different system", field="target_id")
+    systems = (
+        team_scope(System.query, System, request.user)
+        .filter(System.id.in_([system_id, target_id]))
+        .order_by(System.id)
+        .with_for_update()
+        .all()
+    )
+    if len(systems) != 2:
+        return error_response("System not found", status_code=404)
+    by_id = {s.id: s for s in systems}
+    source, target = by_id[system_id], by_id[target_id]
+    if source.team_id != target.team_id or not target.is_active or source.system_type != target.system_type:
+        return error_response("Choose an active system of the same type and team.", status_code=409)
+    existing = db.session.query(Finding.vulnerability_id).filter_by(system_id=target.id)
+    if Finding.query.filter(Finding.system_id == source.id, Finding.vulnerability_id.in_(existing)).first():
+        return error_response(
+            "Both systems have findings for the same vulnerability. Their workflows cannot be combined automatically.",
+            status_code=409,
+        )
+    old = system_json(source)
+    try:
+        # Preserve finding IDs, evidence, comments, tickets and audit references.
+        moved = Finding.query.filter_by(system_id=source.id).update({Finding.system_id: target.id})
+        versions = {d.product_version_id: d for d in target.deployments}
+        for deployment in list(source.deployments):
+            other = versions.get(deployment.product_version_id)
+            if other is None:
+                deployment.system = target
+            elif deployment.notes and deployment.notes != other.notes:
+                other.notes = "\n".join(filter(None, [other.notes, deployment.notes]))
+        WebhookEndpoint.query.filter_by(system_id=source.id).update({WebhookEndpoint.system_id: target.id})
+        SystemAlias.query.filter_by(system_id=source.id).update({SystemAlias.system_id: target.id})
+        if source.identifier:
+            db.session.add(
+                SystemAlias(
+                    team_id=target.team_id,
+                    system_type=source.system_type,
+                    identifier=source.identifier,
+                    system_id=target.id,
+                )
+            )
+        for attr in ("ip_addresses", "tags"):
+            setattr(target, attr, list(dict.fromkeys([*(getattr(target, attr) or []), *(getattr(source, attr) or [])])))
+        if not target.owner_id:
+            target.owner_id = source.owner_id
+        if source.last_seen_at and (not target.last_seen_at or source.last_seen_at > target.last_seen_at):
+            target.last_seen_at = source.last_seen_at
+        db.session.delete(source)
+        db.session.flush()
+        recompute_system_finding_slas(target.id)
+        record_audit(
+            "system.merge",
+            "systems",
+            target.id,
+            team_id=target.team_id,
+            old_values=old,
+            new_values={"source_id": system_id, "target_id": target.id, "findings_moved": moved},
+        )
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return error_response("A conflicting record prevented this merge.", status_code=409)
+    return jsonify(system_json(target, detail=True))

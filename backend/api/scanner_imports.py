@@ -23,7 +23,7 @@ from flask import Blueprint, jsonify, request
 
 from ..auth import role_required
 from ..database import db
-from ..models import Product, ProductVersion
+from ..models import AuditLog, Product, ProductVersion
 from ..services.audit import record_audit as _audit
 from ..services.findings import get_system_or_404
 from ..services.scanner_imports import PARSERS, ScannerImportError, import_scanner_file
@@ -175,3 +175,38 @@ def import_scanner(scanner: str):
     db.session.commit()
 
     return jsonify({"accepted": True, "scanner": scanner, **counts}), 202
+
+
+@bp.get("/imports/history")
+@role_required("Admin", "Analyst")
+def import_history():
+    """List completed scanner uploads for the caller's teams.
+    ---
+    get:
+      summary: List completed scanner imports
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        200:
+          description: Newest first, up to 25 per page
+    """
+    page = request.args.get("page", 1, type=int)
+    if page < 1:
+        return error_response("Invalid page", field="page")
+    logs = team_scope(AuditLog.query, AuditLog, request.user).filter_by(action="scanner_import")
+    rows = logs.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).paginate(
+        page=page, per_page=25, error_out=False
+    )
+    return jsonify(
+        items=[
+            {
+                "id": row.id,
+                "team_id": row.team_id,
+                "created_at": row.created_at.isoformat(),
+                "result": row.new_values or {},
+            }
+            for row in rows.items
+        ],
+        page=page,
+        total=rows.total,
+    )

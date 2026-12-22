@@ -431,3 +431,35 @@ def test_comments_and_attachments(client, auth_header, world):
     assert detail["comment_count"] == 1 and detail["attachment_count"] == 0
     assert client.delete(url, headers=h).status_code == 204
     assert client.get(url, headers=h).status_code == 404
+
+
+def test_inventory_quality_retirement_and_merge_conflicts(client, auth_header, world):
+    h = auth_header(world["analyst"])
+    first = _make_system(client, h)["id"]
+    second = _make_system(client, h, name="two", hostname="two", owner_id=world["analyst"].id)["id"]
+    for sid in (first, second):
+        _make_finding(client, h, sid)
+    db.session.get(System, first).last_seen_at = datetime.now(UTC) - timedelta(days=31)
+    db.session.commit()
+
+    def ids(quality):
+        return [
+            row["id"]
+            for row in client.get(
+                "/api/systems", query_string={"quality": quality, "is_active": "true"}, headers=h
+            ).get_json()["items"]
+        ]
+
+    assert ids("stale") == ids("unowned") == [first]
+    assert ids("never") == [second]
+    assert set(ids("gaps")) == {first, second}
+    url = f"/api/systems/{first}"
+    assert client.post(url + "/merge", json={"target_id": second}, headers=h).status_code == 409
+    assert (
+        client.post(url + "/merge", json={"target_id": world["sys_b"]}, headers=auth_header(world["admin"])).status_code
+        == 409
+    )
+    for active in (False, True):
+        assert client.patch(url, json={"is_active": active}, headers=h).status_code == 200
+        assert (first in ids("gaps")) == active
+        assert client.get(url, headers=h).get_json()["open_total"] == 1

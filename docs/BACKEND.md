@@ -351,3 +351,11 @@ Measured on PostgreSQL with 60,000 findings over 2,000 systems:
 - `GET /api/findings/{id}` includes `active_evidence`. The existing package fields describe a single representative occurrence. Search covers all active package names. `observations` remains the history of positive sightings.
 - `GET /api/reports/risk-trends` returns measurements per product version for the selected product IDs and version IDs. It uses the last recorded point in each UTC day, ISO week or month and live data for the current bucket when the range includes now. Date-only end dates include the whole UTC day. Each item has `as_of`, `live`, `open_count`, `open_critical_count`, `overdue_sla_count` and `weighted_risk_score`. Rankings use the latest period. Accepted risk pauses the SLA count. Product and finding team membership both apply.
 - The dashboard activity sparkline still groups findings by their latest update. Only the product risk widgets use the daily measurements. See [deployment](DEPLOYMENT.md#product-risk-collection) for scheduling and migration guidance.
+
+### Inventory and import history
+
+`GET /api/imports/history?page=1` lists committed scanner uploads visible to an Analyst or Admin in pages of 25. Retention follows the audit log. Previews and failed uploads never enter that history.
+
+`GET /api/systems?quality=gaps` returns systems with no owner, no recorded sighting or a last sighting more than 30 days ago. Use `unowned`, `never` or `stale` for individual filters. The Systems page defaults to active inventory. Retiring or reactivating via `PATCH` changes inventory visibility and preserves the findings and scan matching.
+
+Migration `0016` keeps previous import identifiers. A merge via `POST /api/systems/{id}/merge` takes a `target_id` in the same team and system type. The active destination retains its settings and gains the duplicate’s findings, deployments, webhooks, aliases, addresses, tags, latest sighting and any missing owner. The duplicate is deleted. Two workflows for one vulnerability block the transaction. An alias stays in its original team. Downgrading discards aliases and does not undo a merge.

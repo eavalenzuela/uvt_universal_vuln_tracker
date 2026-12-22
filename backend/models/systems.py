@@ -93,3 +93,13 @@ class SystemDeployment(db.Model):
 
     system = db.relationship("System", back_populates="deployments")
     product_version = db.relationship("ProductVersion")
+
+
+class SystemAlias(db.Model):
+    """Import identifiers retained after consolidating a duplicate system."""
+
+    __tablename__ = "system_aliases"
+    team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True)
+    system_type = db.Column(db.String(32), primary_key=True)
+    identifier = db.Column(db.String(500), primary_key=True)
+    system_id = db.Column(db.Integer, db.ForeignKey("systems.id", ondelete="CASCADE"), nullable=False, index=True)

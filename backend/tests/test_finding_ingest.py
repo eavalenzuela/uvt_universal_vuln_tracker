@@ -867,3 +867,30 @@ def test_ecr_incomplete_then_clean_rescan(client, admin_user, auth_header):
         assert Finding.query.one().status == "Open"
     counts = _import(client, h, "aws_ecr", json.dumps(doc).encode(), resolve_missing=True)
     assert counts["findings_resolved"] == 1
+
+
+def test_import_history_and_merged_identifiers(client, auth_header, teams):
+    a, b = auth_header(teams["analyst_a"]), auth_header(teams["analyst_b"])
+    _import(client, a, "nessus", NESSUS, "weekly.nessus")
+    history = client.get("/api/imports/history", headers=a).get_json()
+    assert history["total"] == 1
+    assert history["items"][0]["result"]["filename"] == "weekly.nessus"
+    assert client.get("/api/imports/history", headers=b).get_json()["total"] == 0
+    source = System.query.filter_by(identifier="web-01.corp.example").one()
+    source_id = source.id
+    finding_ids = {f.id for f in source.findings}
+    target = client.post("/api/systems", json={"name": "primary", "hostname": "primary"}, headers=a).get_json()["id"]
+    url = f"/api/systems/{source_id}/merge"
+    assert client.post(url, json={"target_id": target}, headers=b).status_code == 404
+    response = client.post(url, json={"target_id": target}, headers=a)
+    assert response.status_code == 200, response.get_json()
+    assert sorted(response.get_json()["ip_addresses"]) == ["10.0.0.5"]
+    assert client.get(f"/api/systems/{source_id}", headers=a).status_code == 404
+    assert _import(client, a, "nessus", NESSUS)["systems_created"] == 0
+    db.session.expire_all()
+    assert {f.id for f in Finding.query.filter_by(system_id=target)} == finding_ids
+    assert all(len(db.session.get(Finding, id_).evidence) == 1 for id_ in finding_ids)
+    assert (
+        client.post("/api/systems", json={"name": "dup", "hostname": "web-01.corp.example"}, headers=a).status_code
+        == 409
+    )

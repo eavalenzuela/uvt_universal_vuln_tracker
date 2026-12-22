@@ -20,3 +20,7 @@ export function importScannerFile(scanner, file, { productVersionId, systemId, r
   if (previewRevision) form.append("preview_revision", previewRevision);
   return apiFetch(`/api/imports/${encodeURIComponent(scanner)}`, { method: "POST", body: form, retries: 0, timeoutMs: 120000 });
 }
+
+export function listImportHistory(page = 1) {
+  return apiFetch(`/api/imports/history?page=${page}`);
+}

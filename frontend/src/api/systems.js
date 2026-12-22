@@ -29,3 +29,7 @@ export function addDeployment(systemId, productVersionId) {
 export function removeDeployment(systemId, deploymentId) {
   return apiFetch(`/api/systems/${systemId}/deployments/${deploymentId}`, { method: "DELETE" });
 }
+
+export function mergeSystem(id, targetId) {
+  return apiFetch(`/api/systems/${id}/merge`, { method: "POST", body: { target_id: targetId }, retries: 0 });
+}
