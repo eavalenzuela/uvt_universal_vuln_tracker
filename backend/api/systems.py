@@ -453,6 +453,7 @@ def merge_system(system_id: int):
           description: Conflicting workflows or incompatible systems
     """
     data = request.get_json(silent=True)
+    get_system_or_404(system_id)
     target_id = data.get("target_id") if isinstance(data, dict) else None
     if type(target_id) is not int or target_id == system_id:
         raise ValidationError("Choose a different system", field="target_id")
